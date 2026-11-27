@@ -1,0 +1,212 @@
+diff --git a/src/battle_controller_player.c b/src/battle_controller_player.c
+index 7640b22962..7fc8e4d1f5 100644
+--- a/src/battle_controller_player.c
++++ b/src/battle_controller_player.c
+@@ -4430,11 +4430,21 @@ static void PlayerHandleChooseItem(void) {
+     for (i = 0; i < ARRAY_COUNT(gBattlePartyCurrentOrder); i++) gBattlePartyCurrentOrder[i] = gBattleResources->bufferA[gActiveBattler][1 + i];
+ }
+ 
++extern u8 HarnessChooseMon(u8 caseId);
+ static void PlayerHandleChoosePokemon(void) {
+     s32 i;
+ 
+     for (i = 0; i < ARRAY_COUNT(gBattlePartyCurrentOrder); i++) gBattlePartyCurrentOrder[i] = gBattleResources->bufferA[gActiveBattler][4 + i];
+ 
++    {
++        u8 harnessPick = HarnessChooseMon(gBattleResources->bufferA[gActiveBattler][1] & 0xF);
++        if (harnessPick != 0xFE) {
++            BtlController_EmitChosenMonReturnValue(1, harnessPick, harnessPick == PARTY_SIZE ? NULL : gBattlePartyCurrentOrder);
++            PlayerBufferExecCompleted();
++            return;
++        }
++    }
++
+     if (gBattleTypeFlags & BATTLE_TYPE_ARENA && (gBattleResources->bufferA[gActiveBattler][1] & 0xF) != PARTY_ACTION_CANT_SWITCH) {
+         BtlController_EmitChosenMonReturnValue(1, gBattlerPartyIndexes[gActiveBattler] + 1, gBattlePartyCurrentOrder);
+         PlayerBufferExecCompleted();
+diff --git a/src/harness.c b/src/harness.c
+new file mode 100644
+index 0000000000..b0ae7e2bc2
+--- /dev/null
++++ b/src/harness.c
+@@ -0,0 +1,128 @@
++// Scratch harness entry: an external driver fills gHarness in EWRAM and sets go=1; the next CB2_Overworld frame builds the
++// party with the game's own CreateMon/SetMonData/CalculateMonStats and starts a trainer battle.
++#include "global.h"
++#include "pokemon.h"
++#include "random.h"
++#include "battle.h"
++#include "battle_main.h"
++#include "battle_setup.h"
++#include "overworld.h"
++#include "main.h"
++#include "constants/battle.h"
++#include "constants/pokemon.h"
++#include "constants/party_menu.h"
++
++struct HarnessMon {
++    u16 species;
++    u16 moves[4];
++    u16 item;
++    u8 nature;
++    u8 abilityNum;
++    u8 ev[6];  // hp atk def spe spa spd
++    u8 level;
++    u8 pad;
++};
++
++struct Harness {
++    u32 go;
++    u16 trainer;
++    u8 difficulty;
++    u8 nmons;
++    u32 seed;
++    u32 done;  // set to 1 after the battle was started
++    struct HarnessMon mons[6];
++};
++
++EWRAM_DATA volatile struct Harness gHarness = {0};
++
++#include <stddef.h>
++const u32 gHarnessOffAiFinal = offsetof(struct BattleStruct, aiFinalScore);
++const u32 gHarnessOffAiAction = offsetof(struct BattleStruct, aiMoveOrAction);
++
++// Party-menu bypass: the battle's CHOOSEPOKEMON command (voluntary switch, forced send-out after a faint) is answered
++// directly instead of opening the party menu. pickSlot (one-shot) beats pref[] (species ids, first alive non-active
++// match) beats the lowest alive non-active slot.
++struct HarnessPick {
++    u8 pickSlot;     // 0xFF = none
++    u8 autoPick;     // 0 = use the real party menu
++    u8 lastPicked;
++    u8 pad;
++    u16 pref[6];
++    u32 pickCount;
++};
++EWRAM_DATA volatile struct HarnessPick gHarnessPick = {0xFF, 0, 0, 0, {0}, 0};
++
++// returns 0xFE when disabled, PARTY_SIZE for "cancel", else the party slot to send in
++u8 HarnessChooseMon(u8 caseId) {
++    u32 i, j;
++    u8 active, slot = 0xFF;
++    if (!gHarnessPick.autoPick) return 0xFE;
++    if (caseId == PARTY_ACTION_CANT_SWITCH || caseId == PARTY_ACTION_ABILITY_PREVENTS) {
++        gHarnessPick.lastPicked = 0xFE;
++        gHarnessPick.pickCount++;
++        return PARTY_SIZE;
++    }
++    active = gBattlerPartyIndexes[gActiveBattler];
++#define CAND(k) (GetMonData(&gPlayerParty[k], MON_DATA_SPECIES) != SPECIES_NONE && GetMonData(&gPlayerParty[k], MON_DATA_HP) != 0 && (k) != active)
++    if (gHarnessPick.pickSlot < PARTY_SIZE && CAND(gHarnessPick.pickSlot)) slot = gHarnessPick.pickSlot;
++    for (j = 0; slot == 0xFF && j < 6; j++) {
++        if (gHarnessPick.pref[j] == 0) break;
++        for (i = 0; i < PARTY_SIZE; i++)
++            if (CAND(i) && GetMonData(&gPlayerParty[i], MON_DATA_SPECIES) == gHarnessPick.pref[j]) { slot = i; break; }
++    }
++    for (i = 0; slot == 0xFF && i < PARTY_SIZE; i++)
++        if (CAND(i)) slot = i;
++#undef CAND
++    gHarnessPick.pickSlot = 0xFF;
++    gHarnessPick.lastPicked = slot;
++    gHarnessPick.pickCount++;
++    return slot == 0xFF ? PARTY_SIZE : slot;
++}
++
++void HarnessPoll(void) {
++    u32 i, j;
++    if (!gHarness.go) return;
++    gHarness.go = 0;
++
++    gSaveBlock2Ptr->enableEvs = 1;
++    gSaveBlock2Ptr->gameDifficulty = gHarness.difficulty;
++    gSaveBlock2Ptr->optionsBattleSceneOff = 1;
++    gSaveBlock2Ptr->optionsBattleStyle = 1;
++    gSaveBlock2Ptr->optionsTextSpeed = OPTIONS_TEXT_SPEED_INSTANT;
++    gSaveBlock2Ptr->optionsHpBarSpeed = 3;
++
++    ZeroPlayerPartyMons();
++    for (i = 0; i < gHarness.nmons; i++) {
++        struct Pokemon* mon = &gPlayerParty[i];
++        struct HarnessMon m = *(struct HarnessMon*)&gHarness.mons[i];
++        u32 v;
++        CreateMon(mon, m.species, m.level, 31, FALSE, 0, OT_ID_RANDOM_NO_SHINY, 0);
++        for (j = 0; j < 4; j++) {
++            v = m.moves[j];
++            SetMonData(mon, MON_DATA_MOVE1 + j, &v);
++        }
++        v = m.nature;
++        SetMonData(mon, MON_DATA_NATURE, &v);
++        v = m.abilityNum;
++        SetMonData(mon, MON_DATA_ABILITY_NUM, &v);
++        v = m.item;
++        SetMonData(mon, MON_DATA_HELD_ITEM, &v);
++        v = m.pad;  // fixture ironPill -> speedDown (speed IV 0)
++        SetMonData(mon, MON_DATA_SPEED_DOWN, &v);
++        for (j = 0; j < 6; j++) {
++            v = m.ev[j];
++            SetMonData(mon, MON_DATA_HP_EV + j, &v);
++        }
++        CalculateMonStats(mon);
++        v = GetMonData(mon, MON_DATA_MAX_HP);
++        SetMonData(mon, MON_DATA_HP, &v);
++    }
++    gPlayerPartyCount = gHarness.nmons;
++
++    gTrainerBattleOpponent_A = gHarness.trainer;
++    gBattleTypeFlags = BATTLE_TYPE_TRAINER;
++    gMain.savedCallback = CB2_ReturnToField;
++    gRngValue = gHarness.seed;
++    gHarness.done = 1;
++    SetMainCallback2(CB2_InitBattle);
++}
+diff --git a/src/intro.c b/src/intro.c
+index 7369bd6dec..6c1a7b7b10 100644
+--- a/src/intro.c
++++ b/src/intro.c
+@@ -1184,6 +1184,7 @@ static u8 SetUpCopyrightScreen(void)
+     return 1;
+ }
+ 
++extern void CB2_NewGame(void);
+ void CB2_InitCopyrightScreenAfterBootup(void)
+ {
+     if (!SetUpCopyrightScreen())
+@@ -1196,6 +1197,7 @@ void CB2_InitCopyrightScreenAfterBootup(void)
+             Sav2_ClearSetDefault();
+         SetPokemonCryStereo(gSaveBlock2Ptr->optionsSound);
+         InitHeap(gHeap, HEAP_SIZE);
++        SetMainCallback2(CB2_NewGame);
+     }
+ }
+ 
+diff --git a/src/overworld.c b/src/overworld.c
+index 4f472d5afa..0d08394276 100644
+--- a/src/overworld.c
++++ b/src/overworld.c
+@@ -1489,11 +1489,14 @@ void CB2_OverworldBasic(void)
+     OverworldBasic();
+ }
+ 
++extern void HarnessPoll(void);
+ void CB2_Overworld(void)
+ {
+     bool32 fading = (gPaletteFade.active != 0);
+     u8 loops;
+ 
++    HarnessPoll();
++
+     if (fading)
+         SetVBlankCallback(NULL);
+     OverworldBasic();
+diff --git a/tools/codegen/src/er/data/BattleFrontierMonGenerator.kt b/tools/codegen/src/er/data/BattleFrontierMonGenerator.kt
+index 2cdbbeaa34..950f50d6dc 100644
+--- a/tools/codegen/src/er/data/BattleFrontierMonGenerator.kt
++++ b/tools/codegen/src/er/data/BattleFrontierMonGenerator.kt
+@@ -40,7 +40,7 @@ object BattleFrontierMonGenerator : Generator {
+         "F_EV_SPREAD_SPEED".takeIf { set.speedUp },
+       ).ifEmpty { listOf("0") }
+ 
+-    val abilityNumber = id.data.abilityList.indexOf(set.ability)
++    val abilityNumber = id.data.abilityList.indexOf(set.ability).coerceAtLeast(0)
+     check(abilityNumber >= 0) { "Mon $id does not learn ability ${set.ability} specified in frontier set $set" }
+ 
+     writer.appendLine(

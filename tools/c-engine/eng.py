@@ -1,0 +1,149 @@
+import json, re, struct, subprocess, sys, time, random
+import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import ER_HOME, REPO
+import team as T          # constants tables only (SPECIES, MOVES, ITEMS, NATURES, TRAINERS, SPJ)
+from build2 import FIGHTS, ordered_team, slot_of, MOVJ, TYPEJ, TRAINER_ID, ABIL
+
+S = ER_HOME
+ROM = S + "/built_patched/pokeemerald_modern.gba"
+SYM = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "syms_map.json")))
+
+
+def A(n):
+    return int(SYM[n], 16)
+
+
+GMAIN = A("gMain")
+CB2 = GMAIN + 4
+CTRL = A("gBattlerControllerFuncs")
+MAINF = A("gBattleMainFunc")
+OUTCOME = A("gBattleOutcome")
+MOVECUR = A("gMoveSelectionCursor")
+BMONS = A("gBattleMons")
+RNG = A("gRngValue")
+BPI = A("gBattlerPartyIndexes")
+PARTY = A("gPlayerParty")
+ENEMY = A("gEnemyParty")
+PMSLOT = A("gPartyMenu") + 9
+HARN = A("gHarness")
+HPICK = A("gHarnessPick")
+ACTION_FN = A("HandleInputChooseActionPlayer") | 1
+MOVE_FN = A("HandleInputChooseMove") | 1
+TURNSEL_FN = A("HandleTurnActionSelectionState") | 1
+BM_CB2 = A("BattleMainCB2") | 1
+INIT_CB2 = A("CB2_InitBattle") | 1
+OVERWORLD = A("CB2_Overworld") | 1
+PM_CB2 = A("CB2_UpdatePartyMenu") | 1
+MONSZ = 76
+KA, KB, KRIGHT, KLEFT, KUP, KDOWN = 1, 2, 0x10, 0x20, 0x40, 0x80
+REV_S = {v: k for k, v in T.SPECIES.items()}
+REV_M = {v: k for k, v in T.MOVES.items()}
+
+
+class Eng:
+    def __init__(self):
+        self.p = subprocess.Popen([S + "/harness2", ROM], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.cmd("cfg %x %x %x %x %x %x %x %x %x %x" % (CTRL, ACTION_FN, MAINF, TURNSEL_FN, CB2, BM_CB2, INIT_CB2, OUTCOME, MOVE_FN, PM_CB2))
+        self.nsim = 0
+
+    def cmd(self, line):
+        self.p.stdin.write(line + "\necho @@\n")
+        self.p.stdin.flush()
+        out = []
+        while True:
+            l = self.p.stdout.readline()
+            if l.strip() == "@@":
+                return out
+            if l == "":
+                raise RuntimeError("harness died")
+            out.append(l.rstrip())
+
+    def r32(self, a):
+        return int(self.cmd("r32 %x" % a)[0].split(": ")[1], 16)
+
+    def r16(self, a):
+        return int(self.cmd("r16 %x" % a)[0].split(": ")[1], 16)
+
+    def r8(self, a):
+        return int(self.cmd("r8 %x" % a)[0].split(": ")[1], 16)
+
+    def blob(self, a, n):
+        return bytes.fromhex(self.cmd("rblob %x %d" % (a, n))[0])
+
+    def close(self):
+        try:
+            self.p.stdin.write("quit\n")
+            self.p.stdin.flush()
+            self.p.wait(timeout=5)
+        except Exception:
+            self.p.kill()
+
+    def advance(self, maxf=4000):
+        o = self.cmd("advance %d" % maxf)[0].split()
+        return int(o[1]), int(o[2])
+
+    def init_pick(self):
+        # gHarnessPick: pickSlot=0xFF, autoPick=1, lastPicked, pad, pref[6], pickCount
+        self.cmd("wblob %x %s" % (HPICK, "ff010000" + "00" * 12 + "00000000"))
+
+    def set_pick(self, slot):
+        self.cmd("w8 %x %x" % (HPICK, slot))
+
+    def set_pref(self, species_ids):
+        ids = (list(species_ids) + [0] * 6)[:6]
+        self.cmd("wblob %x %s" % (HPICK + 4, "".join(struct.pack("<H", x).hex() for x in ids)))
+
+    def pick_count(self):
+        return self.r32(HPICK + 16)
+
+    def last_pick(self):
+        return self.r8(HPICK + 2)
+
+    def tap(self, keys, hold=3, rel=8):
+        self.cmd("tap %x %d %d" % (keys, hold, rel))
+
+    # ---- state
+    def party(self, base=PARTY):
+        b = self.blob(base, 6 * MONSZ)
+        out = []
+        for i in range(6):
+            m = b[i * MONSZ:(i + 1) * MONSZ]
+            sp = struct.unpack_from("<H", m, 16)[0]
+            hp, mhp = struct.unpack_from("<HH", m, 62)
+            out.append((sp, hp, mhp))
+        return out
+
+    def bmon(self, bt):
+        d = self.blob(BMONS + bt * 0x68, 0x68)
+        u16 = lambda o: struct.unpack_from("<H", d, o)[0]
+        return dict(species=u16(0x14), stats=[u16(0x16 + 2 * k) for k in range(5)], moves=[u16(0x20 + 2 * k) for k in range(4)],
+                    abilities=[u16(0x28 + 2 * k) for k in range(4)], extra=[u16(0x30 + 2 * k) for k in range(3)], hp=u16(0x36), maxhp=u16(0x38),
+                    item=u16(0x3A), pp=list(d[0x47:0x4B]), level=d[0x4B])
+
+
+def pack_team(tm, level, trainer, difficulty, seed):
+    mons = b""
+    for sp in tm:
+        mv = [T.MOVES[x] for x in sp["moves"]] + [0] * (4 - len(sp["moves"]))
+        ev = sp["evs"]
+        mons += struct.pack("<H4HHBB6BBB", T.SPECIES[sp["species"]], *mv, T.ITEMS[sp["item"]], T.NATURES[sp["nature"]], slot_of(sp),
+                            ev.get("hp", 0), ev.get("atk", 0), ev.get("def", 0), ev.get("spe", 0), ev.get("spatk", 0), ev.get("spdef", 0), level, 1 if sp.get("ironPill") else 0) + b"\0\0"  # C struct stride is 24 (nm -S gHarness = 0xa0)
+    mons += b"\0" * (24 * (6 - len(tm)))
+    head = struct.pack("<IHBBII", 0, trainer, difficulty, len(tm), seed, 0)
+    return head + mons
+
+
+import os
+LEVEL = int(os.environ.get("ER_LEVEL", "100"))
+
+
+def start_fight(e, fight, seed, level=None, difficulty=2):
+    level = LEVEL if level is None else level
+    tm = ordered_team(fight)
+    e.cmd("loadfile " + S + "/built_patched/boot.state")
+    e.init_pick()
+    blob = pack_team(tm, level, TRAINER_ID[fight["trainer"]], difficulty, seed)
+    e.cmd("wblob %x %s" % (HARN, blob.hex()))
+    e.cmd("w32 %x 1" % HARN)
+    code, f = e.advance(6000)
+    return code, f, tm
