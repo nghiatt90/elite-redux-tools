@@ -42,7 +42,7 @@ REV_M = {v: k for k, v in T.MOVES.items()}
 
 class Eng:
     def __init__(self):
-        self.p = subprocess.Popen([S + "/harness2", ROM], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.p = subprocess.Popen([S + "/" + os.environ.get("ER_HARNESS", "harness2"), ROM], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         self.cmd("cfg %x %x %x %x %x %x %x %x %x %x" % (CTRL, ACTION_FN, MAINF, TURNSEL_FN, CB2, BM_CB2, INIT_CB2, OUTCOME, MOVE_FN, PM_CB2))
         self.nsim = 0
 

@@ -212,6 +212,20 @@ int main(int argc, char** argv) {
 			}
 			printf("findcrash: %s\n", found ? "FOUND" : "none");
 			if (found) for (int k = 0; k < 64; k++) { int j = (ri + k) & 63; printf("  pc=%08x lr=%08x sp=%08x\n", ring[j][0], ring[j][1], ring[j][2]); }
+		} else if (!strcmp(cmd, "runto")) {
+			// step the CPU until it is about to execute the instruction at addr a (gprs[15] is the prefetch address: +4 thumb, +8 arm)
+			unsigned long maxs = 0;
+			sscanf(line, "%*s %lx %lu", &a, &maxs);
+			struct ARMCore* cpu = core->cpu;
+			unsigned long s;
+			int hit = 0;
+			a &= ~1UL;
+			for (s = 0; s < maxs; s++) {
+				uint32_t pc = cpu->gprs[15] - (cpu->cpsr.t ? 4 : 8);
+				if (pc == a) { hit = 1; break; }
+				core->step(core);
+			}
+			printf("runto %lx %s steps=%lu\n", a, hit ? "hit" : "TIMEOUT", s);
 		} else if (!strcmp(cmd, "fast")) {
 			sscanf(line, "%*s %lu", &a);
 			struct GBA* gba = core->board;

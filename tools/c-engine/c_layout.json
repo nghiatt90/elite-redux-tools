@@ -1,0 +1,5739 @@
+{
+"AI_ThinkingStruct": {
+"fields": {
+"aiAction": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 16,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"aiFlags": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 12,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"aiLogicId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 17,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"aiState": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"funcResult": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 8,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"moveConsidered": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 2,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"movesetIndex": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"saved": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 20,
+"off": 20,
+"signed": false,
+"size": 80,
+"type": "struct AI_SavedBattleMon"
+},
+"score": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 4,
+"signed": true,
+"size": 4,
+"type": "s8"
+},
+"switchMon": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 100,
+"signed": false,
+"size": 1,
+"type": "bool8"
+}
+},
+"size": 104
+},
+"BattleEvent": {
+"fields": {
+"data0": {
+"bit": 0,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"data1": {
+"bit": 4,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"id": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+}
+},
+"size": 4
+},
+"BattleHistory": {
+"fields": {
+"itemEffects": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"itemsNo": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 72,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"moveHistory": {
+"bit": null,
+"bits": null,
+"dims": [
+4,
+3
+],
+"elem": 2,
+"off": 36,
+"signed": false,
+"size": 24,
+"type": "u16"
+},
+"moveHistoryIndex": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 60,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"trainerItems": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 2,
+"off": 64,
+"signed": false,
+"size": 8,
+"type": "u16"
+},
+"usedMoves": {
+"bit": null,
+"bits": null,
+"dims": [
+4,
+4
+],
+"elem": 2,
+"off": 4,
+"signed": false,
+"size": 32,
+"type": "u16"
+}
+},
+"size": 76
+},
+"BattlePokemon": {
+"fields": {
+"abilities": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 2,
+"off": 40,
+"signed": false,
+"size": 8,
+"type": "AbilityEnum"
+},
+"abilityNum": {
+"bit": 2,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 101,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"attack": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 22,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"defense": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 24,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"experience": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 0,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"extraAbilities": {
+"bit": null,
+"bits": null,
+"dims": [
+3
+],
+"elem": 2,
+"off": 48,
+"signed": false,
+"size": 6,
+"type": "AbilityEnum"
+},
+"friendship": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 76,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"hp": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 54,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"hpType": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 100,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"item": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 58,
+"signed": false,
+"size": 2,
+"type": "ItemEnum"
+},
+"level": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 75,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"maxHP": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 56,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"moves": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 2,
+"off": 32,
+"signed": false,
+"size": 8,
+"type": "MoveEnum"
+},
+"nature": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 99,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"nickname": {
+"bit": null,
+"bits": null,
+"dims": [
+13
+],
+"elem": 1,
+"off": 77,
+"signed": false,
+"size": 13,
+"type": "u8"
+},
+"otId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 16,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"otName": {
+"bit": null,
+"bits": null,
+"dims": [
+8
+],
+"elem": 1,
+"off": 91,
+"signed": false,
+"size": 8,
+"type": "u8"
+},
+"personality": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 4,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"pp": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 71,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"ppBonuses": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 90,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"spAttack": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 28,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"spDefense": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 30,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"species": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 20,
+"signed": false,
+"size": 2,
+"type": "SpeciesEnum"
+},
+"speed": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 26,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"speedDown": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 101,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"statStages": {
+"bit": null,
+"bits": null,
+"dims": [
+8
+],
+"elem": 1,
+"off": 60,
+"signed": true,
+"size": 8,
+"type": "s8"
+},
+"stats": {
+"bit": null,
+"bits": null,
+"dims": [
+5
+],
+"elem": 2,
+"off": 22,
+"signed": false,
+"size": 10,
+"type": "u16"
+},
+"status1": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 8,
+"signed": false,
+"size": 4,
+"type": "Status1"
+},
+"status2": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 12,
+"signed": false,
+"size": 4,
+"type": "Status2"
+},
+"type1": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 68,
+"signed": false,
+"size": 1,
+"type": "Type"
+},
+"type2": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 69,
+"signed": false,
+"size": 1,
+"type": "Type"
+},
+"type3": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 70,
+"signed": false,
+"size": 1,
+"type": "Type"
+},
+"wasalreadytotemboosted": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 101,
+"signed": false,
+"size": 1,
+"type": "bool8"
+}
+},
+"size": 104
+},
+"BattleResources": {
+"fields": {
+"ai": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 20,
+"signed": false,
+"size": 4,
+"type": "struct AI_ThinkingStruct*"
+},
+"aiData": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 24,
+"signed": false,
+"size": 4,
+"type": "struct AiLogicData*"
+},
+"battleCallbackStack": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 12,
+"signed": false,
+"size": 4,
+"type": "struct BattleCallbacksStack*"
+},
+"battleHistory": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 28,
+"signed": false,
+"size": 4,
+"type": "struct BattleHistory*"
+},
+"battleScriptsStack": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 8,
+"signed": false,
+"size": 4,
+"type": "struct BattleScriptsStack*"
+},
+"beforeLvlUp": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 16,
+"signed": false,
+"size": 4,
+"type": "struct StatsArray*"
+},
+"bufferA": {
+"bit": null,
+"bits": null,
+"dims": [
+4,
+512
+],
+"elem": 1,
+"off": 32,
+"signed": false,
+"size": 2048,
+"type": "u8"
+},
+"bufferB": {
+"bit": null,
+"bits": null,
+"dims": [
+4,
+512
+],
+"elem": 1,
+"off": 2080,
+"signed": false,
+"size": 2048,
+"type": "u8"
+},
+"flags": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 4,
+"signed": false,
+"size": 4,
+"type": "struct ResourceFlags*"
+},
+"secretBase": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 0,
+"signed": false,
+"size": 4,
+"type": "struct SecretBase*"
+}
+},
+"size": 4128
+},
+"BattleResults": {
+"fields": {
+"battleTurnCounter": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 21,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"catchAttempts": {
+"bit": null,
+"bits": null,
+"dims": [
+26
+],
+"elem": 1,
+"off": 60,
+"signed": false,
+"size": 26,
+"type": "u8"
+},
+"caughtMonBall": {
+"bit": 2,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 5,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"caughtMonNick": {
+"bit": null,
+"bits": null,
+"dims": [
+13
+],
+"elem": 1,
+"off": 46,
+"signed": false,
+"size": 13,
+"type": "u8"
+},
+"caughtMonSpecies": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 44,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"filler35": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 59,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"lastOpponentSpecies": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 36,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"lastUsedMoveOpponent": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 40,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"lastUsedMovePlayer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 38,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"numHealingItemsUsed": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 3,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"numRevivesUsed": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 4,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"opponentFaintCounter": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"playerFaintCounter": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"playerMon1Name": {
+"bit": null,
+"bits": null,
+"dims": [
+13
+],
+"elem": 1,
+"off": 8,
+"signed": false,
+"size": 13,
+"type": "u8"
+},
+"playerMon1Species": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 6,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"playerMon2Name": {
+"bit": null,
+"bits": null,
+"dims": [
+13
+],
+"elem": 1,
+"off": 22,
+"signed": false,
+"size": 13,
+"type": "u8"
+},
+"playerMon2Species": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 42,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"playerMonWasDamaged": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 5,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"playerSwitchesCounter": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 2,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"pokeblockThrows": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 35,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"shinyWildMon": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 5,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"usedMasterBall": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 5,
+"signed": false,
+"size": 1,
+"type": "u8"
+}
+},
+"size": 88
+},
+"BattleStruct": {
+"fields": {
+"AI_itemFlags": {
+"bit": null,
+"bits": null,
+"dims": [
+2
+],
+"elem": 1,
+"off": 214,
+"signed": false,
+"size": 2,
+"type": "u8"
+},
+"AI_itemType": {
+"bit": null,
+"bits": null,
+"dims": [
+2
+],
+"elem": 1,
+"off": 212,
+"signed": false,
+"size": 2,
+"type": "u8"
+},
+"AI_monToSwitchIntoId": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 640,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"abilityPopUpSpriteIds": {
+"bit": null,
+"bits": null,
+"dims": [
+4,
+2
+],
+"elem": 1,
+"off": 675,
+"signed": false,
+"size": 8,
+"type": "u8"
+},
+"abilityPreventingSwitchout": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 168,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"activeAbilityPopUps": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 674,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"activeExtraskillPopUps": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 683,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"aiChosenTarget": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 880,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"aiFinalScore": {
+"bit": null,
+"bits": null,
+"dims": [
+4,
+4,
+4
+],
+"elem": 1,
+"off": 812,
+"signed": true,
+"size": 64,
+"type": "s8"
+},
+"aiMoveOrAction": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 876,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"alreadyStatusedMoveAttempt": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 654,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"anyMonHasTransformed": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 174,
+"signed": false,
+"size": 1,
+"type": "bool8"
+},
+"appearedInBattle": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 950,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"arenaLostOpponentMons": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 653,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"arenaLostPlayerMons": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 652,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"arenaMindPoints": {
+"bit": null,
+"bits": null,
+"dims": [
+2
+],
+"elem": 1,
+"off": 644,
+"signed": true,
+"size": 2,
+"type": "s8"
+},
+"arenaSkillPoints": {
+"bit": null,
+"bits": null,
+"dims": [
+2
+],
+"elem": 1,
+"off": 646,
+"signed": true,
+"size": 2,
+"type": "s8"
+},
+"arenaStartHp": {
+"bit": null,
+"bits": null,
+"dims": [
+2
+],
+"elem": 2,
+"off": 648,
+"signed": false,
+"size": 4,
+"type": "u16"
+},
+"arenaTurnCounter": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 234,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"assistPossibleMoves": {
+"bit": null,
+"bits": null,
+"dims": [
+24
+],
+"elem": 2,
+"off": 24,
+"signed": false,
+"size": 48,
+"type": "u16"
+},
+"ateBerry": {
+"bit": null,
+"bits": null,
+"dims": [
+2
+],
+"elem": 1,
+"off": 742,
+"signed": false,
+"size": 2,
+"type": "u8"
+},
+"ateBoost": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 670,
+"signed": false,
+"size": 4,
+"type": "Type"
+},
+"atkCancellerTracker": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 436,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"ballSpriteIds": {
+"bit": null,
+"bits": null,
+"dims": [
+2
+],
+"elem": 1,
+"off": 945,
+"signed": false,
+"size": 2,
+"type": "u8"
+},
+"battleEventDone": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 1039,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"battlerPartyIndexes": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 90,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"battlerPartyOrders": {
+"bit": null,
+"bits": null,
+"dims": [
+4,
+3
+],
+"elem": 1,
+"off": 98,
+"signed": false,
+"size": 12,
+"type": "u8"
+},
+"battlerPreventingSwitchout": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 73,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"blunderPolicy": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 944,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"canProcessSwitches": {
+"bit": 5,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 1040,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"castformPalette": {
+"bit": null,
+"bits": null,
+"dims": [
+4,
+16
+],
+"elem": 2,
+"off": 270,
+"signed": false,
+"size": 128,
+"type": "u16"
+},
+"caughtMonNick": {
+"bit": null,
+"bits": null,
+"dims": [
+13
+],
+"elem": 1,
+"off": 111,
+"signed": false,
+"size": 13,
+"type": "u8"
+},
+"changedItems": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 2,
+"off": 224,
+"signed": false,
+"size": 8,
+"type": "u16"
+},
+"changedSpecies": {
+"bit": null,
+"bits": null,
+"dims": [
+6
+],
+"elem": 2,
+"off": 894,
+"signed": false,
+"size": 12,
+"type": "u16"
+},
+"choicedMove": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 2,
+"off": 216,
+"signed": false,
+"size": 8,
+"type": "u16"
+},
+"chosenItem": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 2,
+"off": 204,
+"signed": false,
+"size": 8,
+"type": "u16"
+},
+"chosenMovePositions": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 131,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"debugBattler": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 655,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"debugHoldEffects": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 757,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"dynamicMoveType": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 19,
+"signed": false,
+"size": 1,
+"type": "Type"
+},
+"enemyInfoSpriteId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 948,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"expGetterBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 141,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"expGetterMonId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 16,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"expValue": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 80,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"extraskillPopUpSpriteIds": {
+"bit": null,
+"bits": null,
+"dims": [
+2
+],
+"elem": 1,
+"off": 684,
+"signed": false,
+"size": 2,
+"type": "u8"
+},
+"faintedActionsBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 78,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"faintedActionsState": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 77,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"field_52": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 84,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"field_91": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 142,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"field_93": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 144,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"firstTurnAbilityLoopCounter": {
+"bit": 0,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 1040,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"focusPunchBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 72,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"formToChangeInto": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 130,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"friskedAbility": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 886,
+"signed": false,
+"size": 1,
+"type": "bool8"
+},
+"friskedBattler": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 885,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"givenExpMons": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 236,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"hasBattleInputStarted": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 17,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"hpBefore": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 2,
+"off": 770,
+"signed": false,
+"size": 8,
+"type": "u16"
+},
+"hpOnSwitchout": {
+"bit": null,
+"bits": null,
+"dims": [
+2
+],
+"elem": 2,
+"off": 158,
+"signed": false,
+"size": 4,
+"type": "u16"
+},
+"hpScale": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 170,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"illusion": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 8,
+"off": 780,
+"signed": false,
+"size": 32,
+"type": "struct Illusion"
+},
+"intimidateBattler": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 232,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"introState": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 741,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"itemStolen": {
+"bit": null,
+"bits": null,
+"dims": [
+6
+],
+"elem": 4,
+"off": 908,
+"signed": false,
+"size": 24,
+"type": "struct StolenItem"
+},
+"lastMoveFailed": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 752,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"lastMoveTarget": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 753,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"lastTakenMove": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 2,
+"off": 150,
+"signed": false,
+"size": 8,
+"type": "u16"
+},
+"lastTakenMoveFrom": {
+"bit": null,
+"bits": null,
+"dims": [
+4,
+4
+],
+"elem": 2,
+"off": 238,
+"signed": false,
+"size": 32,
+"type": "u16"
+},
+"linkBattleVsSpriteId_S": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 129,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"linkBattleVsSpriteId_V": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 128,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"magnitudeBasePower": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 656,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"mega.alreadyEvolved": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 691,
+"signed": false,
+"size": 4,
+"type": "bool8"
+},
+"mega.battlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 718,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"mega.evolvedPartyIds": {
+"bit": null,
+"bits": null,
+"dims": [
+2
+],
+"elem": 1,
+"off": 689,
+"signed": false,
+"size": 2,
+"type": "u8"
+},
+"mega.evolvedSpecies": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 2,
+"off": 696,
+"signed": false,
+"size": 8,
+"type": "u16"
+},
+"mega.isPrimalReversion": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 722,
+"signed": false,
+"size": 1,
+"type": "bool8"
+},
+"mega.isWishMegaEvo": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 721,
+"signed": false,
+"size": 1,
+"type": "bool8"
+},
+"mega.playerBaseSpecies": {
+"bit": null,
+"bits": null,
+"dims": [
+6
+],
+"elem": 2,
+"off": 724,
+"signed": false,
+"size": 12,
+"type": "u16"
+},
+"mega.playerEvolvedSpecies": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 704,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"mega.playerPrimalRevertedSpecies": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 716,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"mega.playerSelect": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 719,
+"signed": false,
+"size": 1,
+"type": "bool8"
+},
+"mega.primalRevertedPartyIds": {
+"bit": null,
+"bits": null,
+"dims": [
+2
+],
+"elem": 1,
+"off": 706,
+"signed": false,
+"size": 2,
+"type": "u8"
+},
+"mega.primalRevertedSpecies": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 2,
+"off": 708,
+"signed": false,
+"size": 8,
+"type": "u16"
+},
+"mega.toEvolve": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 688,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"mega.triggerSpriteId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 720,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"monToSwitchIntoId": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 94,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"moneyMultiplier": {
+"bit": 0,
+"bits": 6,
+"dims": [],
+"elem": 1,
+"off": 74,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"moneyMultiplierItem": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 74,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"moneyMultiplierMove": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 74,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"moveEffect2": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 892,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"moveInfoSpriteId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 947,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"moveTarget": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 12,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"multiBuffer.battleVideo": {
+"bit": null,
+"bits": null,
+"dims": [
+2
+],
+"elem": 4,
+"off": 400,
+"signed": false,
+"size": 8,
+"type": "u32"
+},
+"multiBuffer.linkBattlerHeader.battleEnigmaBerry.holdEffect": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 411,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"multiBuffer.linkBattlerHeader.battleEnigmaBerry.holdEffectParam": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 430,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"multiBuffer.linkBattlerHeader.battleEnigmaBerry.itemEffect": {
+"bit": null,
+"bits": null,
+"dims": [
+18
+],
+"elem": 1,
+"off": 412,
+"signed": false,
+"size": 18,
+"type": "u8"
+},
+"multiBuffer.linkBattlerHeader.battleEnigmaBerry.name": {
+"bit": null,
+"bits": null,
+"dims": [
+7
+],
+"elem": 1,
+"off": 404,
+"signed": false,
+"size": 7,
+"type": "u8"
+},
+"multiBuffer.linkBattlerHeader.versionSignatureHi": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 401,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"multiBuffer.linkBattlerHeader.versionSignatureLo": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 400,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"multiBuffer.linkBattlerHeader.vsScreenHealthFlagsHi": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 403,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"multiBuffer.linkBattlerHeader.vsScreenHealthFlagsLo": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 402,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"opposingOriginalItems": {
+"bit": null,
+"bits": null,
+"dims": [
+6
+],
+"elem": 2,
+"off": 932,
+"signed": false,
+"size": 12,
+"type": "ItemEnum"
+},
+"overworldWeatherDone": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 434,
+"signed": false,
+"size": 1,
+"type": "bool8"
+},
+"palaceFlags": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 143,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"presentBasePower": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 657,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"prevSelectedPartySlot": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 139,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"quickClawBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 906,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"ranEndTurnEffects": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 1040,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"roostTypes": {
+"bit": null,
+"bits": null,
+"dims": [
+4,
+3
+],
+"elem": 1,
+"off": 658,
+"signed": false,
+"size": 12,
+"type": "u8"
+},
+"runTries": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 110,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"safariCatchFactor": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 127,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"safariEscapeFactor": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 126,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"safariGoNearCounter": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 124,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"safariPkblThrowCounter": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 125,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"sameMoveTurns": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 887,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"savedBattleTypeFlags": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 164,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"savedCallback": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 176,
+"signed": false,
+"size": 4,
+"type": "fnptr"
+},
+"savedTurnActionNumber": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 75,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"selectionScriptFinished": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 86,
+"signed": false,
+"size": 4,
+"type": "bool8"
+},
+"sentInPokes": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 85,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"singleuseability": {
+"bit": null,
+"bits": null,
+"dims": [
+6,
+4,
+2
+],
+"elem": 1,
+"off": 951,
+"signed": false,
+"size": 48,
+"type": "bool8"
+},
+"soulheartBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 884,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"spriteIgnore0Hp": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 778,
+"signed": false,
+"size": 1,
+"type": "bool8"
+},
+"statChangesToCheck": {
+"bit": null,
+"bits": null,
+"dims": [
+4,
+7
+],
+"elem": 1,
+"off": 999,
+"signed": true,
+"size": 28,
+"type": "s8"
+},
+"statStageCheckState": {
+"bit": 1,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 944,
+"signed": false,
+"size": 1,
+"type": "StatStageCheckState"
+},
+"stateIdAfterSelScript": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 135,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"stickyWebUser": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 949,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"stolenStats": {
+"bit": null,
+"bits": null,
+"dims": [
+8
+],
+"elem": 1,
+"off": 744,
+"signed": false,
+"size": 8,
+"type": "u8"
+},
+"stringMoveType": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 140,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"switchInAbilitiesCounter": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 76,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"switchInItemsCounter": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 233,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"synchronizeMoveEffect": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 172,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"terrainDone": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 435,
+"signed": false,
+"size": 1,
+"type": "bool8"
+},
+"throwingPokeBall": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 686,
+"signed": false,
+"size": 1,
+"type": "bool8"
+},
+"timesDamaged": {
+"bit": null,
+"bits": null,
+"dims": [
+6,
+2
+],
+"elem": 1,
+"off": 1027,
+"signed": false,
+"size": 12,
+"type": "u8"
+},
+"tracedAbility": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 2,
+"off": 762,
+"signed": false,
+"size": 8,
+"type": "u16"
+},
+"trainerSlideLowHpMsgDone": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 740,
+"signed": false,
+"size": 1,
+"type": "bool8"
+},
+"trainerSlideMsg": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 736,
+"signed": false,
+"size": 4,
+"type": "u8*"
+},
+"turnCountersTracker": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 2,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"turnEffectsBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"turnEffectsTracker": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"turnSideTracker": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 235,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"tv.mon": {
+"bit": null,
+"bits": null,
+"dims": [
+2,
+6
+],
+"elem": 4,
+"off": 536,
+"signed": false,
+"size": 48,
+"type": "struct BattleTv_Mon"
+},
+"tv.pos": {
+"bit": null,
+"bits": null,
+"dims": [
+2,
+2
+],
+"elem": 8,
+"off": 584,
+"signed": false,
+"size": 32,
+"type": "struct BattleTv_Position"
+},
+"tv.side": {
+"bit": null,
+"bits": null,
+"dims": [
+2
+],
+"elem": 12,
+"off": 616,
+"signed": false,
+"size": 24,
+"type": "struct BattleTv_Side"
+},
+"tvMovePoints.points": {
+"bit": null,
+"bits": null,
+"dims": [
+2,
+24
+],
+"elem": 2,
+"off": 440,
+"signed": true,
+"size": 96,
+"type": "s16"
+},
+"usedHeldItems": {
+"bit": null,
+"bits": null,
+"dims": [
+6,
+2
+],
+"elem": 2,
+"off": 180,
+"signed": false,
+"size": 24,
+"type": "u16"
+},
+"wallyBattleState": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 145,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"wallyMoveFrames": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 148,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"wallyMovesState": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 146,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"wallyWaitFrames": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 147,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"wildVictorySong": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 18,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"wishPerishSongBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 433,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"wishPerishSongState": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 432,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"wrappedBy": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 20,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"wrappedMove": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 2,
+"off": 4,
+"signed": false,
+"size": 8,
+"type": "u16"
+}
+},
+"size": 1044
+},
+"ExtraAttackActionStruct": {
+"fields": {
+"ability": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 0,
+"signed": false,
+"size": 2,
+"type": "AbilityEnum"
+},
+"attacker": {
+"bit": 0,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 5,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"falseSwipe": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 6,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"move": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 2,
+"signed": false,
+"size": 2,
+"type": "MoveEnum"
+},
+"movePos": {
+"bit": 4,
+"bits": 3,
+"dims": [],
+"elem": 1,
+"off": 5,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"movePower": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 4,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"prankster": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 5,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"target": {
+"bit": 2,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 5,
+"signed": false,
+"size": 1,
+"type": "u8"
+}
+},
+"size": 8
+},
+"ExtraSwitchActionStruct": {
+"fields": {
+"ability.id": {
+"bit": 0,
+"bits": 14,
+"dims": [],
+"elem": 2,
+"off": 4,
+"signed": false,
+"size": 2,
+"type": "AbilityEnum"
+},
+"ability.setAbilityState": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 2,
+"off": 5,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"ability.setSingleUseCounter": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 2,
+"off": 5,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"cause": {
+"bit": 4,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 8,
+"signed": false,
+"size": 1,
+"type": "SwitchActionCause"
+},
+"item": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 4,
+"signed": false,
+"size": 2,
+"type": "ItemEnum"
+},
+"move": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 4,
+"signed": false,
+"size": 2,
+"type": "MoveEnum"
+},
+"script": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 0,
+"signed": false,
+"size": 4,
+"type": "u8*"
+},
+"sourceBattler": {
+"bit": 2,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 8,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"switchingBattler": {
+"bit": 0,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 8,
+"signed": false,
+"size": 1,
+"type": "u8"
+}
+},
+"size": 12
+},
+"FieldTimer": {
+"fields": {
+"clearSkiesTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 16,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"fairyLockTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 12,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"fogReturnTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 15,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"gravityTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 11,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"inverseRoomTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 13,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"magicRoomTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 7,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"mudSportTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 4,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"neutralizingGas": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 17,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"quashTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 14,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.clearSkiesTimer": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.fairyLock": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.gravity": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.inverseRoom": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.magicRoom": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.mudSport": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.quash": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.terrain": {
+"bit": 5,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.trickRoom": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.waterSport": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.weather": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.wonderRoom": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"terrainBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 10,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"terrainTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 9,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"trickRoomTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 8,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"waterSportTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 5,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"wonderRoomTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 6,
+"signed": false,
+"size": 1,
+"type": "u8"
+}
+},
+"size": 20
+},
+"Illusion": {
+"fields": {
+"broken": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 2,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"mon": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 4,
+"signed": false,
+"size": 4,
+"type": "struct Pokemon*"
+},
+"on": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"partyId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 3,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"set": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+}
+},
+"size": 8
+},
+"Pokemon": {
+"fields": {
+"attack": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 66,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"box.abilityNum": {
+"bit": 6,
+"bits": 2,
+"dims": [],
+"elem": 4,
+"off": 23,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.attackEV": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 25,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"box.defenseEV": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 26,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"box.experience": {
+"bit": 3,
+"bits": 21,
+"dims": [],
+"elem": 4,
+"off": 9,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.friendship": {
+"bit": 6,
+"bits": 8,
+"dims": [],
+"elem": 4,
+"off": 14,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.heldItem": {
+"bit": 0,
+"bits": 10,
+"dims": [],
+"elem": 4,
+"off": 20,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.hpEV": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 24,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"box.hpType": {
+"bit": 3,
+"bits": 5,
+"dims": [],
+"elem": 4,
+"off": 19,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.isAlpha": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 4,
+"off": 15,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.isDisabled": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 50,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"box.isEgg": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 4,
+"off": 21,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.isEventMon": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 4,
+"off": 15,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.isShiny": {
+"bit": 2,
+"bits": 2,
+"dims": [],
+"elem": 4,
+"off": 23,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.language": {
+"bit": 0,
+"bits": 3,
+"dims": [],
+"elem": 4,
+"off": 22,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.markings": {
+"bit": 0,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 51,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"box.maxShiny": {
+"bit": 4,
+"bits": 2,
+"dims": [],
+"elem": 4,
+"off": 23,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.metLevel": {
+"bit": 3,
+"bits": 7,
+"dims": [],
+"elem": 4,
+"off": 22,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.metLocation": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 30,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"box.move1": {
+"bit": 0,
+"bits": 11,
+"dims": [],
+"elem": 4,
+"off": 8,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.move2": {
+"bit": 0,
+"bits": 11,
+"dims": [],
+"elem": 4,
+"off": 12,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.move3": {
+"bit": 3,
+"bits": 11,
+"dims": [],
+"elem": 4,
+"off": 13,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.move4": {
+"bit": 0,
+"bits": 11,
+"dims": [],
+"elem": 4,
+"off": 18,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.nature": {
+"bit": 2,
+"bits": 5,
+"dims": [],
+"elem": 4,
+"off": 21,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.nickname": {
+"bit": null,
+"bits": null,
+"dims": [
+12
+],
+"elem": 1,
+"off": 38,
+"signed": false,
+"size": 12,
+"type": "u8"
+},
+"box.otGender": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 50,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"box.otId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 4,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.otName": {
+"bit": null,
+"bits": null,
+"dims": [
+7
+],
+"elem": 1,
+"off": 31,
+"signed": false,
+"size": 7,
+"type": "u8"
+},
+"box.personality": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 0,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.pokeball": {
+"bit": 0,
+"bits": 5,
+"dims": [],
+"elem": 1,
+"off": 50,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"box.spAttackEV": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 28,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"box.spDefenseEV": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 29,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"box.species": {
+"bit": 0,
+"bits": 16,
+"dims": [],
+"elem": 4,
+"off": 16,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"box.speedDown": {
+"bit": 5,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 50,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"box.speedEV": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 27,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"defense": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 68,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"hp": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 62,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"level": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 60,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"mail": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 61,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"maxHP": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 64,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"pp": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 52,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"spAttack": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 72,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"spDefense": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 74,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"speed": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 70,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"status": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 56,
+"signed": false,
+"size": 4,
+"type": "u32"
+}
+},
+"size": 76
+},
+"ResourceFlags": {
+"fields": {
+"flags": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 4,
+"off": 0,
+"signed": false,
+"size": 16,
+"type": "u32"
+}
+},
+"size": 16
+},
+"RoundStruct": {
+"fields": {
+"afterYou": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 16,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"attackCancelled": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 15,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"bounceMove": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 12,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"chargingTurn": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 12,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"confusionSelfDmg": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 16,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"damaged": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 16,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"disableEjectPack": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 15,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"endured": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 12,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"flag2Unknown": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 13,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"fleeFlag": {
+"bit": 0,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 13,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"flinchImmobility": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 13,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"glaiveRush": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 15,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"helpingHand": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 12,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"loveImmobility": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 13,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"noValidMoves": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 12,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"notFirstStrike": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 14,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"palaceUnableToUseMove": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 14,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"physicalBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 10,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"physicalDmg": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 0,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"powderSelfDmg": {
+"bit": 5,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 14,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"prlzImmobility": {
+"bit": 5,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 12,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"protectMove": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 8,
+"signed": false,
+"size": 2,
+"type": "MoveEnum"
+},
+"quickDraw": {
+"bit": 5,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 15,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"safePassage": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 16,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"specialBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 11,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"specialDmg": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 4,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"statFell": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 15,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"statRaised": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 14,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"stealMove": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 12,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"targetAffected": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 12,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"touchedProtectLike": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 15,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"usedCustapBerry": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 15,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"usedDisabledMove": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 13,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"usedGravityPreventedMove": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 14,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"usedHealBlockedMove": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 14,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"usedImprisonedMove": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 13,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"usedMicleBerry": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 15,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"usedTauntedMove": {
+"bit": 5,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 13,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"usedThroatChopPreventedMove": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 14,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"usesBouncedMove": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 14,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"waterlog": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 16,
+"signed": false,
+"size": 1,
+"type": "u8"
+}
+},
+"size": 20
+},
+"SideTimer": {
+"fields": {
+"auroraVeilBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 17,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"auroraVeilTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 16,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"caltrops": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 28,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"fireSeaTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 25,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"foamyWeb": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 28,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"followmePowder": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 28,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"followmeTarget": {
+"bit": 5,
+"bits": 3,
+"dims": [],
+"elem": 1,
+"off": 27,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"followmeTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 12,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"hotCoals": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 28,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"lightscreenBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 7,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"lightscreenTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 6,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"luckyChantBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 21,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"luckyChantTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 20,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"mistBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 9,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"mistTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 8,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"quickGuardTimer": {
+"bit": 3,
+"bits": 3,
+"dims": [],
+"elem": 1,
+"off": 28,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"rainbowTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 26,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"reflectBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 5,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"reflectTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 4,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"retaliateTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 22,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"safeguardBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 11,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"safeguardTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 10,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"smokescreenBattler": {
+"bit": 3,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 27,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"smokescreenTimer": {
+"bit": 0,
+"bits": 3,
+"dims": [],
+"elem": 1,
+"off": 27,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"spikesAmount": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 13,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.auroraVeil": {
+"bit": 5,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.fireSea": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.followme": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.lightscreen": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.luckyChant": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.mist": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.quickGuard": {
+"bit": 5,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.rainbow": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.reflect": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.safeguard": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.smokescreen": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.spiderWeb": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.swamp": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.tailwind": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"stealthRockType": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 15,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"stickyWebTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 23,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"swampTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 24,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"tailwindBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 19,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"tailwindTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 18,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"toxicSpikesAmount": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 14,
+"signed": false,
+"size": 1,
+"type": "u8"
+}
+},
+"size": 32
+},
+"TurnStruct": {
+"fields": {
+"berryReduced": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 36,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"changedStatsBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 31,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"damagedMons": {
+"bit": 4,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 32,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"dancerUsedMove": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 36,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"dmg": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 0,
+"signed": true,
+"size": 4,
+"type": "s32"
+},
+"flag40": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 35,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"flungItem": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 18,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"focusBanded": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 35,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"focusSashed": {
+"bit": 5,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 35,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"gemBoost": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 36,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"gemParam": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 28,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"haloed": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 36,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"intimidatedMon": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 35,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"mirrorHerbStat": {
+"bit": 0,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 33,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"multiHitCounter": {
+"bit": 4,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 33,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"multiHitsUsed": {
+"bit": 0,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 32,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"neutralizingGasRemoved": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 36,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"parentalBondInitialCount": {
+"bit": 3,
+"bits": 3,
+"dims": [],
+"elem": 1,
+"off": 34,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"parentalBondOn": {
+"bit": 0,
+"bits": 3,
+"dims": [],
+"elem": 1,
+"off": 34,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"parentalBondTrigger": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 16,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"physicalBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 29,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"physicalDmg": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 4,
+"signed": true,
+"size": 4,
+"type": "s32"
+},
+"redirectedAbility": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 20,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"restoredBattlerSprite": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 34,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"rototillerAffected": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 36,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"savedDmg": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 12,
+"signed": true,
+"size": 4,
+"type": "s32"
+},
+"scaredMon": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 35,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"shouldTriggerSwitchItem": {
+"bit": 5,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 36,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"sleepTalk": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 36,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"specialBattlerId": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 30,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"specialDmg": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 8,
+"signed": true,
+"size": 4,
+"type": "s32"
+},
+"statLowered": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 34,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"sturdied": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 35,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"sturdyAbility": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 22,
+"signed": false,
+"size": 2,
+"type": "AbilityEnum"
+},
+"switchInItemDone": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 35,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"traced": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 35,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"turnAbilityTriggers": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 24,
+"signed": false,
+"size": 4,
+"type": "bool8"
+}
+},
+"size": 40
+},
+"VolatileStruct": {
+"fields": {
+"abilityState": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 4,
+"off": 4,
+"signed": false,
+"size": 16,
+"type": "u32"
+},
+"autotomizeCount": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 48,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"battlerPreventingEscape": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 44,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"battlerWithSureHit": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 45,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"critBoost": {
+"bit": 0,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 73,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"dazed": {
+"bit": 1,
+"bits": 3,
+"dims": [],
+"elem": 1,
+"off": 74,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"disableTimer": {
+"bit": 0,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 63,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"disableTimerStartValue": {
+"bit": 4,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 63,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"disabledMove": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 24,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"disciplineCounter": {
+"bit": 0,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 71,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"drenched": {
+"bit": 1,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 75,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"embargoTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 50,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"encoreTimer": {
+"bit": 0,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 64,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"encoreTimerStartValue": {
+"bit": 4,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 64,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"encoredMove": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 26,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"encoredMovePos": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 56,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"extraAttackLevel": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 58,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"extraDefenseLevel": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 59,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"extraSpAttackLevel": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 60,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"extraSpDefenseLevel": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 61,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"extraSpeedLevel": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 62,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"fear": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 73,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"furyCutterCounter": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 57,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"ghastlyEchoTimer": {
+"bit": 5,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 71,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"hasBeenOnBattle": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 70,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"hazardDamaged": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 74,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"healBlockTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 53,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"iceStatue": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 74,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"isFirstTurn": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 46,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"laserFocusTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 54,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"magnetRiseTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 51,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"mimickedMoves": {
+"bit": 4,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 67,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"noRetreat": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 70,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"octolock": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 70,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"onTheProwl": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 73,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"parasiticSpores": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 72,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"perishSongTimer": {
+"bit": 0,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 65,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"perishSongTimerStartValue": {
+"bit": 4,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 65,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"protectUses": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 30,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"rapidResponse": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 72,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"readiedAction": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 72,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"rechargeTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 47,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"rolloutCounter": {
+"bit": 0,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 66,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"shouldClearSkyDrop": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 74,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"showdownMode": {
+"bit": 5,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 72,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"skyDropped": {
+"bit": 5,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 73,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"skyDroppedBy": {
+"bit": 6,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 73,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"slowStartTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 49,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.dazed": {
+"bit": 6,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 20,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.drenched": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 20,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.fear": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 20,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.onTheProwl": {
+"bit": 5,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 20,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.rapidResponse": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 20,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.readiedAction": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 20,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.showdownMode": {
+"bit": 3,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 20,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.trepidation": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 21,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"started.violentRush": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 20,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"stockpileBeforeDef": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 34,
+"signed": true,
+"size": 1,
+"type": "s8"
+},
+"stockpileBeforeSpDef": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 35,
+"signed": true,
+"size": 1,
+"type": "s8"
+},
+"stockpileCounter": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 31,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"stockpileDef": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 32,
+"signed": true,
+"size": 1,
+"type": "s8"
+},
+"stockpileSpDef": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 33,
+"signed": true,
+"size": 1,
+"type": "s8"
+},
+"substituteDestroyedThisTurn": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 70,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"substituteHP": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 36,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"switchInAbilityDone": {
+"bit": null,
+"bits": null,
+"dims": [
+7
+],
+"elem": 1,
+"off": 37,
+"signed": false,
+"size": 7,
+"type": "bool8"
+},
+"syrupBombIsShiny": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 71,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"syrupTimer": {
+"bit": 0,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 72,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"tarShot": {
+"bit": 1,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 70,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"tauntTimer": {
+"bit": 2,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 66,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"tauntTimer2": {
+"bit": 0,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 67,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"telekinesisTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 52,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"throatChopTimer": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 55,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"transformedMonPersonality": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 4,
+"off": 0,
+"signed": false,
+"size": 4,
+"type": "u32"
+},
+"trepidation": {
+"bit": 4,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 74,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"trickOrTreat": {
+"bit": 4,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 73,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"usedMonotypeEntry": {
+"bit": 0,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 75,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"usedMoves": {
+"bit": 0,
+"bits": 4,
+"dims": [],
+"elem": 1,
+"off": 68,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"violentRush": {
+"bit": 2,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 72,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"wrapAbility": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 28,
+"signed": false,
+"size": 2,
+"type": "AbilityEnum"
+},
+"wrapTurns": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 69,
+"signed": false,
+"size": 1,
+"type": "u8"
+}
+},
+"size": 76
+},
+"WishFutureKnock": {
+"fields": {
+"futureSightAttacker": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 4,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"futureSightCounter": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"futureSightMove": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 2,
+"off": 8,
+"signed": false,
+"size": 8,
+"type": "u16"
+},
+"futureSightPower": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 16,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"weatherDuration": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 28,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"wishCounter": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 20,
+"signed": false,
+"size": 4,
+"type": "u8"
+},
+"wishPartyId": {
+"bit": null,
+"bits": null,
+"dims": [
+4
+],
+"elem": 1,
+"off": 24,
+"signed": false,
+"size": 4,
+"type": "u8"
+}
+},
+"size": 32
+}
+}
