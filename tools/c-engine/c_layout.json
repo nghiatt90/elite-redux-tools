@@ -108,6 +108,345 @@
 },
 "size": 104
 },
+"BaseStats": {
+"fields": {
+"abilities": {
+"bit": null,
+"bits": null,
+"dims": [
+3
+],
+"elem": 2,
+"off": 24,
+"signed": false,
+"size": 6,
+"type": "AbilityEnum"
+},
+"baseAttack": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 1,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"baseDefense": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 2,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"baseHP": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 0,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"baseSpAttack": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 4,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"baseSpDefense": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 5,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"baseSpeed": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 3,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"bodyColor": {
+"bit": 0,
+"bits": 7,
+"dims": [],
+"elem": 1,
+"off": 31,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"catchRate": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 8,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"eggCycles": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 19,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"eggGroup1": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 22,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"eggGroup2": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 23,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"evYield_Attack": {
+"bit": 2,
+"bits": 2,
+"dims": [],
+"elem": 2,
+"off": 12,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"evYield_Defense": {
+"bit": 4,
+"bits": 2,
+"dims": [],
+"elem": 2,
+"off": 12,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"evYield_HP": {
+"bit": 0,
+"bits": 2,
+"dims": [],
+"elem": 2,
+"off": 12,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"evYield_SpAttack": {
+"bit": 0,
+"bits": 2,
+"dims": [],
+"elem": 2,
+"off": 13,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"evYield_SpDefense": {
+"bit": 2,
+"bits": 2,
+"dims": [],
+"elem": 2,
+"off": 13,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"evYield_Speed": {
+"bit": 6,
+"bits": 2,
+"dims": [],
+"elem": 2,
+"off": 12,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"expYield": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 10,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"flags": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 32,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"friendship": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 20,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"genderRatio": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 18,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"growthRate": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 21,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"innates": {
+"bit": null,
+"bits": null,
+"dims": [
+3
+],
+"elem": 2,
+"off": 34,
+"signed": false,
+"size": 6,
+"type": "AbilityEnum"
+},
+"item1": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 14,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"item2": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 16,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"noFlip": {
+"bit": 7,
+"bits": 1,
+"dims": [],
+"elem": 1,
+"off": 31,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"numShinies": {
+"bit": 0,
+"bits": 2,
+"dims": [],
+"elem": 1,
+"off": 43,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"safariZoneFleeRate": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 30,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"shopPrice": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 2,
+"off": 40,
+"signed": false,
+"size": 2,
+"type": "u16"
+},
+"tier": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 42,
+"signed": false,
+"size": 1,
+"type": "u8"
+},
+"type1": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 6,
+"signed": false,
+"size": 1,
+"type": "Type"
+},
+"type2": {
+"bit": null,
+"bits": null,
+"dims": [],
+"elem": 1,
+"off": 7,
+"signed": false,
+"size": 1,
+"type": "Type"
+}
+},
+"size": 44
+},
 "BattleEvent": {
 "fields": {
 "data0": {

@@ -62,6 +62,21 @@ def arr(b, fmt, n, off=0):
     return [struct.unpack_from("<" + fmt, b, off + i * s)[0] for i in range(n)]
 
 
+GBASE = A("gBaseStats")
+_GR = {}
+
+
+def gender(e, species, personality):
+    """GetGenderFromSpeciesAndPersonality (src/pokemon.c:1297-1309), genderRatio read from the ROM's gBaseStats."""
+    if species not in _GR:
+        _GR[species] = e.r8(GBASE + species * SZ["BaseStats"] + CL.layout()["BaseStats"]["fields"]["genderRatio"]["off"])
+    gr = _GR[species]
+    if gr in (0, 254, 255):
+        return {0: "MALE", 254: "FEMALE", 255: "GENDERLESS"}[gr]
+    sylveon = 1 if (REV_S.get(species) or "").startswith("SPECIES_SYLVEON") else 0   # GET_BASE_SPECIES_ID(species) == SPECIES_SYLVEON
+    return "FEMALE" if gr > ((personality + sylveon) & 0xFF) else "MALE"
+
+
 def read_raw(e):
     """Everything as raw decoded C structs (numbers), keyed by C global name."""
     r = {}
@@ -115,6 +130,8 @@ def read_raw(e):
     r["gBattleCommunication"] = list(rd(e, G["gBattleCommunication"], 8))
     sb2 = e.r32(G["gSaveBlock2Ptr"])
     r["difficulty"] = e.r8(sb2 + 0xC89) >> 4      # SaveBlock2.gameDifficulty (high nibble of +0xC89, see handoff)
+    r["genderB"] = [gender(e, m["species"], m["personality"]) if m["species"] else None for m in r["gBattleMons"]]
+    r["genderP"] = [[gender(e, p["box.species"], p["box.personality"]) if p["box.species"] else None for p in r[g]] for g in ("gPlayerParty", "gEnemyParty")]
     return r
 
 
@@ -150,7 +167,7 @@ def to_dump(r):
         pi = r["gBattlerPartyIndexes"][b]
         v = r["gVolatileStructs"][b]
         battlers.append(dict(
-            id=b, partyIndex=pi, mon=battle_mon(r["gBattleMons"][b]), statuses3=r["gStatuses3"][b], statuses4=r["gStatuses4"][b],
+            id=b, partyIndex=pi, mon=dict(battle_mon(r["gBattleMons"][b]), gender=r["genderB"][b]), statuses3=r["gStatuses3"][b], statuses4=r["gStatuses4"][b],
             volatiles=v, round=r["gRoundStructs"][b], turn=r["gTurnStructs"][b],
             lastMove=mv(r["gLastMoves"][b]), lastResultingMove=mv(r["gLastResultingMoves"][b]), lastLandedMove=mv(r["gLastLandedMoves"][b]),
             lastHitByType=r["gLastHitByType"][b], lastHitBy=r["gLastHitBy"][b], takenDmg=r["gTakenDmg"][b], takenDmgBy=r["gTakenDmgByBattler"][b],
@@ -167,7 +184,8 @@ def to_dump(r):
     for s in range(2):
         party = r["gPlayerParty"] if s == 0 else r["gEnemyParty"]
         sides.append(dict(statuses=r["gSideStatuses"][s], timers=r["gSideTimers"][s], faintedCount=r["gFaintedMonCount"][s],
-                          timesDamaged=[bs["timesDamaged"][p][s] for p in range(6)], party=[party_mon(p) for p in party]))
+                          timesDamaged=[bs["timesDamaged"][p][s] for p in range(6)],
+                          party=[dict(pm, gender=r["genderP"][s][i]) if pm else None for i, pm in enumerate(party_mon(p) for p in party)]))
     w = r["gWishFutureKnock"]
     field = dict(statuses=r["gFieldStatuses"], weather=r["gBattleWeather"], timers=r["gFieldTimers"], weatherDuration=w["weatherDuration"],
                  wishCounter=w["wishCounter"], wishPartyId=w["wishPartyId"], futureSightCounter=w["futureSightCounter"],
@@ -299,18 +317,22 @@ def start_to_turn1(e, fight, seed, level=None, difficulty=2):
     return code, f, tm
 
 
+def save(e, d, out):
+    """<out>.state = mGBA state at the between-turns point, <out>.json = the dump."""
+    e.cmd("savefile %s.state" % out)
+    json.dump(d, open(out + ".json", "w"), indent=1)
+
+
 if __name__ == "__main__":
-    os.environ.setdefault("ER_LEVEL", "80")
-    fi = int(sys.argv[1])
+    # snap.py <fights comma-separated> [seed] [out dir]: turn-1 snapshot per fight -> <out dir>/f<fight>_t1.{state,json}
+    fights = [int(x) for x in sys.argv[1].split(",")]
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else 7000
-    out = sys.argv[3] if len(sys.argv) > 3 else None
-    e = Eng()
-    code, f, tm = start_to_turn1(e, FIGHTS[fi], seed)
-    d = snapshot(e)
-    d["meta"] = dict(fight=fi, trainer=FIGHTS[fi]["trainer"], seed=seed, code=code, frames=f, partyOrder=[m["species"] for m in tm])
-    if out:
-        e.cmd("savefile %s.state" % out)
-        json.dump(d, open(out + ".json", "w"), indent=1)
-    else:
-        print(json.dumps(d)[:3000])
-    e.close()
+    outdir = sys.argv[3] if len(sys.argv) > 3 else ER_HOME + "/diff/states"
+    for fi in fights:
+        e = Eng()
+        code, f, tm = start_to_turn1(e, FIGHTS[fi], seed)
+        d = snapshot(e)
+        d["meta"] = dict(fight=fi, trainer=FIGHTS[fi]["trainer"], seed=seed, code=code, frames=f, turn=1, partyOrder=[m["species"] for m in tm])
+        save(e, d, "%s/f%d_t1" % (outdir, fi))
+        print(fi, FIGHTS[fi]["trainer"], "code", code, "frames", f, [b["mon"]["species"] for b in d["battlers"]], flush=True)
+        e.close()

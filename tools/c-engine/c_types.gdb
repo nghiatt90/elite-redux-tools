@@ -18,3 +18,4 @@ ptype /o struct ResourceFlags
 ptype /o struct BattleEvent
 ptype /o struct ExtraAttackActionStruct
 ptype /o struct ExtraSwitchActionStruct
+ptype /o struct BaseStats
