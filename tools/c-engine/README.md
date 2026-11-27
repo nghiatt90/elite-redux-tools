@@ -46,3 +46,7 @@ and driven from Python. The C engine is the ground truth for battle outcomes; th
 - `ts/`: `turn1.test.ts` (turn-1 outcomes), `capture.test.ts` (expectimax wins), `ai.test.ts`, `order.test.ts`, `probe.test.ts`.
 - `build_rom.sh`, `try_commit.sh`, `rebuild_sync.sh`: rebuild the ROM in a source copy (git worktree of eliteredux-source at bdebcbb, proto = er-config 1b8e2cc,
   tools/poryscript installed). `make` needs `SCRIPT=tools/poryscript/poryscript`. Apply `harness_entry.patch` first.
+
+## Speed bench (see docs/battle-sim/c-vs-ts-engine-speed.md)
+- `ts/speed.test.ts` (TS side: `FIGHT N NDEC K` env), `bench_c.py <fight> <n> <seedbase> <K> <procs> [tag]` (C side; `ER_FAST=9` sends the harness `fast` frameskip), `bench_c_all.sh`, `bench_ts_all.sh`, `bench_c_dec_serial.sh`, `waitquiet.sh` (wait for a quiet machine).
+- `frame_profile.py <fight> <n> <seedbase>` + `frame_profile_report.py <fight>` (per-frame state sampling; set `ER_UPSTREAM_SRC` to an eliteredux-source checkout for the script opcode table), `addr2sym.py`, `speed_summary*.py`.
