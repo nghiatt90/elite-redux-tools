@@ -77,10 +77,12 @@ describe('ally-only batch S', () => {
     expect(result).toBe(uq(1.0))
   })
 
-  it("Rat King never fires even when held by the stat owner (ALLY excludes self by default)", () => {
+  it("Rat King applies to holder when baseStatTotal < 400 (APPLY_ON_ALLY does not ignore self)", () => {
+    // C abilities.cc:10825-10835: sum base stats, if (bst >= 400) return; *stat *= 1.5
+    // APPLY_ON_ALLY has no APPLY_IGNORE_SELF bit, so it applies to holder as well.
     const owner = { ability: 'ABILITY_RAT_KING', innates: [null, null, null] as [string | null, string | null, string | null] }
     const other = { ability: null, innates: [null, null, null] as [string | null, string | null, string | null] }
-    const modify = computeOnStatModifier(owner, other, {
+    const modifyNoBst = computeOnStatModifier(owner, other, {
       battlerId: 'self',
       statId: 'atk',
       moveId: 'MOVE_TACKLE',
@@ -97,7 +99,47 @@ describe('ally-only batch S', () => {
       alliesFainted: 0,
       isMegaEvolved: false,
     })
-    expect(modify(100)).toBe(100)
+    expect(modifyNoBst(100)).toBe(100)
+
+    const modifyLowBst = computeOnStatModifier(owner, other, {
+      battlerId: 'self',
+      statId: 'atk',
+      moveId: 'MOVE_TACKLE',
+      weather: 'NONE',
+      terrain: null,
+      hp: 100,
+      maxHp: 100,
+      hasAnyStatus: false,
+      status1: new Set(),
+      isHighestAttackingStat: true,
+      isHighestStat: true,
+      abilityOn: false,
+      boostedStat: null,
+      alliesFainted: 0,
+      isMegaEvolved: false,
+      baseStatTotal: 399,
+    })
+    expect(modifyLowBst(100)).toBe(150)
+
+    const modifyHighBst = computeOnStatModifier(owner, other, {
+      battlerId: 'self',
+      statId: 'atk',
+      moveId: 'MOVE_TACKLE',
+      weather: 'NONE',
+      terrain: null,
+      hp: 100,
+      maxHp: 100,
+      hasAnyStatus: false,
+      status1: new Set(),
+      isHighestAttackingStat: true,
+      isHighestStat: true,
+      abilityOn: false,
+      boostedStat: null,
+      alliesFainted: 0,
+      isMegaEvolved: false,
+      baseStatTotal: 400,
+    })
+    expect(modifyHighBst(100)).toBe(100)
   })
 
   it('every entry cites a src line', () => {

@@ -78,7 +78,9 @@ export const ABILITY_ACTIVATION_ABILITIES: AbilityImpl[] = [
     id: 'ABILITY_SLOW_START',
     src: 'src/abilities.cc:1715',
     onStat: (ctx) => {
-      if ((ctx.statId === 'atk' || ctx.statId === 'spatk' || ctx.statId === 'spe') && ctx.abilityOn) ctx.stat /= 2
+      if ((ctx.statId === 'atk' || ctx.statId === 'spatk' || ctx.statId === 'spe') && ctx.abilityOn) {
+        ctx.stat = Math.trunc(ctx.stat / 2)
+      }
     },
   },
 ]

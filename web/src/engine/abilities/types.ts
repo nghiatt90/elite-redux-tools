@@ -192,6 +192,9 @@ export interface OnStatContext {
    * computeOnStatModifier from statOwnerSlots since ctx has no other way to see
    * the stat owner's own ability slots.) */
   statOwnerHasEternalFlower: boolean
+  moveType?: string
+  ownerTypes?: string[]
+  baseStatTotal?: number
 }
 
 export interface OnStabContext {

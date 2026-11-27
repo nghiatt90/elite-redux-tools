@@ -32,6 +32,7 @@ import { battleTypeFlagsFor, buildBattleState, gatePlayerInnates, type BattleFor
 import type { SimDataBundle, TrainerData } from './loadSimData'
 import { partySlotsFor } from '../partySlots'
 import { calculatePlayerPpWithBonus } from '../maxPp'
+import { applySpeedAbilities, hasQuickFeet } from '../speedAbilities'
 
 export type Tier = 'ace' | 'elite' | 'hell'
 
@@ -133,11 +134,24 @@ export function groundingFor(data: SimDataBundle, state: BattleState): Grounding
   return { ...data.grounding, holdEffectOf: (battlerId) => holdEffectOfBattler(state, battlerId, data.dataContext) }
 }
 
-/** The shared turn-order context with `holdEffectOf` bound to this state. The bundle's own context carries
- * NEUTRAL_TURN_ORDER_CONTEXT's `() => null`, which switched off every item effect read through turn order
- * (Choice Scarf, Iron Ball, Macho Brace / power items, Quick Powder, Lagging Tail / Full Incense). */
+/** The shared turn-order context with `holdEffectOf`, `applySpeedAbilities`, and `hasQuickFeet`
+ * bound to this state. The bundle's own context carries NEUTRAL_TURN_ORDER_CONTEXT's null / neutral defaults. */
 export function turnOrderFor(data: SimDataBundle, state: BattleState): TurnOrderContext {
-  return { ...data.turnOrder, holdEffectOf: (battlerId) => holdEffectOfBattler(state, battlerId, data.dataContext) }
+  const grounding = groundingFor(data, state)
+  return {
+    ...data.turnOrder,
+    holdEffectOf: (battlerId) => holdEffectOfBattler(state, battlerId, data.dataContext),
+    applySpeedAbilities: (battlerId, moveId, speed, s) =>
+      applySpeedAbilities(s ?? state, battlerId, moveId, speed, {
+        dataContext: data.dataContext,
+        grounding: s ? groundingFor(data, s) : grounding,
+        statStageRatios: data.statStageRatios,
+      }),
+    hasQuickFeet: (battlerId, s) =>
+      hasQuickFeet(s ?? state, battlerId, {
+        dataContext: data.dataContext,
+      }),
+  }
 }
 
 export function aiDamageDepsFor(data: SimDataBundle, state: BattleState, inverseBattle = false): AiDamageDeps {

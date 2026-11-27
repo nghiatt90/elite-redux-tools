@@ -53,11 +53,10 @@
 //     already folded into myceliumMightAffected. Kept because a caller building
 //     the view has it to hand and the next consumer (move execution) needs it;
 //     delete it if that turns out false.
-//   - speedFromAbilities takes `state` and does not use it (`void state`). It is
-//     there because GetSpeedFromAbilities loops over every battler on the field
-//     (battle_main.c:4170-4176), which this port delegates to
-//     ctx.applySpeedAbilities; when that seam is filled the loop comes back here
-//     and will need the state.
+//   - speedFromAbilities passes `state` to ctx.applySpeedAbilities and
+//     ctx.hasQuickFeet so the loop over every battler on the field
+//     (battle_main.c:4170-4176) and Quick Feet's paralysis check (:4185)
+//     honour a probe's cloned state.
 //   - ctx.isTrickRoomActive and ctx.monotypeChampType can still disagree: a
 //     FLYING champion suppresses Trick Room outright (battle_util.c:8672), so
 //     both set at once is unreachable in the game and no invariant rejects it
@@ -225,14 +224,12 @@ export interface TurnOrderContext {
   holdEffectParamOf?(battlerId: number): number
   /** The summed `ON_ABILITY(... onStat ... STAT_SPEED ...)` contribution from
    * GetSpeedFromAbilities' loop over every battler (battle_main.c:4170-4176).
-   * **Not ported yet** (unlike onPriority, which batch AS wired in): OnStatContext needs
-   * a sim-state-to-engine-context bridge that does not exist. Return `speed`
+   * Dispatches the engine registry's impl.onStat in reverse slot order. Return `speed`
    * unchanged to model "no speed abilities". */
-  applySpeedAbilities(battlerId: number, moveId: string | null, speed: number): number
+  applySpeedAbilities(battlerId: number, moveId: string | null, speed: number, state?: BattleState): number
   /** `BATTLER_HAS_ABILITY(battler, ABILITY_QUICK_FEET)` -- exempts the holder
-   * from the paralysis speed drop (battle_main.c:4185). A single named ability
-   * check rather than a registry call, because the registry has no hook for it. */
-  hasQuickFeet(battlerId: number): boolean
+   * from the paralysis speed drop (battle_main.c:4185). */
+  hasQuickFeet(battlerId: number, state?: BattleState): boolean
   /** `IsBattlerGrounded(battler)` -- the second half of Swamp's condition at
    * battle_main.c:4208. The state model has no grounding derivation (types,
    * Levitate, Air Balloon, Iron Ball, Gravity, Ingrain and Smacked Down all feed
@@ -299,7 +296,7 @@ export function battlerSide(battlerId: number): number {
  * caller's seam; everything after it is state.
  */
 function speedFromAbilities(state: BattleState, battler: BattlerState, moveId: string | null, ctx: TurnOrderContext, speed: number): number {
-  let out = ctx.applySpeedAbilities(battler.id, moveId, speed)
+  let out = ctx.applySpeedAbilities(battler.id, moveId, speed, state)
 
   // :4178-4182 -- three separate sequential *150/100 steps, each truncating, not
   // one combined multiplier. Stacking all three is 1.5^3 with truncation at each
@@ -310,9 +307,8 @@ function speedFromAbilities(state: BattleState, battler: BattlerState, moveId: s
 
   // :4185-4186 -- B_PARALYSIS_SPEED is GEN_7 in this build
   // (include/constants/battle_config.h:21), so the divisor is 2, not vanilla's 4.
-  if (hasFlag(battler.mon.status1, STATUS1_PARALYSIS) && !ctx.hasQuickFeet(battler.id)) out = idiv(out, 2)
+  if (hasFlag(battler.mon.status1, STATUS1_PARALYSIS) && !ctx.hasQuickFeet(battler.id, state)) out = idiv(out, 2)
 
-  void state
   return out
 }
 

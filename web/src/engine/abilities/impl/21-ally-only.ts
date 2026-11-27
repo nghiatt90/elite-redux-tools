@@ -23,8 +23,11 @@ export const ALLY_ONLY_ABILITIES: AbilityImpl[] = [
   },
   {
     id: 'ABILITY_RAT_KING',
-    src: 'src/abilities.cc:10797',
+    src: 'src/abilities.cc:10825',
     applyOn: { onStatFor: APPLY_ON_ALLY },
-    onStat: () => {},
+    onStat: (ctx) => {
+      if (ctx.baseStatTotal === undefined || ctx.baseStatTotal >= 400) return
+      ctx.stat *= 1.5
+    },
   },
 ]

@@ -85,11 +85,17 @@ export const ATE_FAMILY_AND_ONSTAB: AbilityImpl[] = [
     onAfterTypeEffectiveness: aliasAfterTypeEffectiveness('ABILITY_STEELWORKER'),
   },
 
-  // ATE_ABILITY only -- Aerilate's onStat half needs GetTypeBeforeUsingMove (the
-  // move's type before ANY ability override), a fact this engine's OnStatContext
-  // doesn't carry; left out, so this is a genuine partial port (documented, not
-  // silent -- Aerilate's -ate half is fully correct).
-  { ...ateAbility('ABILITY_AERILATE', 'src/abilities.cc:2475', 'FLYING') },
+  // ATE_ABILITY + onStat (speed bonus for Flying holder using Flying-resolved move)
+  // C abilities.cc:2502-2510.
+  {
+    ...ateAbility('ABILITY_AERILATE', 'src/abilities.cc:2502', 'FLYING'),
+    onStat: (ctx) => {
+      if (!ctx.ownerTypes?.includes('FLYING')) return
+      if (ctx.statId !== 'spe') return
+      if (ctx.moveType !== 'FLYING') return
+      ctx.stat *= 1.1
+    },
+  },
 
   // Plain onStab-only lambdas (no onMoveType at all).
   {
