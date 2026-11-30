@@ -428,14 +428,16 @@ describe('Cycle 150g - real inventory counts for the six hook kinds', () => {
     })
   }
 
-  it('total unported is 55: the 10 onModifyMoveFlags pairs are ported', () => {
+  it('total unported is 54: the 10 onModifyMoveFlags pairs are ported', () => {
     // Cycle 150g had 65 because seven flag-predicate branches counted as ports. Cycle 150i reverts
     // that: the consumers still read the static flags, so the 150b/150f total of 72 was correct.
     // Cycle 162b ports the three remaining onTerrain cases (Harukaze, Generator, Energized),
     // which lowers the total from 72 to 69.
     // Cycle 150ibcd2 ports the four onCopyMove abilities (Dancer, Samba, Parroting, Lunar Affinity), 69 -> 65.
     // Cycle 150ibcd3 completes the onModifyMoveFlags consumer sweep (all six families wired), 65 -> 55.
-    expect(result.totalUnported).toBe(55)
+    // Cycle s20m adds Aerilate's onStat (src/abilities.cc:2502) to cycles20mSpeedAbilities.test.ts, so
+    // that pair is now test-mentioned and ported: 55 -> 54.
+    expect(result.totalUnported).toBe(54)
     const unported = result.unportedPairs.filter((p) => p.hook === 'onModifyMoveFlags').map((p) => p.ability).sort()
     expect(unported).toEqual([])
   })

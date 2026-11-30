@@ -34,7 +34,7 @@ const ENGINE_DIR = fileURLToPath(new URL('../../', import.meta.url))
 const abilityHooks: Record<string, AbilityHookRecord> = JSON.parse(readFileSync(HOOKS_PATH, 'utf-8'))
 
 /**
- * Pinned today at 55 -- this number should only go DOWN.
+ * Pinned today at 54 -- this number should only go DOWN.
  * Cycle 150g had moved onModifyMoveFlags from 10 unported to 3, because seven hooks gained a
  * returning-true flag-predicate branch. Cycle 150i reverts it to 10: a predicate branch is not a
  * port when the damage/immunity consumers still read the static move flags, and
@@ -42,9 +42,11 @@ const abilityHooks: Record<string, AbilityHookRecord> = JSON.parse(readFileSync(
  * Cycle 162b ports Harukaze's, Generator's and Energized's onTerrain cases, which drops it to 69.
  * Cycle 150ibcd2 ports all four onCopyMove hooks (Dancer/Samba, Parroting, Lunar Affinity), dropping
  * it to 65. Cycle 150ibcd3 completes the onModifyMoveFlags consumer sweep: all six flag families are
- * wired, so all 10 pairs count as ported and the total drops to 55.
+ * wired, so all 10 pairs count as ported and the total drops to 55. Cycle s20m adds Aerilate's
+ * onStat (src/abilities.cc:2502) to the path exercised by cycles20mSpeedAbilities.test.ts, so its
+ * (ability, onStat) pair moves from unported to ported and the total drops to 54.
  */
-export const UNPORTED_PAIR_COUNT = 55
+export const UNPORTED_PAIR_COUNT = 54
 
 /** Pinned today at 0 -- this number should only go DOWN. */
 export const UNCLASSIFIED_PAIR_COUNT = 0

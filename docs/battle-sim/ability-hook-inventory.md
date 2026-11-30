@@ -46,7 +46,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onAccuracy | 50 | 50 | 0 | 0 | 0 | 50 |
 | onAfterTypeEffectiveness | 13 | 13 | 0 | 0 | 0 | 13 |
 | onAttacker | 144 | 139 | 0 | 5 | 0 | 144 |
-| onBattlerFaints | 55 | 38 | 0 | 17 | 0 | 37 |
+| onBattlerFaints | 55 | 38 | 0 | 17 | 0 | 38 |
 | onBeforeAttack | 9 | 0 | 0 | 9 | 0 | 3 |
 | onBlockStatDrops | 11 | 11 | 0 | 0 | 0 | 9 |
 | onCanStatusType | 8 | 8 | 0 | 0 | 0 | 8 |
@@ -55,7 +55,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onCopyMove | 4 | 4 | 0 | 0 | 0 | 4 |
 | onCrit | 31 | 31 | 0 | 0 | 0 | 28 |
 | onDefender | 122 | 122 | 0 | 0 | 0 | 122 |
-| onDefensiveMultiplier | 102 | 102 | 0 | 0 | 0 | 84 |
+| onDefensiveMultiplier | 102 | 102 | 0 | 0 | 0 | 85 |
 | onDisguise | 3 | 0 | 0 | 3 | 0 | 3 |
 | onEndTurn | 67 | 67 | 0 | 0 | 0 | 66 |
 | onEntry | 225 | 225 | 0 | 0 | 0 | 208 |
@@ -67,7 +67,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onModifyTargetFlag | 7 | 7 | 0 | 0 | 0 | 7 |
 | onMoldBreaker | 10 | 10 | 0 | 0 | 0 | 10 |
 | onMoveType | 42 | 42 | 0 | 0 | 0 | 42 |
-| onOffensiveMultiplier | 199 | 199 | 0 | 0 | 0 | 175 |
+| onOffensiveMultiplier | 199 | 199 | 0 | 0 | 0 | 177 |
 | onParentalBond | 23 | 23 | 0 | 0 | 0 | 23 |
 | onPreemptAction | 5 | 5 | 0 | 0 | 0 | 5 |
 | onPriority | 19 | 11 | 0 | 8 | 0 | 14 |
@@ -75,7 +75,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onRecoil | 5 | 5 | 0 | 0 | 0 | 5 |
 | onRevive | 2 | 1 | 0 | 1 | 0 | 2 |
 | onStab | 44 | 44 | 0 | 0 | 0 | 43 |
-| onStat | 63 | 62 | 0 | 1 | 0 | 58 |
+| onStat | 63 | 63 | 0 | 0 | 0 | 62 |
 | onStatLowered | 11 | 11 | 0 | 0 | 0 | 8 |
 | onStatusImmune | 40 | 40 | 0 | 0 | 0 | 40 |
 | onSwapSplit | 7 | 7 | 0 | 0 | 0 | 7 |
@@ -83,7 +83,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onTrap | 5 | 5 | 0 | 0 | 0 | 5 |
 | onTypeEffectiveness | 22 | 22 | 0 | 0 | 0 | 19 |
 | onWeather | 8 | 8 | 0 | 0 | 0 | 8 |
-| **Total** | **1498** | **1443** | **0** | **55** | **0** | **1387** |
+| **Total** | **1498** | **1444** | **0** | **54** | **0** | **1395** |
 
 ## Unported Ability Hook Pairs
 
@@ -167,10 +167,6 @@ Grouped by hook kind, sorted alphabetically. Source lines cite `pipeline/.upstre
 
 - `ABILITY_BACKUP_POWER` (src/abilities.cc:10929) *(ability mentioned in test)*
 
-### onStat (1)
-
-- `ABILITY_AERILATE` (src/abilities.cc:2502) *(ability mentioned in test)*
-
 ## Bitfield-Only Abilities
 
 Abilities that define no hook lambdas in `abilityHooks.json`, only flags/bitfields. Total: **36 abilities**.
@@ -185,7 +181,7 @@ Static detection of bitfield names across production TypeScript source files und
 | `adaptability` | Yes | `web/src/engine/abilities/dispatch.ts`, `web/src/engine/abilities/dispatchCalc.ts`, `web/src/engine/abilities/impl/00-flags.ts`, `web/src/engine/abilities/impl/12-adds-type.ts`, `web/src/engine/abilities/types.ts`, `web/src/engine/calculate.ts` |
 | `addsType` | Yes | `web/src/engine/abilities/impl/12-adds-type.ts`, `web/src/engine/abilities/impl/13-defensive-multiplier-c.ts`, `web/src/engine/abilities/impl/15-ate-family-and-onstab.ts`, `web/src/engine/abilities/types.ts` |
 | `allowTerrainIfAirborne` | Yes | `web/src/engine/calculate.ts`, `web/src/engine/sim/damageResolver.ts`, `web/src/engine/sim/driver/expectimax.ts`, `web/src/engine/sim/endTurn.ts`, `web/src/engine/sim/fieldEndTurn.ts`, `web/src/engine/sim/statusEffects.ts` |
-| `alwaysSleeping` | Yes | `web/src/engine/sim/ai/aiCheckBadMove.ts`, `web/src/engine/sim/preempt.ts`, `web/src/engine/sim/switchInAbility.ts` |
+| `alwaysSleeping` | Yes | `web/src/engine/sim/ai/aiCheckBadMove.ts`, `web/src/engine/sim/preempt.ts`, `web/src/engine/sim/speedAbilities.ts`, `web/src/engine/sim/switchInAbility.ts` |
 | `auraBreak` | Yes | `web/src/engine/abilities/dispatchCalc.ts`, `web/src/engine/abilities/impl/00-flags.ts`, `web/src/engine/abilities/impl/10-aliases.ts`, `web/src/engine/abilities/impl/31-aura.ts`, `web/src/engine/abilities/types.ts`, `web/src/engine/calculate.ts` |
 | `breakable` | Yes | `web/src/engine/abilities/dispatchCalc.ts`, `web/src/engine/abilities/impl/00-flags.ts`, `web/src/engine/abilities/impl/01-offensive-multiplier-a.ts`, `web/src/engine/abilities/impl/02-defensive-multiplier-a.ts`, `web/src/engine/abilities/impl/05-ate-abilities.ts`, `web/src/engine/abilities/impl/06-offensive-multiplier-c.ts`, `web/src/engine/abilities/impl/07-defensive-multiplier-b.ts`, `web/src/engine/abilities/impl/09-hub-abilities.ts`, `web/src/engine/abilities/impl/10-aliases.ts`, `web/src/engine/abilities/impl/11-offensive-multiplier-d.ts`, `web/src/engine/abilities/impl/12-adds-type.ts`, `web/src/engine/abilities/impl/13-defensive-multiplier-c.ts`, `web/src/engine/abilities/impl/14-on-stat-a.ts`, `web/src/engine/abilities/impl/15-ate-family-and-onstab.ts`, `web/src/engine/abilities/impl/16-type-effectiveness.ts`, `web/src/engine/abilities/impl/17-crit-swapsplit-misc.ts`, `web/src/engine/abilities/impl/18-offensive-multiplier-e.ts`, `web/src/engine/abilities/impl/25-absorb.ts`, `web/src/engine/abilities/impl/26-immune.ts`, `web/src/engine/abilities/impl/30-secondary-stat-blend.ts`, `web/src/engine/abilities/impl/32-rivalry.ts`, `web/src/engine/abilities/impl/34-fainted-count.ts`, `web/src/engine/abilities/impl/37-pretty-princess.ts`, `web/src/engine/abilities/types.ts`, `web/src/engine/calculate.ts`, `web/src/engine/sim/accuracy.ts`, `web/src/engine/sim/ai/aiAbilityHelpers.ts`, `web/src/engine/sim/ai/aiCheckBadMove.ts`, `web/src/engine/sim/ai/aiCheckViability.ts`, `web/src/engine/sim/endTurn.ts`, `web/src/engine/sim/statusEffects.ts`, `web/src/engine/sim/turn.ts` |
 | `chloroplast` | Yes | `web/src/engine/basePower.ts`, `web/src/engine/multiHit.ts`, `web/src/engine/sim/ai/aiCheckBadMove.ts`, `web/src/engine/sim/ai/aiCheckViability.ts`, `web/src/engine/sim/moveEffects.ts` |

@@ -5,10 +5,12 @@
 // skipping suppressed slots. Flags are shared across all hooks within one GetSpeedFromAbilities call.
 
 import type { BattleState, BattlerState } from './state'
-import { battlerSide } from './state'
 import type { SimDataContext } from './dataContext'
-import type { GroundingContext } from './turnOrder'
-import type { BattleStatKey, OnStatContext } from '../abilities/types'
+import type { GroundingContext } from './grounding'
+import type { BattleStatKey } from '../types'
+import type { OnStatContext } from '../abilities/types'
+import type { AbilitySlots } from '../abilities/dispatch'
+import { battlerSide } from './turnOrder'
 import { forEachAbility } from '../abilities/dispatch'
 import { isApplyOnFlagAppropriate } from '../abilities/applyOn'
 import { resolveEffectiveMoveType } from '../abilities/dispatchCalc'
@@ -123,13 +125,23 @@ export function applySpeedAbilities(
 
   let moveType: string | undefined = undefined
   if (moveId) {
-    const baseType = deps.dataContext.move(moveId)?.type ?? 'NORMAL'
-    moveType = resolveEffectiveMoveType(
-      statOwnerBattler.mon.abilities,
-      moveId,
-      baseType,
-      (aId) => isSimAbilitySuppressed(state, statOwnerBattler, aId, false, battlerId, false, deps.dataContext),
-    ).moveType
+    const moveData = deps.dataContext.move(moveId)
+    const baseType = (moveData?.type ?? 'NORMAL').replace(/^TYPE_/, '')
+    // resolveEffectiveMoveType has no suppression parameter -- pass a copy of the
+    // holder's slots with suppressed ids nulled out so the onMoveType loop skips them.
+    const live = (id: string | null): string | null =>
+      id && !isSimAbilitySuppressed(state, statOwnerBattler, id, false, battlerId, false, deps.dataContext)
+        ? id
+        : null
+    const attackerSlots: AbilitySlots = {
+      ability: live(statOwnerBattler.mon.abilities.ability),
+      innates: [
+        live(statOwnerBattler.mon.abilities.innates[0]),
+        live(statOwnerBattler.mon.abilities.innates[1]),
+        live(statOwnerBattler.mon.abilities.innates[2]),
+      ],
+    }
+    moveType = resolveEffectiveMoveType(attackerSlots, moveId, baseType, moveData?.flags ?? {}).moveType
   }
 
   const ownerTypes = statOwnerBattler.mon.types
