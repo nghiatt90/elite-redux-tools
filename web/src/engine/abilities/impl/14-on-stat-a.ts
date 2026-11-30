@@ -14,7 +14,7 @@
 // persistent ability-activation-state" bucket originally, but a generic abilityOn/
 // boostedStat scenario toggle (BattlerBattleState) unblocked them later.
 
-import { APPLY_ON_OTHER } from '../applyOn'
+import { APPLY_ON_ALLY, APPLY_ON_OTHER } from '../applyOn'
 import type { AbilityImpl, OnStatContext } from '../types'
 
 const SUN = ['SUN_PERMANENT', 'SUN_TEMPORARY', 'SUN_PRIMAL']
@@ -167,7 +167,12 @@ export const ON_STAT_BATCH_A: AbilityImpl[] = [
   },
   {
     id: 'ABILITY_POLARITY',
-    src: 'src/abilities.cc:1210',
+    src: 'src/abilities.cc:1237',
+    // .onStatFor = APPLY_ON_ALLY (abilities.cc:1242). IsApplyOnFlagAppropriate
+    // (abilities.cc:190-198) puts no ignore-self bit in APPLY_ON_ALLY, so the hook
+    // runs for the holder AND its partner; `battler` inside the lambda is the STAT
+    // OWNER, so `isHighestStat` is the owner's own highest stat either way.
+    applyOn: { onStatFor: APPLY_ON_ALLY },
     onStat: (ctx) => {
       if (ctx.isHighestStat) ctx.stat = Math.trunc(ctx.stat * 1.3)
     },

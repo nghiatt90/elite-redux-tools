@@ -74,6 +74,18 @@ function session(playerMons: PlayerMonSpec[], foeMons: TrainerMonData[], rng: Ra
   })
 }
 
+/** A DOUBLE battle: the trainer's `forcedDouble` makes the default format one
+ * (driver/session.ts SessionOptions.format), so battlers 0/2 are the player side
+ * and 1/3 the opponent side. */
+function doublesSession(playerMons: PlayerMonSpec[], foeMons: TrainerMonData[]): BattleSession {
+  return createSession({
+    data,
+    playerParty: buildPlayerParty(playerMons, 50, data),
+    opponentTrainer: opponent(foeMons, { forcedDouble: true }),
+    rng: constantRng(0),
+  })
+}
+
 /** Set the RAW Speed stat (battler's live mon and the party copy), so every expected
  * total below follows only from the ability lines in GetSpeedFromAbilities. */
 function setRawSpeed(s: BattleSession, battlerId: number, spe: number): void {
@@ -685,6 +697,53 @@ describe('s20m J - highest-stat and BST abilities', () => {
     )
     setRawSpeed(big, 0, 101)
     expect(totalSpeed(big, 0)).toBe(101) // ERATICATE BST 508
+  })
+})
+
+describe('s20m N - Polarity applies to the holder\'s partner (APPLY_ON_ALLY)', () => {
+  // abilities.cc:1237-1243: `.onStatFor = APPLY_ON_ALLY`. IsApplyOnFlagAppropriate
+  // (abilities.cc:190-198) has no ignore-self bit in APPLY_ON_ALLY, so the hook runs
+  // for the holder AND its partner. `battler` in the lambda is the STAT OWNER, so a
+  // partner is boosted only when the QUERIED stat is that partner's own highest.
+  // Doubles: 0/2 player side, 1/3 opponent side. Polarity is battler 0's.
+  const polarityDoubles = () =>
+    doublesSession(
+      [speedPlayer('ABILITY_POLARITY'), speedPlayer('ABILITY_GUTS')],
+      [mon('SPECIES_MUDKIP', ['MOVE_TACKLE']), mon('SPECIES_MUDKIP', ['MOVE_TACKLE'])],
+    )
+
+  it('partner at Speed 101 with every other non-HP stat 50 gets x1.3 -> 131', () => {
+    // trunc(101 * 1.3) = 131. Fails without applyOn (self-only default).
+    const s = polarityDoubles()
+    setRawStats(s, 0, { atk: 50, def: 50, spatk: 50, spdef: 50, spe: 101 })
+    setRawStats(s, 2, { atk: 50, def: 50, spatk: 50, spdef: 50, spe: 101 })
+    expect(totalSpeed(s, 2)).toBe(131)
+  })
+
+  it('partner whose Attack 200 is its highest stat is not boosted -> 101', () => {
+    // GetHighestStatId(stat owner, TRUE) is Attack, so the lambda returns at :1238.
+    const s = polarityDoubles()
+    setRawStats(s, 0, { atk: 50, def: 50, spatk: 50, spdef: 50, spe: 101 })
+    setRawStats(s, 2, { atk: 200, def: 50, spatk: 50, spdef: 50, spe: 101 })
+    expect(totalSpeed(s, 2)).toBe(101)
+  })
+
+  it('a foe is not boosted -> 101', () => {
+    // APPLY_ON_ALLY = 1 has no APPLY_ON_FOE bit (6), so the enemy branch fails.
+    const s = polarityDoubles()
+    setRawStats(s, 0, { atk: 50, def: 50, spatk: 50, spdef: 50, spe: 101 })
+    setRawStats(s, 1, { atk: 50, def: 50, spatk: 50, spdef: 50, spe: 101 })
+    expect(totalSpeed(s, 1)).toBe(101)
+  })
+
+  it('a fainted holder does not boost its partner -> 101', () => {
+    // GetSpeedFromAbilities skips a non-owner battler that is not alive
+    // (battle_main.c:4170-4172, `i == battlerId || IsBattlerAlive(i)`).
+    const s = polarityDoubles()
+    setRawStats(s, 0, { atk: 50, def: 50, spatk: 50, spdef: 50, spe: 101 })
+    setRawStats(s, 2, { atk: 50, def: 50, spatk: 50, spdef: 50, spe: 101 })
+    s.state.battlers[0]!.mon.hp = 0
+    expect(totalSpeed(s, 2)).toBe(101)
   })
 })
 
