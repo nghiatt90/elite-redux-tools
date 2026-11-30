@@ -35,6 +35,7 @@ import {
   STATUS2_MULTIPLETURNS,
   STATUS2_SUBSTITUTE,
   STATUS2_UPROAR,
+  STATUS3_ON_AIR,
   STATUS3_SEMI_INVULNERABLE,
   STATUS4_FEAR,
   STATUS_FIELD_ELECTRIC_TERRAIN,
@@ -670,6 +671,37 @@ export function cancelMultiTurnMoves(battler: BattlerState, state?: BattleState)
   battler.mon.status2 = clearFlag(battler.mon.status2, clearMask2)
   if (!battler.volatiles.skyDropped) {
     battler.statuses3 = clearFlag(battler.statuses3, STATUS3_SEMI_INVULNERABLE)
+  }
+}
+
+/**
+ * SwitchInClearSetData, src/battle_main.c:2937-2945, and FaintClearSetData,
+ * src/battle_main.c:3009-3017 -- the IDENTICAL cross-battler loop that frees a
+ * battler the departing one lifted with Sky Drop:
+ *
+ *   for (i = 0; i < gBattlersCount; i++) {
+ *       if (!gVolatileStructs[i].skyDropped) continue;
+ *       if (gVolatileStructs[i].skyDroppedBy != gActiveBattler) continue;
+ *       gVolatileStructs[i].skyDropped = FALSE;
+ *       gVolatileStructs[i].shouldClearSkyDrop = FALSE;
+ *       gStatuses3[i] &= ~STATUS3_ON_AIR;
+ *       BattleScriptCall(BattleScript_SkyDropEndsEarly);   // message only
+ *   }
+ *
+ * The filter is the TARGET's own skyDroppedBy (unlike CancelMultiTurnMoves'
+ * quirk at battle_util.c:1164-1170, which reads the caller's). Only
+ * STATUS3_ON_AIR is cleared, not the rest of STATUS3_SEMI_INVULNERABLE. The
+ * script call is a message only, so nothing else is modelled.
+ */
+export function releaseSkyDropTargets(state: BattleState, dropperId: number): void {
+  for (let i = 0; i < state.battlersCount; i++) {
+    const target = state.battlers[i]
+    if (!target) continue
+    if (!target.volatiles.skyDropped) continue
+    if (target.volatiles.skyDroppedBy !== dropperId) continue
+    target.volatiles.skyDropped = false
+    target.volatiles.shouldClearSkyDrop = false
+    target.statuses3 = clearFlag(target.statuses3, STATUS3_ON_AIR)
   }
 }
 

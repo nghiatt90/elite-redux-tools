@@ -58,6 +58,7 @@
 import { clearBattlerLastTakenMove, createBattlerState } from './create'
 import { B_SIDE_PLAYER, clearFlag, hasFlag, REPLACEMENT_ORDER_DOUBLES, STATUS1_ANY, STATUS1_SLEEP, STATUS2_CONFUSION, STATUS2_NIGHTMARE, STATUS2_WRAPPED } from './constants'
 import { hasNoMonsToSwitch, partySlotsFor } from './partySlots'
+import { releaseSkyDropTargets } from './statusEffects'
 import { isUnnerveAbilityOnOpposingSide } from './statBuffs'
 import { applySwitchInHazards, type HazardDeps } from './hazards'
 import type { BattlerState, BattleState, SimBattleMon, SimPartyMon } from './state'
@@ -172,8 +173,10 @@ export function hasLiveReserve(state: BattleState, battlerId: number): boolean {
  * own wrap effect, moveEnd.ts's Talon Trap at :1481-1482, and cycle 156's Grip
  * Pincer / World Serpent / Serpent Bind / Tentalock and Itchy Defense blocks).
  * Also not ported: the queued-extra-attack requeue (:2849-2864, multi-hit
- * sequencing is not modelled anywhere in this sim) and the mid-air Sky Drop
- * release (:2921-2933, skyDropped has no writer either).
+ * sequencing is not modelled anywhere in this sim). The mid-air Sky Drop
+ * release IS ported (battle_main.c:2937-2945, statusEffects.ts's
+ * releaseSkyDropTargets, called from switchIn below) -- skyDropped does have a
+ * writer, turn.ts's charge branch.
  */
 function buildSwitchedInMon(incoming: SimPartyMon): SimBattleMon {
   return {
@@ -241,6 +244,9 @@ export function switchIn(
       wrapped.mon.status2 = clearFlag(wrapped.mon.status2, STATUS2_WRAPPED)
     }
   }
+  // SwitchInClearSetData, battle_main.c:2937-2945: a battler this (now outgoing)
+  // battler lifted with Sky Drop is freed when the dropper leaves the field.
+  releaseSkyDropTargets(state, battlerId)
   // SwitchInClearSetData, battle_main.c:2914: gBattleStruct->lastMoveFailed &= ~(gBitTable[gActiveBattler])
   state.lastMoveFailed = clearFlag(state.lastMoveFailed, 1 << battlerId)
   // battle_main.c:2917: switching into the Sticky Web user's slot resets it

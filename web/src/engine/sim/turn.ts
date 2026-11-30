@@ -279,6 +279,7 @@ import {
   MOVE_EFFECT_PARALYSIS,
   MOVE_EFFECT_POISON,
   PRIMARY_STATUS_MOVE_EFFECT,
+  releaseSkyDropTargets,
   testSheerForceFlag,
   type StatusDeps,
 } from './statusEffects'
@@ -1709,6 +1710,9 @@ export function applyDamage(
         wrapped.mon.status2 = clearFlag(wrapped.mon.status2, STATUS2_WRAPPED)
       }
     }
+    // FaintClearSetData, battle_main.c:3009-3017: a battler this fainted battler
+    // lifted with Sky Drop is freed.
+    releaseSkyDropTargets(state, battlerId)
     // gFaintedMonCount[side], battle.h:1002 -- the count Soul Harvest and
     // Supreme Overlord read.
     state.sides[battlerId & 1].faintedCount++

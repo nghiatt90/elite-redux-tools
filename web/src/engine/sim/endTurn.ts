@@ -212,7 +212,7 @@ import type { GroundingContext } from './grounding'
 import { isBattlerGrounded } from './grounding'
 import { battlerSide } from './turnOrder'
 import type { StatusDeps } from './statusEffects'
-import { canBeBurned, canBeConfused, canBePoisoned, canGetFrostbite, canSleep, cancelMultiTurnMoves, findAbilitySlot, isBattlerTerrainAffected, isKeenEdgeMove } from './statusEffects'
+import { canBeBurned, canBeConfused, canBePoisoned, canGetFrostbite, canSleep, cancelMultiTurnMoves, findAbilitySlot, isBattlerTerrainAffected, isKeenEdgeMove, releaseSkyDropTargets } from './statusEffects'
 import { isAbilityAliveOnOpposingSide, isBattlerAlive } from './turn'
 import type { StatChangeOutcome } from './turn'
 import {
@@ -503,6 +503,10 @@ function applyEndTurnHp(state: BattleState, battlerId: number, battler: BattlerS
   syncPartyHp(state, battlerId)
   if (next === 0) {
     state.sides[battlerId & 1].faintedCount++
+    // FaintClearSetData, battle_main.c:3009-3017: end-of-turn faints set HP here
+    // (never through turn.ts's applyDamage), and the C runs FaintClearSetData for
+    // them too -- free any battler this one lifted with Sky Drop.
+    releaseSkyDropTargets(state, battlerId)
     return true
   }
   return false
