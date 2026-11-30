@@ -35,7 +35,8 @@ import type { PlayerMonSpec } from './driver/buildParty'
 import { loadSimData, type TrainerData, type TrainerMonData } from './driver/loadSimData'
 import { buildFightSetup } from './driver/policyComparison'
 import { outspeeds } from './driver/rolePolicy'
-import { buildMoveAction, createSession, stepTurn, type BattleSession, type StepResult } from './driver/session'
+import { buildMoveAction, aiDamageDepsFor, createSession, stepTurn, type BattleSession, type StepResult } from './driver/session'
+import { shouldUseItem } from './ai/aiShouldSwitch'
 import { STATUS1_PARALYSIS, STATUS3_GASTRO_ACID, STATUS4_ELECTRIFIED } from './constants'
 import type { RandomSource } from './state'
 import { buildTurnOrderContext } from './turn'
@@ -564,6 +565,103 @@ describe('s20m I - Aerilate resolves GetTypeBeforeUsingMove in full (abilities.c
     expect(totalSpeedWithMove(s, 0, 'MOVE_TACKLE')).toBe(110)
     const result = play(s, 'MOVE_TACKLE', 'MOVE_TACKLE')
     expect(firstToAct(result)).toBe(0)
+  })
+})
+
+describe('s20m N - AI-scoring turn order resolves a real move id (battle_ai_switch_items.c:1074)', () => {
+  // battle_ai_switch_items.c:1074 calls GetWhoStrikesFirst(gActiveBattler, target,
+  // FALSE), which passes GetChosenMove(battler) to GetBattlerTotalSpeedStat
+  // (battle_main.c:4322-4324) and from there GetTypeBeforeUsingMove
+  // (abilities.cc:2502-2510). aiExpectsToFaintPlayer is that call site, and
+  // aiDamageDepsFor's turnOrder is the context it uses -- so a real move id must
+  // reach the damage resolver's moveType even though that context passes no
+  // `damage` itself (session.ts turnOrderFor builds one lazily).
+  const aerilateAiFoe = (): TrainerMonData =>
+    mon('SPECIES_PIDGEY', ['MOVE_HIDDEN_POWER'], { ability: 'ABILITY_AERILATE', hiddenPowerType: 'TYPE_FIRE' })
+  // The player's Drought is the switch-in sun setter the Weather Ball row needs; a
+  // Drought holder has no Speed ability, so the player's own speed stays raw.
+  const sunPlayer = (): PlayerMonSpec => ({
+    species: 'SPECIES_MUDKIP',
+    level: 50,
+    ability: 'ABILITY_DROUGHT',
+    moves: ['MOVE_TACKLE'],
+  })
+
+  function aiTotalSpeed(s: BattleSession, battlerId: number, moveId: string | null): number {
+    return getBattlerTotalSpeedStat(
+      s.state,
+      battlerId,
+      TOTAL_SPEED_FULL,
+      moveId,
+      aiDamageDepsFor(s.data, s.state).turnOrder,
+      s.data.statStageRatios,
+    )
+  }
+
+  it('raw 101 Flying Aerilate AI: full GetTypeBeforeUsingMove, not the partial fallback', () => {
+    const s = session([sunPlayer()], [aerilateAiFoe()])
+    setRawSpeed(s, 1, 101)
+    expect(s.state.field.weather).not.toBe(0) // sun from the player's Drought
+
+    // MOVE_STRUGGLE returns NORMAL before the ability loop (:5095-5096).
+    expect(aiTotalSpeed(s, 1, 'MOVE_STRUGGLE')).toBe(101)
+    // Hidden Power takes the holder's hpType before the ability loop (:5130-5131).
+    expect(aiTotalSpeed(s, 1, 'MOVE_HIDDEN_POWER')).toBe(101)
+    // Weather Ball in sun RETURNS Fire before the -ate loop (:5113-5122). The old
+    // declared-Normal fallback would have made it Flying and returned 111.
+    expect(aiTotalSpeed(s, 1, 'MOVE_WEATHER_BALL')).toBe(101)
+    // Status4_ELECTRIFIED (:5196-5198) also pre-empts the -ate loop.
+    s.state.battlers[1]!.statuses4 |= STATUS4_ELECTRIFIED
+    expect(aiTotalSpeed(s, 1, 'MOVE_TACKLE')).toBe(101)
+    s.state.battlers[1]!.statuses4 &= ~STATUS4_ELECTRIFIED
+    // A Normal move reaches the -ate loop and Aerilate retypes it to Flying.
+    expect(aiTotalSpeed(s, 1, 'MOVE_TACKLE')).toBe(111)
+    // MOVE_NONE is the local path: no scenario, no recursion, still retyped.
+    expect(aiTotalSpeed(s, 1, null)).toBe(111)
+  })
+
+  it('shouldUseItem\'s speed tie draws once for Weather Ball in sun, but not at the wrong 111', () => {
+    // aiExpectsToFaintPlayer (battle_ai_switch_items.c:1073-1074) runs
+    // CanIndexMoveFaintTarget then GetWhoStrikesFirst on the AI's real chosen move.
+    // Raw 101 vs 101: the correct Weather Ball type (Fire, no Aerilate) ties, so
+    // getWhoStrikesFirst draws state.rng once (turnOrder.ts:571).
+    const weatherBallView = {
+      id: 'MOVE_WEATHER_BALL',
+      priority: 0,
+      effect: data.dataContext.move('MOVE_WEATHER_BALL')?.effect ?? null,
+      isStatus: false,
+      resolvedType: 'FIRE',
+      power: 50,
+      flags: {},
+      split: 'SPECIAL' as const,
+      hasStrongJawBoostFlag: false,
+      isKeenEdge: false,
+      naturalGiftPriority: 0,
+      isGrassyTerrainAffected: false,
+      myceliumMightAffected: false,
+    }
+
+    const rng = constantRng(0)
+    const tie = session([sunPlayer()], [mon('SPECIES_PIDGEY', ['MOVE_WEATHER_BALL'], { ability: 'ABILITY_AERILATE' })], rng)
+    setRawSpeed(tie, 0, 101)
+    setRawSpeed(tie, 1, 101)
+    tie.state.battlers[0]!.mon.hp = 1 // Weather Ball can faint the target, so GetWhoStrikesFirst runs
+    rng.calls = 0
+    expect(aiTotalSpeed(tie, 1, 'MOVE_WEATHER_BALL')).toBe(101)
+    shouldUseItem(tie.state, 1, 0, { kind: 'move', moveIndex: 0 }, weatherBallView, aiDamageDepsFor(tie.data, tie.state))
+    expect(rng.calls).toBe(1)
+
+    // Control: an opponent at the 111 that the old declared-Normal fallback would
+    // have given the holder. The correct total is still 101, so this is no tie and
+    // nothing is drawn; under the bug the holder would also read 111 and tie.
+    const wrong = session([sunPlayer()], [mon('SPECIES_PIDGEY', ['MOVE_WEATHER_BALL'], { ability: 'ABILITY_AERILATE' })], rng)
+    setRawSpeed(wrong, 0, 111)
+    setRawSpeed(wrong, 1, 101)
+    wrong.state.battlers[0]!.mon.hp = 1
+    rng.calls = 0
+    expect(aiTotalSpeed(wrong, 1, 'MOVE_WEATHER_BALL')).toBe(101)
+    shouldUseItem(wrong.state, 1, 0, { kind: 'move', moveIndex: 0 }, weatherBallView, aiDamageDepsFor(wrong.data, wrong.state))
+    expect(rng.calls).toBe(0)
   })
 })
 

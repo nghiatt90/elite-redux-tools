@@ -134,18 +134,55 @@ export function groundingFor(data: SimDataBundle, state: BattleState): Grounding
   return { ...data.grounding, holdEffectOf: (battlerId) => holdEffectOfBattler(state, battlerId, data.dataContext) }
 }
 
+/** The bridge damage resolver's dependency list in one place: both `buildDeps` (the
+ * session's turn loop) and `turnOrderFor` (a caller with no resolver of its own, e.g.
+ * the AI-scoring context) construct it against an existing turn-order context. */
+function bridgeDamageResolverFor(
+  data: SimDataBundle,
+  state: BattleState,
+  turnOrder: TurnOrderContext,
+  inverseBattle: boolean,
+): DamageResolver {
+  return createBridgeDamageResolver({
+    dataContext: data.dataContext,
+    grounding: groundingFor(data, state),
+    turnOrder,
+    statStageRatios: data.statStageRatios,
+    inverseBattle,
+    moveData: data.moveData,
+    typeChart: data.typeChart,
+    inverseTypeChart: data.inverseTypeChart,
+    moveBehaviors: data.moveBehaviors,
+    battleConstants: data.battleConstants,
+    random: { random16: () => state.rng.random16() },
+  })
+}
+
 /** The shared turn-order context with `holdEffectOf`, `applySpeedAbilities`, and `hasQuickFeet`
  * bound to this state. The bundle's own context carries NEUTRAL_TURN_ORDER_CONTEXT's null / neutral defaults.
  *
  * `damage` is the session's damage resolver, consulted only by speedAbilities.ts
  * for GetTypeBeforeUsingMove (battle_main.c:5206-5209) when a Flying Aerilate
- * holder's Speed is computed for a real move. It is optional (and absent for the
- * AI-scoring context, whose speed queries pass no move; and for any caller with
- * no resolver) because the resolver's own scenario builder reads
- * GetBattlerTotalSpeedStat at bridge.ts:483 -- see buildDeps. */
+ * holder's Speed is computed for a real move. When a caller has no resolver to pass
+ * (the AI-scoring context), one is built lazily on the first `moveType` query -- the
+ * only query that needs it -- so MOVE_NONE / null speed reads still construct
+ * nothing. The resolver's own scenario builder reads GetBattlerTotalSpeedStat at
+ * bridge.ts:483 with MOVE_NONE, which takes speedAbilities.ts's local path and
+ * therefore cannot recurse. `moveType` draws no RNG and its answer does not read
+ * `inverseBattle` (calculate.ts resolveMoveType), so the lazily built one passes
+ * `false` for that flag. */
 export function turnOrderFor(data: SimDataBundle, state: BattleState, damage?: Pick<DamageResolver, 'moveType'>): TurnOrderContext {
   const grounding = groundingFor(data, state)
-  return {
+  let bridge: DamageResolver | null = null
+  // One object whose `moveType` is only invoked when a real move id reaches
+  // applySpeedAbilities; `bridge` is built at that point, not per speed query.
+  const resolveDamageType: Pick<DamageResolver, 'moveType'> = {
+    moveType: (s, battlerId, targetId, moveId) => {
+      const resolver = damage ?? (bridge ??= bridgeDamageResolverFor(data, state, context, false))
+      return resolver.moveType!(s, battlerId, targetId, moveId)
+    },
+  }
+  const context: TurnOrderContext = {
     ...data.turnOrder,
     holdEffectOf: (battlerId) => holdEffectOfBattler(state, battlerId, data.dataContext),
     applySpeedAbilities: (battlerId, moveId, speed, s) =>
@@ -153,13 +190,14 @@ export function turnOrderFor(data: SimDataBundle, state: BattleState, damage?: P
         dataContext: data.dataContext,
         grounding: s ? groundingFor(data, s) : grounding,
         statStageRatios: data.statStageRatios,
-        damage,
+        damage: resolveDamageType,
       }),
     hasQuickFeet: (battlerId, s) =>
       hasQuickFeet(s ?? state, battlerId, {
         dataContext: data.dataContext,
       }),
   }
+  return context
 }
 
 export function aiDamageDepsFor(data: SimDataBundle, state: BattleState, inverseBattle = false): AiDamageDeps {
@@ -273,7 +311,6 @@ function buildDeps(
   playerReplacement: (state: BattleState, battlerId: number) => number,
   inverseBattle: boolean,
 ): { turnDeps: TurnLoopDeps; chooseAiDeps: ChooseAiActionDeps } {
-  const random: RandomSource = { random16: () => state.rng.random16() }
   const grounding = groundingFor(data, state)
   // The turn-order context and the damage resolver are mutually dependent:
   // GetSpeedFromAbilities resolves a real move's type through the resolver
@@ -285,19 +322,7 @@ function buildDeps(
   const turnOrder = turnOrderFor(data, state, {
     moveType: (s, battlerId, targetId, moveId) => damageResolver.moveType!(s, battlerId, targetId, moveId),
   })
-  damageResolver = createBridgeDamageResolver({
-    dataContext: data.dataContext,
-    grounding,
-    turnOrder,
-    statStageRatios: data.statStageRatios,
-    inverseBattle,
-    moveData: data.moveData,
-    typeChart: data.typeChart,
-    inverseTypeChart: data.inverseTypeChart,
-    moveBehaviors: data.moveBehaviors,
-    battleConstants: data.battleConstants,
-    random,
-  })
+  damageResolver = bridgeDamageResolverFor(data, state, turnOrder, inverseBattle)
 
   const aiDamageDeps = aiDamageDepsFor(data, state, inverseBattle)
   const chooseAiDeps: ChooseAiActionDeps = { ...aiDamageDeps, trainer }

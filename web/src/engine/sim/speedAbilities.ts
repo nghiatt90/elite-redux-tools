@@ -35,10 +35,11 @@ export interface SpeedAbilitiesDeps {
    * port (battle_main.c:5206-5209, :5093-5209), read from the caller's damage
    * resolver's `moveType` (no RNG draw, suppressed slots already blanked). Only
    * Aerilate's onStat (abilities.cc:2506) reads it, and only a Flying holder, so
-   * it is resolved lazily below. Optional because a caller without a resolver
-   * (AI scoring never asks with a real move id, team-layer probes) must not
-   * invent one; the MOVE_NONE path is resolved locally either way. */
-  damage?: Pick<DamageResolver, 'moveType'>
+   * it is resolved lazily below. Required: every caller that builds this deps object
+   * has a real move id path here, including the AI-scoring context, whose
+   * `turnOrderFor` builds its own bridge resolver on first use. The MOVE_NONE path
+   * is resolved locally either way. */
+  damage: Pick<DamageResolver, 'moveType'>
 }
 
 /**
@@ -157,12 +158,10 @@ export function applySpeedAbilities(
     if (moveId !== null) {
       // A real move: GetMoveTypeInternal in full -- the move-id switch, the effect
       // switch, Ion Deluge/Electrify/Plasma Fists and then the onMoveType loop.
-      // Without a resolver only the declared type + onMoveType answer is available;
-      // no real battle path takes that branch (AI speed queries pass no move).
-      const moveData = deps.dataContext.move(moveId)
-      moveType =
-        deps.damage?.moveType?.(state, battlerId, (battlerId & 1) ^ 1, moveId).moveType ??
-        resolveEffectiveMoveType(attackerSlots, moveId, (moveData?.type ?? 'NORMAL').replace(/^TYPE_/, ''), moveData?.flags ?? {}).moveType
+      // Always through the damage resolver's `moveType`; there is no partial
+      // fallback, because every TurnOrderContext built by session.ts's turnOrderFor
+      // carries a resolver (the AI-scoring one builds it lazily on first use).
+      moveType = deps.damage.moveType?.(state, battlerId, (battlerId & 1) ^ 1, moveId).moveType ?? undefined
     } else {
       // C callers pass MOVE_NONE through unchanged (battle_main.c:4167-4175, e.g.
       // :4324's ignoreChosenMove and battle_ai_util.c:2706). Its declared type is

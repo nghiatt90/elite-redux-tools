@@ -57,6 +57,7 @@ This audit sizes and categorises all opposite-battler and side-flip idioms to pl
 | web/src/engine/sim/moveTargetFlags.ts:171 | `return (battlerId & 1) ^ 1` | side-flip | battle_controller_player.c:2397 | none | getPlayerSelectedMoveTarget: returns (battlerId & 1) ^ 1 matching (GetBattlerPosition(battler) & BIT_SIDE) ^ BIT_SIDE (battle_controller_player.c:2397-2400). |
 | web/src/engine/sim/moveTargetFlags.ts:303 | `const opposing = (battlerId & 1) ^ 1` | side-flip | pokemon.c:1267 | none | defaultMoveTargetForActive: GetDefaultMoveTarget's opposing position, BATTLE_OPPOSITE(GetBattlerPosition(battlerId) & BIT_SIDE) (pokemon.c:1267-1268), read by the battle_controller_player.c:2414-2416 override. |
 | web/src/engine/sim/preempt.ts:58 | `for (let opponent = battlerSide(turnBattler) ^ 1; opponent < state.battlersCount; opponent += 2) {` | side-flip | battle_util.c:824 | none | TryPreemptiveActions: side index flip battlerSide(turnBattler) ^ 1, used as loop start opponent += 2 over all foes (GetOppositeSide(battler), battle_util.c:824, battle_anim_mons.c:671). |
+| web/src/engine/sim/speedAbilities.ts:164 | `moveType = deps.damage.moveType?.(state, battlerId, (battlerId & 1) ^ 1, moveId).moveType ?? undefined` | single-foe-by-design | battle_main.c:5206 | none | GetTypeBeforeUsingMove(move, battler) at abilities.cc:2507 / battle_main.c:5206-5209 takes no target, so the opposing battler only satisfies the signature. |
 | web/src/engine/sim/statBuffs.ts:142 | `if (hasFlag(battler.mon.status1, STATUS1_POISON_ANY) && isAbilityAliveOnSide(state, (battlerId & 1) ^ 1, 'ABILITY_HEMOLYSIS')) return false` | side-flip | battle_util.c:8991 | none | benefitsFromStatBuffs: passes the opposing side index (battlerId & 1) ^ 1, matching IsAbilityOnOpposingSide (battle_util.c:8991, IsAbilityOnSide :4795-4801). |
 | web/src/engine/sim/statBuffs.ts:989 | `const opposite = battlerId ^ 1` | single-foe-by-design | battle_util.c:8388 | none | isUnnerveAbilityOnOpposingSide: C explicitly defines int opponent = BATTLE_OPPOSITE(battlerId) (battle_util.c:8388). |
 | web/src/engine/sim/statBuffs.ts:1336 | `for (let opp = (i & 1) ^ 1; opp < state.battlersCount; opp += 2) {` | side-flip | abilities.cc:7077 | none | ABILITY_EGOIST: side index flip (i & 1) ^ 1 used as loop start opp += 2 over all foes (GetOppositeSide(battler), abilities.cc:7077). |
@@ -97,13 +98,13 @@ This audit sizes and categorises all opposite-battler and side-flip idioms to pl
 ## Summary by Class
 
 - `side-flip`: 39
-- `single-foe-by-design`: 29
+- `single-foe-by-design`: 30
 - `needs-all-foes`: 0
 - `needs-chosen-target`: 0
 - `singles-only-ai`: 5
 - `comment-only`: 7
 - `wrong-battler-singles-bug`: 0
-- **Total**: 80
+- **Total**: 81
 
 ## Follow-up items
 
