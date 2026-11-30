@@ -135,8 +135,15 @@ export function groundingFor(data: SimDataBundle, state: BattleState): Grounding
 }
 
 /** The shared turn-order context with `holdEffectOf`, `applySpeedAbilities`, and `hasQuickFeet`
- * bound to this state. The bundle's own context carries NEUTRAL_TURN_ORDER_CONTEXT's null / neutral defaults. */
-export function turnOrderFor(data: SimDataBundle, state: BattleState): TurnOrderContext {
+ * bound to this state. The bundle's own context carries NEUTRAL_TURN_ORDER_CONTEXT's null / neutral defaults.
+ *
+ * `damage` is the session's damage resolver, consulted only by speedAbilities.ts
+ * for GetTypeBeforeUsingMove (battle_main.c:5206-5209) when a Flying Aerilate
+ * holder's Speed is computed for a real move. It is optional (and absent for the
+ * AI-scoring context, whose speed queries pass no move; and for any caller with
+ * no resolver) because the resolver's own scenario builder reads
+ * GetBattlerTotalSpeedStat at bridge.ts:483 -- see buildDeps. */
+export function turnOrderFor(data: SimDataBundle, state: BattleState, damage?: Pick<DamageResolver, 'moveType'>): TurnOrderContext {
   const grounding = groundingFor(data, state)
   return {
     ...data.turnOrder,
@@ -146,6 +153,7 @@ export function turnOrderFor(data: SimDataBundle, state: BattleState): TurnOrder
         dataContext: data.dataContext,
         grounding: s ? groundingFor(data, s) : grounding,
         statStageRatios: data.statStageRatios,
+        damage,
       }),
     hasQuickFeet: (battlerId, s) =>
       hasQuickFeet(s ?? state, battlerId, {
@@ -267,8 +275,17 @@ function buildDeps(
 ): { turnDeps: TurnLoopDeps; chooseAiDeps: ChooseAiActionDeps } {
   const random: RandomSource = { random16: () => state.rng.random16() }
   const grounding = groundingFor(data, state)
-  const turnOrder = turnOrderFor(data, state)
-  const damageResolver = createBridgeDamageResolver({
+  // The turn-order context and the damage resolver are mutually dependent:
+  // GetSpeedFromAbilities resolves a real move's type through the resolver
+  // (speedAbilities.ts, GetTypeBeforeUsingMove), while the resolver's scenario
+  // builder reads GetBattlerTotalSpeedStat (bridge.ts:483). Only the real-move
+  // path calls back, and that path always passes a move id, so the resolver's own
+  // speed read -- which passes null -- cannot recurse. Late-bind one side.
+  let damageResolver: DamageResolver
+  const turnOrder = turnOrderFor(data, state, {
+    moveType: (s, battlerId, targetId, moveId) => damageResolver.moveType!(s, battlerId, targetId, moveId),
+  })
+  damageResolver = createBridgeDamageResolver({
     dataContext: data.dataContext,
     grounding,
     turnOrder,
@@ -457,7 +474,7 @@ export function createSession(options: SessionOptions): BattleSession {
     {
       grounding: groundingFor(data, state),
       dataContext: data.dataContext,
-      turnOrder: turnOrderFor(data, state),
+      turnOrder: turnOrderFor(data, state, turnDeps.damage),
       statStageRatios: data.statStageRatios,
       drainQueuedExtraAttacks: (order) => drainQueuedExtraAttacks(state, 0, order, turnDeps, startOutcomes),
     },

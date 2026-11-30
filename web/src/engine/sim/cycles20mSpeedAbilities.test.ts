@@ -36,7 +36,7 @@ import { loadSimData, type TrainerData, type TrainerMonData } from './driver/loa
 import { buildFightSetup } from './driver/policyComparison'
 import { outspeeds } from './driver/rolePolicy'
 import { buildMoveAction, createSession, stepTurn, type BattleSession, type StepResult } from './driver/session'
-import { STATUS1_PARALYSIS, STATUS3_GASTRO_ACID } from './constants'
+import { STATUS1_PARALYSIS, STATUS3_GASTRO_ACID, STATUS4_ELECTRIFIED } from './constants'
 import type { RandomSource } from './state'
 import { buildTurnOrderContext } from './turn'
 import { TOTAL_SPEED_FULL, getBattlerTotalSpeedStat, type ChosenAction } from './turnOrder'
@@ -278,7 +278,7 @@ describe('s20m C - Swift Swim turn order', () => {
 
 describe('s20m D - suppression by field effects', () => {
   it('Utility Umbrella removes the rain boost from its holder', () => {
-    // IsBattlerWeatherAffected (battle_util.c:8995+): sun/rain flags are not seen by
+    // IsBattlerWeatherAffected, battle_util.c:8644-8652: sun/rain flags are not seen by
     // a holder whose item resolves to HOLD_EFFECT_UTILITY_UMBRELLA.
     const withUmbrella = session(
       [speedPlayer('ABILITY_SWIFT_SWIM', { item: 'ITEM_UTILITY_UMBRELLA' })],
@@ -420,7 +420,11 @@ describe('s20m G - Slow Start', () => {
     setRawSpeed(s, 0, 101)
     expect(s.state.battlers[0]!.volatiles.slowStartTimer).toBe(5)
     expect(totalSpeed(s, 0)).toBe(50)
-    for (let turn = 0; turn < 5; turn++) play(s, 'MOVE_CELEBRATE', 'MOVE_CELEBRATE')
+    for (let turn = 0; turn < 4; turn++) play(s, 'MOVE_CELEBRATE', 'MOVE_CELEBRATE')
+    // Four ENDTURN_SLOW_START decrements leave the timer at 1, so the halving still applies.
+    expect(s.state.battlers[0]!.volatiles.slowStartTimer).toBe(1)
+    expect(totalSpeed(s, 0)).toBe(50)
+    play(s, 'MOVE_CELEBRATE', 'MOVE_CELEBRATE')
     expect(s.state.battlers[0]!.volatiles.slowStartTimer).toBe(0)
     expect(totalSpeed(s, 0)).toBe(101)
   })
@@ -468,9 +472,13 @@ describe('s20m H - Paradox boosts', () => {
   })
 })
 
-describe('s20m I - Aerilate (abilities.cc:2502-2510)', () => {
+describe('s20m I - Aerilate resolves GetTypeBeforeUsingMove in full (abilities.cc:2502-2510)', () => {
   // SPECIES_PIDGEY is Normal/Flying with no other Speed ability; setting Aerilate in
   // the ability slot makes the holder Flying-type and gives it the -ate retype.
+  // GetTypeBeforeUsingMove is GetMoveTypeInternal (battle_main.c:5093-5209), whose
+  // order is: move-id switch (:5094-5127), effect switch (:5129-5192),
+  // Ion Deluge/Electrify/Plasma Fists (:5196-5198), then the onMoveType loop
+  // (:5200-5201). Only the last step is an ability; the earlier ones win.
   const aerilateFlying = (): PlayerMonSpec => ({
     species: 'SPECIES_PIDGEY',
     level: 50,
@@ -478,19 +486,63 @@ describe('s20m I - Aerilate (abilities.cc:2502-2510)', () => {
     moves: ['MOVE_TACKLE'],
   })
 
-  it('a natural Flying move and a Normal move converted to Flying both get *1.1 -> 111', () => {
-    const s = session([aerilateFlying()], [mon('SPECIES_MUDKIP', ['MOVE_TACKLE'])])
+  /** Raw Speed 101 for the player's Flying Aerilate Pidgey. */
+  function aerilateSpeed(moveId: string | null, foe: TrainerMonData = mon('SPECIES_MUDKIP', ['MOVE_TACKLE'])): number {
+    const s = session([aerilateFlying()], [foe])
     setRawSpeed(s, 0, 101)
-    // Natural Flying move: base type already Flying.
-    expect(totalSpeedWithMove(s, 0, 'MOVE_PECK')).toBe(111)
-    // Normal move: Aerilate's onMoveType resolves it to Flying before the onStat check.
-    expect(totalSpeedWithMove(s, 0, 'MOVE_TACKLE')).toBe(111)
+    return totalSpeedWithMove(s, 0, moveId)
+  }
+
+  it('a natural Flying move and a Normal move converted to Flying both get *1.1 -> 111', () => {
+    expect(aerilateSpeed('MOVE_PECK')).toBe(111)
+    expect(aerilateSpeed('MOVE_TACKLE')).toBe(111)
   })
 
   it('a non-Flying move gets no boost -> 101', () => {
-    const s = session([aerilateFlying()], [mon('SPECIES_MUDKIP', ['MOVE_TACKLE'])])
-    setRawSpeed(s, 0, 101)
-    expect(totalSpeedWithMove(s, 0, 'MOVE_THUNDERBOLT')).toBe(101)
+    expect(aerilateSpeed('MOVE_THUNDERBOLT')).toBe(101)
+  })
+
+  it('MOVE_STRUGGLE is unconditionally Normal -> 101 (battle_main.c:5095-5096)', () => {
+    expect(aerilateSpeed('MOVE_STRUGGLE')).toBe(101)
+  })
+
+  it('Hidden Power takes the holder hpType before the ability loop (:5130-5131)', () => {
+    // The foe's TrainerMonData carries the chosen type; TrainerMonData.hiddenPowerType
+    // is what bridge.ts hands calculate.ts as attacker.hiddenPowerType.
+    const hpSpeed = (hiddenPowerType: string): number => {
+      const foe = mon('SPECIES_PIDGEY', ['MOVE_HIDDEN_POWER'], { ability: 'ABILITY_AERILATE', hiddenPowerType })
+      const s = session([speedPlayer('ABILITY_GUTS')], [foe])
+      setRawSpeed(s, 1, 101)
+      return totalSpeedWithMove(s, 1, 'MOVE_HIDDEN_POWER')
+    }
+    expect(hpSpeed('TYPE_FIRE')).toBe(101)
+    expect(hpSpeed('TYPE_FLYING')).toBe(111)
+  })
+
+  it('Weather Ball with no weather falls through to the -ate loop -> 111; in sun it is Fire -> 101', () => {
+    // :5113-5122: with no weather the case breaks, so the Normal move reaches
+    // stages 3-4; in sun it RETURNS before them.
+    expect(aerilateSpeed('MOVE_WEATHER_BALL')).toBe(111)
+    expect(aerilateSpeed('MOVE_WEATHER_BALL', setterFoe('ABILITY_DROUGHT'))).toBe(101)
+  })
+
+  it('MOVE_NONE still resolves: NORMAL -> Aerilate Flying -> 111 (battle_main.c:4167-4175)', () => {
+    // The C passes MOVE_NONE straight through (:4324's ignoreChosenMove,
+    // battle_ai_util.c:2706); it matches no move-id/effect case and is a Normal
+    // move, so stages 3-4 apply.
+    expect(aerilateSpeed(null)).toBe(111)
+    expect(aerilateSpeed('MOVE_NONE')).toBe(111)
+  })
+
+  it('Electrify (:5196-5198) stops the Normal retype for both a real move and MOVE_NONE -> 101', () => {
+    // STATUS4_ELECTRIFIED is cleared at end of turn in the C; set it by hand for a
+    // pure speed query so the type resolution alone is under test.
+    for (const moveId of ['MOVE_TACKLE', null]) {
+      const s = session([aerilateFlying()], [mon('SPECIES_MUDKIP', ['MOVE_TACKLE'])])
+      setRawSpeed(s, 0, 101)
+      s.state.battlers[0]!.statuses4 |= STATUS4_ELECTRIFIED
+      expect(totalSpeedWithMove(s, 0, moveId), String(moveId)).toBe(101)
+    }
   })
 
   it('a non-Flying holder gets no boost even though its Normal move is retyped -> 101', () => {
@@ -498,6 +550,20 @@ describe('s20m I - Aerilate (abilities.cc:2502-2510)', () => {
     const s = session([speedPlayer('ABILITY_AERILATE')], [mon('SPECIES_MUDKIP', ['MOVE_TACKLE'])])
     setRawSpeed(s, 0, 101)
     expect(totalSpeedWithMove(s, 0, 'MOVE_TACKLE')).toBe(101)
+    expect(totalSpeedWithMove(s, 0, null)).toBe(101)
+  })
+
+  it('a real turn with an Aerilate holder attacking resolves the move type without recursing', () => {
+    // The turn loop re-sorts with the chosen move's id, which asks the damage
+    // resolver's moveType -- whose scenario build reads GetBattlerTotalSpeedStat
+    // with MOVE_NONE (bridge.ts:483). The MOVE_NONE path is resolved locally, so the
+    // call returns; raw 100 * 1.1 = 110 outruns the foe's 105.
+    const s = session([aerilateFlying()], [mon('SPECIES_MUDKIP', ['MOVE_TACKLE'])])
+    setRawSpeed(s, 0, 100)
+    setRawSpeed(s, 1, 105)
+    expect(totalSpeedWithMove(s, 0, 'MOVE_TACKLE')).toBe(110)
+    const result = play(s, 'MOVE_TACKLE', 'MOVE_TACKLE')
+    expect(firstToAct(result)).toBe(0)
   })
 })
 
@@ -509,7 +575,7 @@ describe('s20m J - highest-stat and BST abilities', () => {
     expect(totalSpeed(s, 0)).toBe(131)
   })
 
-  it('Rat King doubles Speed for a BST < 400 stat owner and not for one at or above 400', () => {
+  it('Rat King multiplies Speed by 1.5 for a BST < 400 stat owner and not for one at or above 400', () => {
     // abilities.cc:10825: gBaseStats[stat owner].base* sum >= 400 returns; else *1.5.
     const small = session([speedPlayer('ABILITY_RAT_KING')], [mon('SPECIES_MUDKIP', ['MOVE_TACKLE'])])
     setRawSpeed(small, 0, 101)

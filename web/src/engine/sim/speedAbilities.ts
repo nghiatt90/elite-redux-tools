@@ -20,10 +20,10 @@ import {
   getHighestStatId,
   isSimAbilitySuppressed,
 } from './statBuffs'
-import { isBattlerAlive } from './turn'
+import { isBattlerAlive, type DamageResolver } from './turn'
 import { getAbilityStateOf } from './endTurn'
 import { weatherFromBitfield, terrainFromFieldStatuses, status1ToSet } from './bridge'
-import { STAT_SPEED } from './constants'
+import { STAT_SPEED, STATUS4_ELECTRIFIED, STATUS4_PLASMA_FISTS, STATUS_FIELD_ION_DELUGE, hasFlag } from './constants'
 // Ensure the ability registry is populated
 import '../abilities/impl/index'
 
@@ -31,6 +31,14 @@ export interface SpeedAbilitiesDeps {
   dataContext: SimDataContext
   grounding: GroundingContext
   statStageRatios: [number, number][]
+  /** GetTypeBeforeUsingMove(move, battler)'s answer -- the whole GetMoveTypeInternal
+   * port (battle_main.c:5206-5209, :5093-5209), read from the caller's damage
+   * resolver's `moveType` (no RNG draw, suppressed slots already blanked). Only
+   * Aerilate's onStat (abilities.cc:2506) reads it, and only a Flying holder, so
+   * it is resolved lazily below. Optional because a caller without a resolver
+   * (AI scoring never asks with a real move id, team-layer probes) must not
+   * invent one; the MOVE_NONE path is resolved locally either way. */
+  damage?: Pick<DamageResolver, 'moveType'>
 }
 
 /**
@@ -123,10 +131,15 @@ export function applySpeedAbilities(
 
   const alliesFainted = state.sides[battlerSide(battlerId)].faintedCount
 
+  // GetTypeBeforeUsingMove(move, battler) == TYPE_FLYING is Aerilate's onStat gate
+  // (abilities.cc:2502-2510). Only that holder reads the resolved type, so resolve
+  // it only when the stat owner is a Flying-type with an unsuppressed Aerilate --
+  // every other speed query builds nothing.
   let moveType: string | undefined = undefined
-  if (moveId) {
-    const moveData = deps.dataContext.move(moveId)
-    const baseType = (moveData?.type ?? 'NORMAL').replace(/^TYPE_/, '')
+  const aerilateReadsMoveType =
+    statOwnerBattler.mon.types.includes('FLYING') &&
+    battlerHasSimAbility(state, statOwnerBattler, 'ABILITY_AERILATE', false, battlerId, false, deps.dataContext)
+  if (aerilateReadsMoveType) {
     // resolveEffectiveMoveType has no suppression parameter -- pass a copy of the
     // holder's slots with suppressed ids nulled out so the onMoveType loop skips them.
     const live = (id: string | null): string | null =>
@@ -141,7 +154,32 @@ export function applySpeedAbilities(
         live(statOwnerBattler.mon.abilities.innates[2]),
       ],
     }
-    moveType = resolveEffectiveMoveType(attackerSlots, moveId, baseType, moveData?.flags ?? {}).moveType
+    if (moveId !== null) {
+      // A real move: GetMoveTypeInternal in full -- the move-id switch, the effect
+      // switch, Ion Deluge/Electrify/Plasma Fists and then the onMoveType loop.
+      // Without a resolver only the declared type + onMoveType answer is available;
+      // no real battle path takes that branch (AI speed queries pass no move).
+      const moveData = deps.dataContext.move(moveId)
+      moveType =
+        deps.damage?.moveType?.(state, battlerId, (battlerId & 1) ^ 1, moveId).moveType ??
+        resolveEffectiveMoveType(attackerSlots, moveId, (moveData?.type ?? 'NORMAL').replace(/^TYPE_/, ''), moveData?.flags ?? {}).moveType
+    } else {
+      // C callers pass MOVE_NONE through unchanged (battle_main.c:4167-4175, e.g.
+      // :4324's ignoreChosenMove and battle_ai_util.c:2706). Its declared type is
+      // NORMAL and no case in the move-id/effect switches matches it, so it falls
+      // through to Ion Deluge / Electrify / Plasma Fists (:5196-5198) and then the
+      // onMoveType loop (:5200-5201), where Aerilate retypes it to Flying. Building
+      // a damage scenario here would recurse through bridge.ts:483's own
+      // GetBattlerTotalSpeedStat(..., null, ...), so resolve it locally.
+      let noneType = 'NORMAL'
+      if ((hasFlag(state.field.statuses, STATUS_FIELD_ION_DELUGE) && noneType === 'NORMAL') || hasFlag(statOwnerBattler.statuses4, STATUS4_ELECTRIFIED)) {
+        noneType = 'ELECTRIC'
+      } else if (hasFlag(statOwnerBattler.statuses4, STATUS4_PLASMA_FISTS) && noneType === 'NORMAL') {
+        noneType = 'ELECTRIC'
+      }
+      const noneMove = deps.dataContext.move('MOVE_NONE')
+      moveType = resolveEffectiveMoveType(attackerSlots, 'MOVE_NONE', noneType, noneMove?.flags ?? {}).moveType
+    }
   }
 
   const ownerTypes = statOwnerBattler.mon.types

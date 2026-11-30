@@ -491,7 +491,7 @@ function entryProbeDeps(probe: BattleSession): BattleStartDeps {
   return {
     grounding: probe.turnDeps.grounding,
     dataContext: probe.data.dataContext,
-    turnOrder: turnOrderFor(probe.data, probe.state),
+    turnOrder: turnOrderFor(probe.data, probe.state, probe.turnDeps.damage),
     statStageRatios: probe.data.statStageRatios,
   }
 }

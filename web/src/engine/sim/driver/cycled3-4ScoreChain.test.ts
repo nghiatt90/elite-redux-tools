@@ -157,15 +157,16 @@ describe('cycle d3-4: scoreChain', () => {
   })
 
   it('carries damage into the next stage: a fainted lead stays fainted and changes stage 2', { timeout: 30_000 }, () => {
-    // Generic team vs Brawly on the game-44 stage seed: the team wins, but only after the
+    // Generic team vs Brawly on the game-3 stage seed: the team wins, but only after the
     // first four slots have fainted (slots 4-5 finish the fight), so the next lead is
     // slot 4 -- the carried party is exactly the damaged one. Game 1 is no longer this
     // shape: every move now starts with the bonus-3 PP maximum (pokemon.c:1487-1488,
-    // :2260-2263), so the foes last longer. Game 2 is no longer this shape either: the
-    // Speed abilities now apply in turn order (GetSpeedFromAbilities,
-    // src/battle_main.c:4167-4189), so Brawly's Quick Feet Flamigo (src/abilities.cc:1577,
-    // :4185's paralysis exemption) outspeeds differently; game 44 is the first game seed
-    // that reproduces the same carried-damage shape.
+    // :2260-2263), so the foes last longer. Game 2 is not either, and game 3 is the first
+    // that reproduces it after the Speed abilities started applying in turn order
+    // (GetSpeedFromAbilities, src/battle_main.c:4167-4189): Brawly's Flamigo is
+    // Flying-type with an Aerilate innate, and GetTypeBeforeUsingMove
+    // (battle_main.c:5206-5209) now resolves the move's type in full for its Speed
+    // (abilities.cc:2502-2510), so it outspeeds differently.
     const team: Team = GENERIC_PLAYER_SPECS
     const twoStage = chain('carry-two-stage', [BRAWLY, STRONG_FIGHT])
     const start = startParty(team)
@@ -176,7 +177,7 @@ describe('cycle d3-4: scoreChain', () => {
       playerParty: start,
       opponentTrainer: trainer(BRAWLY),
       tier: t,
-      seed: 44001,
+      seed: 3001,
     })
     expect(first.outcome).toBe('WON')
     expect(first.finalParty.slice(0, 4).map((mon) => mon.hp)).toEqual([0, 0, 0, 0])
@@ -192,7 +193,7 @@ describe('cycle d3-4: scoreChain', () => {
       playerParty: carried,
       opponentTrainer: trainer(STRONG_FIGHT),
       tier: t,
-      seed: 44002,
+      seed: 3002,
       leadIndex: firstLiveSlot(carried),
     })
     const fromHealed = playExpectimaxBattle({
@@ -200,7 +201,7 @@ describe('cycle d3-4: scoreChain', () => {
       playerParty: start,
       opponentTrainer: trainer(STRONG_FIGHT),
       tier: t,
-      seed: 44002,
+      seed: 3002,
       leadIndex: firstLiveSlot(carried),
     })
     expect(
@@ -208,7 +209,7 @@ describe('cycle d3-4: scoreChain', () => {
     ).toBe(true)
 
     // And the loop really does carry: stage 2's party starts with slot 0 at 0 HP.
-    const once = playChainOnce(data, twoStage, t, team, 44)
+    const once = playChainOnce(data, twoStage, t, team, 3)
     expect(once).toHaveLength(2)
     expect(once[1]!.partyHp[0]).toBe(0)
   })
