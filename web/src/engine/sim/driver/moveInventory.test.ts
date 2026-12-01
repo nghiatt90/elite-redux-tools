@@ -110,7 +110,7 @@ const DISTINCT_SCRIPTS = 322
  * last move, with our HP pinned to the drawn roll), so Bullet Punch's effect-less pair
  * leaves unported as well.
  */
-export const UNPORTED_PAIR_COUNT = 230
+export const UNPORTED_PAIR_COUNT = 229
 
 /**
  * Pinned today -- this number should only go DOWN. Cycle 151b rework 2: 124 -> 1315. The
@@ -146,7 +146,7 @@ export const UNPORTED_PAIR_COUNT = 230
  * because the script is shared, Rock Polish's pair is test-backed too. Test 11 runs
  * `MOVE_BULLET_PUNCH`, so that effect-less pair is test-backed as well.
  */
-export const REGISTERED_UNTESTED_PAIR_COUNT = 110
+export const REGISTERED_UNTESTED_PAIR_COUNT = 109
 
 /** Pinned today at 0 -- this number should only go DOWN. */
 export const UNCLASSIFIED_PAIR_COUNT = 0
