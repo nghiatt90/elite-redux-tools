@@ -165,7 +165,6 @@ describe('cycles20i: team layer voluntary switching', () => {
 
     const layer2 = createTeamLayer({
       roles: ['attacker', 'support'],
-      genes: { purposeFlags: { ...DEFAULT_TEAM_GENES.purposeFlags, doubleSwitch: false } },
     })
     const trace2: PolicyTraceEntry[] = []
     beginTurn(s2)

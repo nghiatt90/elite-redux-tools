@@ -154,7 +154,6 @@ describe('cycle s20j - team-layer columns, real play', () => {
       observer,
       1,
       1,
-      { purposeFlags: { ...DEFAULT_TEAM_GENES.purposeFlags, doubleSwitch: false } },
     )
 
     expect(observer.teamCounters.switches.support).toBe(1)
