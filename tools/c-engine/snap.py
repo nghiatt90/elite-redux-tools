@@ -19,6 +19,53 @@ REV_N = {v: k for k, v in T.NATURES.items()}
 TYPES = ["NORMAL", "FIGHTING", "FLYING", "POISON", "GROUND", "ROCK", "BUG", "GHOST", "STEEL", "MYSTERY", "FIRE", "WATER", "GRASS",
          "ELECTRIC", "PSYCHIC", "ICE", "DRAGON", "DARK", "FAIRY", "STELLAR"]
 
+# BattleEvent::id -> the BATTLE_EVENT_* spelling state.ts's BattleEventEntry.id holds (battleEvents.ts).
+# Transcribed from include/constants/battle_events.h; _battle_event_names() re-parses the pinned upstream
+# header when it is on disk, so the table cannot drift from the C the ROM was built from.
+_BATTLE_EVENTS_FALLBACK = {
+    1: "BATTLE_EVENT_STEADY_OFFENSE", 2: "BATTLE_EVENT_STEADY_DEFENSE", 3: "BATTLE_EVENT_STEADY_SPECIAL",
+    4: "BATTLE_EVENT_STEADY_SPDEF", 5: "BATTLE_EVENT_STEADY_SPEED", 6: "BATTLE_EVENT_STEADY_ACCURACY",
+    7: "BATTLE_EVENT_STEADY_CRIT", 8: "BATTLE_EVENT_POSTURE_OFFENSE", 9: "BATTLE_EVENT_POSTURE_DEFENSE",
+    10: "BATTLE_EVENT_POSTURE_SPECIAL", 11: "BATTLE_EVENT_POSTURE_SPDEF", 12: "BATTLE_EVENT_POSTURE_SPEED",
+    13: "BATTLE_EVENT_POSTURE_ACCURACY", 14: "BATTLE_EVENT_POSTURE_CRIT", 30: "BATTLE_EVENT_LAST_PARALYZED",
+    31: "BATTLE_EVENT_LAST_BURNED", 32: "BATTLE_EVENT_LAST_SLEEP", 33: "BATTLE_EVENT_LAST_FROSTBITE",
+    34: "BATTLE_EVENT_LAST_BLEED", 35: "BATTLE_EVENT_LAST_POISONED", 36: "BATTLE_EVENT_LAST_TOXIC",
+    50: "BATTLE_EVENT_ONKILLNS_CURSE", 51: "BATTLE_EVENT_ONKILLNS_LEECHSEED", 70: "BATTLE_EVENT_ELECTRIC_SURGE",
+    71: "BATTLE_EVENT_PSYCHIC_SURGE", 72: "BATTLE_EVENT_GRASSY_SURGE", 73: "BATTLE_EVENT_MISTY_SURGE",
+    80: "BATTLE_EVENT_RAIN", 81: "BATTLE_EVENT_SUN", 100: "BATTLE_EVENT_LAST_STAND",
+    101: "BATTLE_EVENT_SUBSTITUTE", 120: "BATTLE_EVENT_ONSTAY_LEECH_SEED", 121: "BATTLE_EVENT_ONSTAY_FORESIGHT",
+    122: "BATTLE_EVENT_ONSTAY_MAGNET_RISE", 140: "BATTLE_EVENT_ONSWITCH_MAT_BLOCK",
+    160: "BATTLE_EVENT_PERMA_HEAL_BLOCK", 161: "BATTLE_EVENT_PERMA_NIGHTMARE", 162: "BATTLE_EVENT_PERMA_SMACKDOWN",
+    163: "BATTLE_EVENT_PERMA_WIDE_GUARD", 164: "BATTLE_EVENT_PERMA_STICKY_WEB", 180: "BATTLE_EVENT_ONDS_COPY_STATS",
+    200: "BATTLE_EVENT_STEALTH_ROCK", 201: "BATTLE_EVENT_TOXIC_SPIKES", 202: "BATTLE_EVENT_SPIKES",
+    203: "BATTLE_EVENT_STICKY_WEB", 204: "BATTLE_EVENT_EMBARGO", 205: "BATTLE_EVENT_TAILWIND",
+    206: "BATTLE_EVENT_REFLECT", 207: "BATTLE_EVENT_LIGHTSCREEN", 208: "BATTLE_EVENT_AURORAVEIL",
+    209: "BATTLE_EVENT_LUCKY_CHANT", 210: "BATTLE_EVENT_QUICK_GUARD", 230: "BATTLE_EVENT_NO_PROTECT",
+    231: "BATTLE_EVENT_EVIOLITE", 232: "BATTLE_EVENT_EXTRA_ABILITIES_1", 233: "BATTLE_EVENT_EXTRA_ABILITIES_2",
+    234: "BATTLE_EVENT_EXTRA_ABILITIES_3", 235: "BATTLE_EVENT_LAST_STAND_STAGES", 255: "BATTLE_EVENT_TENSE_BATTLE",
+}
+
+
+def _battle_event_names():
+    """Numeric BattleEvent id -> BATTLE_EVENT_* name, from the pinned upstream header when present."""
+    import re
+    names = dict(_BATTLE_EVENTS_FALLBACK)
+    for path in (os.path.join(REPO, "pipeline/.upstream/eliteredux-source/include/constants/battle_events.h"),
+                 os.path.join(ER_HOME, "prev/eliteredux-source/include/constants/battle_events.h")):
+        try:
+            text = open(path).read()
+        except OSError:
+            continue
+        for m in re.finditer(r"#define\s+(BATTLE_EVENT_\w+)\s+(\d+)", text):
+            i = int(m.group(2))
+            if i:                       # 0 is BATTLE_EVENT_NONE, which the helpers map to None
+                names[i] = m.group(1)
+        break
+    return names
+
+
+BEV = _battle_event_names()
+
 SZ = {k: CL.size_of(k) for k in CL.layout()}
 G = {n: A(n) for n in """gBattleMons gStatuses3 gStatuses4 gVolatileStructs gRoundStructs gTurnStructs gSideStatuses gSideTimers
 gFaintedMonCount gFieldStatuses gFieldTimers gBattleWeather gWishFutureKnock gBattleStruct gBattleResources gBattleResults
@@ -51,6 +98,22 @@ def it(i):
 
 def ab(i):
     return REV_A.get(i) if i else None
+
+
+def sp(i):
+    """SpeciesEnum -> SPECIES_* id (eng.REV_S, the same table the party/mon readers use)."""
+    return REV_S.get(i) if i else None
+
+
+def tp(i):
+    """A C type constant -> the bare type name state.ts uses (TYPE_NORMAL = 0 -> 'NORMAL').
+    Unlike the id helpers, 0 is a real type, not a sentinel."""
+    return TYPES[i] if isinstance(i, int) and 0 <= i < len(TYPES) else i
+
+
+def ev(i):
+    """BattleEvent id -> BATTLE_EVENT_* name (state.ts BattleEventEntry.id is a string)."""
+    return BEV.get(i) if i else None
 
 
 def rd(e, a, n):
@@ -142,7 +205,7 @@ def party_mon(p):
     return dict(species=REV_S.get(p["box.species"]), speciesNum=p["box.species"], hp=p["hp"], maxHp=p["maxHP"], level=p["level"],
                 moves=[mv(p["box.move%d" % k]) for k in (1, 2, 3, 4)], pp=p["pp"], item=it(p["box.heldItem"]), abilityNum=p["box.abilityNum"],
                 stats=dict(atk=p["attack"], def_=p["defense"], spe=p["speed"], spatk=p["spAttack"], spdef=p["spDefense"]),
-                nature=REV_N.get(p["box.nature"]), hpType=p["box.hpType"], speedDown=p["box.speedDown"], status1=p["status"],
+                nature=REV_N.get(p["box.nature"]), hpType=tp(p["box.hpType"]), speedDown=p["box.speedDown"], status1=p["status"],
                 personality=p["box.personality"],
                 evs=dict(hp=p["box.hpEV"], atk=p["box.attackEV"], def_=p["box.defenseEV"], spe=p["box.speedEV"], spatk=p["box.spAttackEV"],
                          spdef=p["box.spDefenseEV"]))
@@ -153,7 +216,7 @@ def battle_mon(m):
                 stats=dict(atk=m["attack"], def_=m["defense"], spe=m["speed"], spatk=m["spAttack"], spdef=m["spDefense"]),
                 moves=[mv(x) for x in m["moves"]], pp=m["pp"], hp=m["hp"], maxHp=m["maxHP"], item=it(m["item"]), statStages=m["statStages"],
                 types=[TYPES[t] if t < len(TYPES) else t for t in (m["type1"], m["type2"], m["type3"])], level=m["level"],
-                nature=REV_N.get(m["nature"]), hpType=m["hpType"], speedDown=m["speedDown"], abilities=[ab(x) for x in m["abilities"]],
+                nature=REV_N.get(m["nature"]), hpType=tp(m["hpType"]), speedDown=m["speedDown"], abilities=[ab(x) for x in m["abilities"]],
                 extraAbilities=[ab(x) for x in m["extraAbilities"]], status1=m["status1"], status2=m["status2"], personality=m["personality"])
 
 
@@ -165,16 +228,27 @@ def to_dump(r):
     for b in range(nb):
         side = b & 1
         pi = r["gBattlerPartyIndexes"][b]
-        v = r["gVolatileStructs"][b]
+        v = dict(r["gVolatileStructs"][b])      # copy: resolve the move/ability ids below (the raw struct is left intact)
+        v["disabledMove"] = mv(v["disabledMove"])     # u16 disabledMove (battle.h:93)
+        v["encoredMove"] = mv(v["encoredMove"])       # u16 encoredMove (battle.h:94)
+        v["wrapAbility"] = ab(v["wrapAbility"])       # AbilityEnum wrapAbility (battle.h:95)
+        rd_ = dict(r["gRoundStructs"][b])
+        rd_["protectMove"] = mv(rd_["protectMove"])   # MoveEnum protectMove (battle.h:167)
+        tn = dict(r["gTurnStructs"][b])
+        tn["parentalBondTrigger"] = ab(tn["parentalBondTrigger"])   # AbilityEnum-ish u16 (battle.h:213)
+        tn["flungItem"] = it(tn["flungItem"])                       # u16 item (battle.h:214)
+        tn["redirectedAbility"] = ab(tn["redirectedAbility"])       # u16 ability (battle.h:215)
+        tn["sturdyAbility"] = ab(tn["sturdyAbility"])               # AbilityEnum (battle.h:216)
         battlers.append(dict(
             id=b, partyIndex=pi, mon=dict(battle_mon(r["gBattleMons"][b]), gender=r["genderB"][b]), statuses3=r["gStatuses3"][b], statuses4=r["gStatuses4"][b],
-            volatiles=v, round=r["gRoundStructs"][b], turn=r["gTurnStructs"][b],
+            volatiles=v, round=rd_, turn=tn,
             lastMove=mv(r["gLastMoves"][b]), lastResultingMove=mv(r["gLastResultingMoves"][b]), lastLandedMove=mv(r["gLastLandedMoves"][b]),
-            lastHitByType=r["gLastHitByType"][b], lastHitBy=r["gLastHitBy"][b], takenDmg=r["gTakenDmg"][b], takenDmgBy=r["gTakenDmgByBattler"][b],
-            lastPrintedMove=r["gLastPrintedMoves"][b], choicedMove=r["gBattleStruct"]["choicedMove"][b],
+            lastHitByType=tp(r["gLastHitByType"][b]), lastHitBy=r["gLastHitBy"][b], takenDmg=r["gTakenDmg"][b], takenDmgBy=r["gTakenDmgByBattler"][b],
+            lastPrintedMove=mv(r["gLastPrintedMoves"][b]), choicedMove=mv(bs["choicedMove"][b]),
             monToSwitchIntoId=bs["monToSwitchIntoId"][b], aiMonToSwitchIntoId=bs["AI_monToSwitchIntoId"][b], sameMoveTurns=bs["sameMoveTurns"][b],
             usedHeldItem=it(bs["usedHeldItems"][pi][side]) if pi < 6 else None, ateBerry=bool(bs["ateBerry"][side] & (1 << pi)) if pi < 6 else False,
-            changedItem=it(bs["changedItems"][b]), resourceFlags=r["resourceFlags"][b], roostTypes=bs["roostTypes"][b],
+            changedItem=it(bs["changedItems"][b]), resourceFlags=r["resourceFlags"][b],
+            roostTypes=[tp(x) for x in bs["roostTypes"][b]],   # u8 roostTypes[4][3]: C type constants -> bare names
             transformedPersonality=r["gTransformedPersonalities"][b]))
     ill = bs["illusion"]   # struct Illusion[4] (8 bytes each: on, set, broken, partyId, mon*) decoded as hex strings by clayout
     for b in range(nb):
@@ -195,7 +269,13 @@ def to_dump(r):
     hist = dict(itemEffects=h["itemEffects"], usedMoves=[[mv(x) for x in row] for row in h["usedMoves"]],
                 moveHistory=[[mv(x) for x in row] for row in h["moveHistory"]], moveHistoryIndex=h["moveHistoryIndex"],
                 trainerItems=[it(x) for x in h["trainerItems"]], itemsNo=h["itemsNo"])
+    # gBattleStruct->mega.* species fields are raw u16 SpeciesEnum ids; MegaEvolutionState holds SPECIES_* names.
+    mega_species = {"evolvedSpecies", "primalRevertedSpecies", "playerEvolvedSpecies", "playerPrimalRevertedSpecies", "playerBaseSpecies"}
     mega = {k[5:]: v for k, v in bs.items() if k.startswith("mega.")}
+    for k in mega:
+        if k not in mega_species:
+            continue
+        mega[k] = [sp(x) for x in mega[k]] if isinstance(mega[k], list) else sp(mega[k])
     qa = [dict(ability=ab(q["ability"]), move=mv(q["move"]), movePower=q["movePower"], attacker=q["attacker"], target=q["target"],
                movePos=q["movePos"], prankster=bool(q["prankster"]), falseSwipe=bool(q["falseSwipe"]))
           for q in r["gQueuedExtraAttackData"][1:1 + r["gQueuedAttackCount"]]]
@@ -211,8 +291,9 @@ def to_dump(r):
         moveTarget=bs["moveTarget"], wrappedMove=[mv(x) for x in bs["wrappedMove"]], lockedMoves=[mv(x) for x in r["gLockedMoves"]],
         wrappedBy=bs["wrappedBy"], queuedExtraAttacks=qa, queuedSwitches=qs, processingExtraAttacks=bool(r["gProcessingExtraAttacks"]),
         hitMarker=r["gHitMarker"], mega=mega, singleUseAbility=bs["singleuseability"], stickyWebUser=bs["stickyWebUser"],
-        lastMoveFailed=bs["lastMoveFailed"], battleEvents=[ev for ev in r["gBattleEvents"] if ev["id"]],
-        currentBattleEvent=r["gCurrBattleEvent"], lastBattleEvent=r["gLastBattleEvent"], battleEventsDone=bs["battleEventDone"],
+        lastMoveFailed=bs["lastMoveFailed"],
+        battleEvents=[dict(id=ev(x["id"]), data0=x["data0"], data1=x["data1"]) for x in r["gBattleEvents"] if x["id"]],
+        currentBattleEvent=r["gCurrBattleEvent"], lastBattleEvent=ev(r["gLastBattleEvent"]), battleEventsDone=bs["battleEventDone"],
         rng=r["gRngValue"], mainFunc=r["gBattleMainFunc"], battleCommunication=r["gBattleCommunication"],
         aiScoreLast=r["ai"]["score"], aiMoveOrAction=bs["aiMoveOrAction"])
     return dict(battlers=battlers, sides=sides, field=field, battleHistory=hist, glob=glob)

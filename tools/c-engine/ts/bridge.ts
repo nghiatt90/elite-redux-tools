@@ -52,9 +52,10 @@ interface Rule {
   context?: boolean
 }
 
-/** Numeric SpeciesEnum -> SPECIES_* name, supplied by the caller from the
- * committed species data. `snap.py` leaves the `gBattleStruct->mega` species
- * fields as raw u16 ids; the TS `MegaEvolutionState` holds SPECIES_* strings. */
+/** Deprecated: `snap.py` now resolves every numeric species id (including the
+ * `gBattleStruct->mega` fields) to its SPECIES_* name, so the bridge no longer
+ * needs a caller-supplied id table. The type and the argument are kept so
+ * existing callers (diffturn.test.ts) keep compiling; the argument is ignored. */
 export type SpeciesNameLookup = Map<number, string>
 
 /** Form species -> the base species it reverts to. The C snapshot's party can
@@ -98,7 +99,8 @@ const zeroToNull = (v: unknown): unknown => (v === 0 || v === null || v === unde
  * `lastHitByType` is null when unset and `'NORMAL'` after a Normal hit; we map
  * the C value faithfully and let diffSnapshot report the ambiguity. */
 const typeName = (v: unknown): unknown =>
-  typeof v === 'number' && v >= 0 && v < TYPES.length ? TYPES[v] : null
+  typeof v === 'string' ? v
+  : typeof v === 'number' && v >= 0 && v < TYPES.length ? TYPES[v] : null
 /** gBattleOutcome (include/constants/battle.h:91-93): 1 WON, 2 LOST, 3 DREW,
  * 0 undecided. */
 const battleOutcome = (v: unknown): unknown => (v === 1 ? 'WON' : v === 2 ? 'LOST' : v === 3 ? 'DREW' : null)
@@ -115,8 +117,13 @@ const bareTypeName = (x: unknown): string | null =>
  * becoming `[undefined, undefined]`. */
 const roostTypesToTs = (v: unknown): unknown => {
   if (!Array.isArray(v)) return v
-  if (v[0] === 0 && v[1] === 0) return undefined
-  return [bareTypeName(v[0]), bareTypeName(v[1])]
+  // snap.py resolves the C type constants to bare names (TYPE_NORMAL = 0 -> 'NORMAL'), so
+  // "never Roosted" now reads as NORMAL/NORMAL; still accept raw numeric for callers that
+  // build a snapshot by hand.
+  const a = bareTypeName(v[0])
+  const b = bareTypeName(v[1])
+  if ((a === null && b === null) || (a === 'NORMAL' && b === 'NORMAL')) return undefined
+  return [a, b]
 }
 
 // ---------------------------------------------------------------------------
@@ -125,7 +132,7 @@ const roostTypesToTs = (v: unknown): unknown => {
 // values are substituted into the `'*'` positions of the TS pattern in order.
 // ---------------------------------------------------------------------------
 
-function buildRules(speciesNames?: SpeciesNameLookup): Rule[] {
+function buildRules(): Rule[] {
   const rules: Rule[] = []
   const rule = (
     c: PathSeg[],
@@ -135,13 +142,10 @@ function buildRules(speciesNames?: SpeciesNameLookup): Rule[] {
   ): void => {
     rules.push({ c, ts, convert, context })
   }
-  /** A numeric `u16` species id from `gBattleStruct->mega` -> the TS
-   * MegaEvolutionState spelling (a SPECIES_* name). 0 = unset -> null. */
-  const speciesRef = (v: unknown): unknown => {
-    if (v === 0 || v === null || v === undefined) return null
-    if (typeof v === 'number') return speciesNames?.get(v) ?? v
-    return v
-  }
+  /** A `gBattleStruct->mega` species field -> the TS MegaEvolutionState
+   * spelling. snap.py resolves the raw u16 to a SPECIES_* name, so this only
+   * has to turn the 0/unset sentinel into null. */
+  const speciesRef = (v: unknown): unknown => (v === 0 || v === null || v === undefined ? null : v)
   /** A same-name field under `battlers.*`. */
   const sameBattler = (prefix: PathSeg[], names: string[], convert: (v: unknown) => unknown = identity): void => {
     for (const name of names) {
@@ -283,8 +287,8 @@ function buildRules(speciesNames?: SpeciesNameLookup): Rule[] {
   for (const name of ['id', 'partyIndex', 'statuses3', 'statuses4', 'lastHitBy', 'takenDmg', 'takenDmgBy', 'sameMoveTurns']) {
     rule(['battlers', '*', name], ['battlers', '*', name], asNumber)
   }
-  // snap.py resolves lastMove/lastResultingMove/lastLandedMove to MOVE_* strings
-  // (mv()) but leaves lastPrintedMove as the raw u16 id, so 0 -> null.
+  // snap.py resolves every gLast*Moves entry to MOVE_* strings (mv()); zeroToNull
+  // keeps a hand-built numeric snapshot's 0 as null.
   for (const name of ['lastMove', 'lastResultingMove', 'lastLandedMove']) {
     rule(['battlers', '*', name], ['battlers', '*', name], identity)
   }
@@ -458,6 +462,8 @@ function buildRules(speciesNames?: SpeciesNameLookup): Rule[] {
   for (const name of ['switchingBattler', 'sourceBattler']) {
     rule(['glob', 'queuedSwitches', '*', name], ['queuedSwitches', '*', name], asNumber)
   }
+  // snap.py resolves BattleEvent::id to its BATTLE_EVENT_* name (battleEvents.ts holds strings).
+  rule(['glob', 'battleEvents', '*', 'id'], ['battleEvents', '*', 'id'])
   for (const name of ['data0', 'data1']) {
     rule(['glob', 'battleEvents', '*', name], ['battleEvents', '*', name], asNumber)
   }
@@ -867,11 +873,10 @@ function variableArrayLength(snap: CSnapshot, name: VariableArrayName): number |
 /** Materialises this snapshot's C-leaf -> TS-leaf table. Both public functions
  * call it, so they cannot disagree about a mapping.
  *
- * `speciesNames` resolves the raw numeric species ids in `gBattleStruct->mega`
- * (snap.py leaves them numeric) to the SPECIES_* names MegaEvolutionState
- * holds; without it a non-zero id is passed through unchanged. */
-export function buildConverters(snap: CSnapshot, speciesNames?: SpeciesNameLookup): Converter[] {
-  const rules = buildRules(speciesNames)
+ * `speciesNames` is accepted only for source compatibility (diffturn.test.ts
+ * still passes one); snap.py now emits SPECIES_* names, so it is unused. */
+export function buildConverters(snap: CSnapshot, _speciesNames?: SpeciesNameLookup): Converter[] {
+  const rules = buildRules()
   const converters: Converter[] = []
   for (const cPath of walkLeaves(snap)) {
     for (const rule of rules) {
@@ -900,7 +905,10 @@ export function buildConverters(snap: CSnapshot, speciesNames?: SpeciesNameLooku
  *
  * `baseSpecies` lets the party reorder match a C Mega/primal form to the base
  * species a fresh TS session holds; without it a form with no exact TS match is
- * a hard error (see `computeSidePartyOrder`). */
+ * a hard error (see `computeSidePartyOrder`).
+ *
+ * `speciesNames` is accepted only for source compatibility and is ignored (see
+ * `buildConverters`). */
 export function applySnapshot(
   state: BattleState,
   snap: CSnapshot,
@@ -928,7 +936,10 @@ export function applySnapshot(
  * Paths are formatted like `battlers[0].mon.hp`. The comparison runs against a
  * party-reordered copy, so a fresh state that differs only in team order
  * produces no party diffs. A variable-length glob array whose length differs
- * is reported once, as `<name>.length`, instead of as N stale element diffs. */
+ * is reported once, as `<name>.length`, instead of as N stale element diffs.
+ *
+ * `speciesNames` is accepted only for source compatibility and is ignored (see
+ * `buildConverters`). */
 export function diffSnapshot(
   state: BattleState,
   snap: CSnapshot,
@@ -981,14 +992,9 @@ export const UNMAPPED_C: UnmappedEntry[] = [
   { path: ['glob', 'battleCommunication', '*'], reason: 'gBattleCommunication scratch bytes, not modelled' },
   { path: ['glob', 'aiScoreLast', '*'], reason: 'AI_ThinkingStruct scratch scores, not carried' },
   { path: ['glob', 'aiMoveOrAction', '*'], reason: 'AI scratch, not carried' },
-  { path: ['glob', 'battleEvents', '*', 'id'], reason: 'numeric C event id; TS BattleEventEntry.id is a string and the snapshot has no id->name table (empty at t1)' },
-  { path: ['meta', 'fight'], reason: 'snapshot metadata, not BattleState' },
-  { path: ['meta', 'trainer'], reason: 'snapshot metadata, not BattleState' },
-  { path: ['meta', 'seed'], reason: 'snapshot metadata, not BattleState' },
-  { path: ['meta', 'code'], reason: 'snapshot metadata, not BattleState' },
-  { path: ['meta', 'frames'], reason: 'snapshot metadata, not BattleState' },
-  { path: ['meta', 'turn'], reason: 'snapshot metadata, not BattleState' },
-  { path: ['meta', 'partyOrder', '*'], reason: 'snapshot metadata, not BattleState' },
+  // glob.battleEvents[*].id is mapped: snap.py resolves the numeric EventEnum to BATTLE_EVENT_*.
+  // `meta` (fight/trainer/seed/turn/tag/slots/mechanics/detail) is capture metadata, not
+  // BattleState; unconvertedSnapshotPaths skips the whole subtree.
 ]
 
 /** TS leaves (BattlerState / SideState / FieldState) with no snapshot
@@ -1045,7 +1051,11 @@ export const EQUIVALENT_SPELLINGS: SpellingEquivalence[] = [
 export function unconvertedSnapshotPaths(snap: CSnapshot): PathSeg[][] {
   const mapped = new Set(buildConverters(snap).map((c) => formatPath(c.c)))
   const listed = UNMAPPED_C.map((entry) => normalizePath(entry.path))
-  return walkLeaves(snap).filter((path) => !mapped.has(formatPath(path)) && !matchesAny(path, listed))
+  // `meta` is capture metadata (fight/seed/turn/tag/...), never BattleState, and its
+  // shape grows with the capture tool; skip the whole subtree rather than enumerate it.
+  return walkLeaves(snap).filter(
+    (path) => path[0] !== 'meta' && !mapped.has(formatPath(path)) && !matchesAny(path, listed),
+  )
 }
 
 /** TS BattlerState/SideState/FieldState leaves neither mapped by
