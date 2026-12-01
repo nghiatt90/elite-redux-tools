@@ -68,6 +68,8 @@ Per-turn is the transferable figure. Random play loses every fight on both engin
 
 One thing the numbers show that is not a speed result: on the stall team the engines disagree about how long a random policy survives (C 0/40 capped, mean 18 to 19 turns; TS 84/200 reach the 100-turn cap, mean 51 turns). The streams are not seed-matched and the C sample is small, so this is a flag for the correctness work, not a finding. Setup differences known from the handoff (foe PP-ups, turn-order context) are not fixed in this worktree's base.
 
+**Superseded 2026-12-02:** the stall no longer reproduces. The same test (SEEDBASE 90000, N=200) on sim `0016336` gives 0/200 turn caps, mean 25.6 turns; C at N=100 gives 0/100, mean 17.9. A turn-count gap remains (TS median 19 vs C 17). The TS rows above are from sim `5d5ff37` (2026-11-27). Current comparison: `c-vs-ts-divergences.md`, whole-battle table.
+
 ## Per decision (K=4 reseeded rollouts per usable move, moves only)
 
 C: `policy.decide`. TS: clone + `stepTurn`. Serial rows are single-process (2 battles); "5p" rows are from the 5-process block (5 battles). Fight 0 in the 5p block was loaded and is not used.
