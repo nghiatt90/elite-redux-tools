@@ -57,6 +57,17 @@ interface Rule {
  * fields as raw u16 ids; the TS `MegaEvolutionState` holds SPECIES_* strings. */
 export type SpeciesNameLookup = Map<number, string>
 
+/** Form species -> the base species it reverts to. The C snapshot's party can
+ * hold a Mega/primal species the fresh TS party does not (the C writes the
+ * evolved species back into gPlayerParty / gEnemyParty, while a fresh session
+ * starts from the base), so the party-order matcher falls back to this when an
+ * exact species match is absent. Supplied by the caller from the committed
+ * species data: a mega record's `from` is the exact pre-evolution species (the
+ * same table `loadSimData` inverts into `megaEvolutionSpecies`), which is
+ * stricter than `formOf` (e.g. `SPECIES_ALAKAZAM_MEGA_REDUX.from` is
+ * `SPECIES_ALAKAZAM_REDUX`, while its `formOf` is `SPECIES_ALAKAZAM`). */
+export type BaseSpeciesLookup = Map<string, string>
+
 export interface UnmappedEntry {
   path: PathSeg[]
   reason: string
@@ -671,10 +682,20 @@ function speciesOfCSidePartyMon(mon: unknown): string | null {
   return typeof value === 'string' ? value : null
 }
 
-/** Permutation from TS party order to C party order, by species. Duplicate
- * species are matched in order of appearance. A C mon with no TS match is a
- * hard error: guessing a slot would silently mix two different mons. */
-function computeSidePartyOrder(stateSide: SideState | undefined, cSide: unknown, side: number): PartyOrder {
+/** Permutation from TS party order to C party order, by species.
+ *
+ * Exact species matches are taken first, in order of appearance; any C mon still
+ * unmatched then matches a TS mon through its base species (`baseSpecies` maps
+ * a Mega/primal form to the base the fresh session holds), again in order of
+ * appearance. Duplicate species are consumed in order. A C mon with neither an
+ * exact nor a base match is a hard error: guessing a slot would silently mix
+ * two different mons. */
+function computeSidePartyOrder(
+  stateSide: SideState | undefined,
+  cSide: unknown,
+  side: number,
+  baseSpecies?: BaseSpeciesLookup,
+): PartyOrder {
   const tsParty = stateSide?.party ?? []
   const cParty = cSide && typeof cSide === 'object' ? (cSide as Record<string, unknown>).party : undefined
   const cMons = Array.isArray(cParty) ? cParty : []
@@ -688,18 +709,42 @@ function computeSidePartyOrder(stateSide: SideState | undefined, cSide: unknown,
     else queues.set(species, [index])
   })
 
-  const newToOld: number[] = []
+  // -1 = not matched yet.
+  const newToOld: number[] = new Array<number>(cMons.length).fill(-1)
   const used = new Set<number>()
+
+  // Pass 1: exact species, in C order of appearance.
   for (let index = 0; index < cMons.length; index++) {
     const species = speciesOfCSidePartyMon(cMons[index])
     const queue = species === null ? undefined : queues.get(species)
     const oldIndex = queue?.shift()
-    if (oldIndex === undefined) {
-      throw new Error(`bridge: side ${side} C party[${index}] species ${String(species)} has no TS party match`)
-    }
-    newToOld.push(oldIndex)
+    if (oldIndex === undefined) continue
+    newToOld[index] = oldIndex
     used.add(oldIndex)
   }
+
+  // Pass 2: through the base species (a Mega/primal form in the C party vs the
+  // base form in a fresh TS party), in C order of appearance.
+  for (let index = 0; index < cMons.length; index++) {
+    if (newToOld[index] !== -1) continue
+    const species = speciesOfCSidePartyMon(cMons[index])
+    const base = species === null ? undefined : baseSpecies?.get(species)
+    if (base === undefined) continue
+    for (let oldIndex = 0; oldIndex < tsParty.length; oldIndex++) {
+      if (used.has(oldIndex)) continue
+      if (speciesIdOfPartyMon(tsParty[oldIndex]) !== base) continue
+      newToOld[index] = oldIndex
+      used.add(oldIndex)
+      break
+    }
+  }
+
+  for (let index = 0; index < cMons.length; index++) {
+    if (newToOld[index] !== -1) continue
+    const species = speciesOfCSidePartyMon(cMons[index])
+    throw new Error(`bridge: side ${side} C party[${index}] species ${String(species)} has no TS party match (exact or base)`)
+  }
+
   // TS mons the snapshot does not name keep their relative order after the C
   // ones; the C snapshot will simply not overwrite them.
   for (let index = 0; index < tsParty.length; index++) {
@@ -737,19 +782,19 @@ function reorderPartyArrayWithDefault<T>(array: T[], order: PartyOrder, fallback
   return order.newToOld.map((oldIndex) => array[oldIndex] ?? fallback)
 }
 
-function partyOrders(state: BattleState, snap: CSnapshot): [PartyOrder, PartyOrder] {
+function partyOrders(state: BattleState, snap: CSnapshot, baseSpecies?: BaseSpeciesLookup): [PartyOrder, PartyOrder] {
   const cSides = Array.isArray(snap.sides) ? snap.sides : []
   return [
-    computeSidePartyOrder(state.sides[0], cSides[0], 0),
-    computeSidePartyOrder(state.sides[1], cSides[1], 1),
+    computeSidePartyOrder(state.sides[0], cSides[0], 0, baseSpecies),
+    computeSidePartyOrder(state.sides[1], cSides[1], 1, baseSpecies),
   ]
 }
 
 /** Deep copy of `state` with both parties in C order and every party-indexed
  * field remapped through the same permutation. */
-function reorderPartyIndices(state: BattleState, snap: CSnapshot): BattleState {
+function reorderPartyIndices(state: BattleState, snap: CSnapshot, baseSpecies?: BaseSpeciesLookup): BattleState {
   const out = cloneValue(state)
-  const orders = partyOrders(state, snap)
+  const orders = partyOrders(state, snap, baseSpecies)
 
   for (const side of [0, 1] as const) {
     const order = orders[side]
@@ -851,9 +896,18 @@ export function buildConverters(snap: CSnapshot, speciesNames?: SpeciesNameLooku
  * when absent, ...) keep the caller's value, and the input is not mutated.
  *
  * The returned state's `sides[*].party` is in C order; every party index the
- * snapshot does not overwrite has been remapped to match. */
-export function applySnapshot(state: BattleState, snap: CSnapshot, speciesNames?: SpeciesNameLookup): BattleState {
-  const out = reorderPartyIndices(state, snap)
+ * snapshot does not overwrite has been remapped to match.
+ *
+ * `baseSpecies` lets the party reorder match a C Mega/primal form to the base
+ * species a fresh TS session holds; without it a form with no exact TS match is
+ * a hard error (see `computeSidePartyOrder`). */
+export function applySnapshot(
+  state: BattleState,
+  snap: CSnapshot,
+  speciesNames?: SpeciesNameLookup,
+  baseSpecies?: BaseSpeciesLookup,
+): BattleState {
+  const out = reorderPartyIndices(state, snap, baseSpecies)
   // A non-empty C array is walked element-wise, so the element converters
   // never touch a stale tail. Truncate to the C length first; a longer C array
   // grows back as its leaves are written.
@@ -875,8 +929,13 @@ export function applySnapshot(state: BattleState, snap: CSnapshot, speciesNames?
  * party-reordered copy, so a fresh state that differs only in team order
  * produces no party diffs. A variable-length glob array whose length differs
  * is reported once, as `<name>.length`, instead of as N stale element diffs. */
-export function diffSnapshot(state: BattleState, snap: CSnapshot, speciesNames?: SpeciesNameLookup): FieldDiff[] {
-  const reordered = reorderPartyIndices(state, snap)
+export function diffSnapshot(
+  state: BattleState,
+  snap: CSnapshot,
+  speciesNames?: SpeciesNameLookup,
+  baseSpecies?: BaseSpeciesLookup,
+): FieldDiff[] {
+  const reordered = reorderPartyIndices(state, snap, baseSpecies)
   const diffs: FieldDiff[] = []
   const lengthMismatches = new Set<VariableArrayName>()
   for (const name of VARIABLE_ARRAYS) {

@@ -48,6 +48,43 @@ def party(state, side, idx):
     return state["sides"][side]["party"][idx]
 
 
+# include/constants/battle.h:106-120: STATUS1_SLEEP is bits 0-2 (a turn
+# counter), STATUS1_TOXIC_COUNTER bits 8-11 (a turn counter), and the rest are
+# single flags. Printing the flag names makes a status divergence self-describing
+# (8192 is STATUS1_BLEED, not an opaque number).
+STATUS1_SLEEP_BITS = 0x7
+STATUS1_FLAGS = (
+    (1 << 3, "POISON"),
+    (1 << 4, "BURN"),
+    (1 << 5, "FREEZE"),
+    (1 << 6, "PARALYSIS"),
+    (1 << 7, "TOXIC_POISON"),
+    (1 << 12, "FROSTBITE"),
+    (1 << 13, "BLEED"),
+)
+STATUS1_KNOWN = STATUS1_SLEEP_BITS | (0xF << 8) | sum(bit for bit, _ in STATUS1_FLAGS)
+
+
+def status1_label(value):
+    """gBattleMons[].status1 -> readable flag names (0 -> NONE)."""
+    if not value:
+        return "NONE"
+    parts = []
+    sleep = value & STATUS1_SLEEP_BITS
+    if sleep:
+        parts.append("SLEEP(%d)" % sleep)
+    for bit, name in STATUS1_FLAGS:
+        if value & bit:
+            parts.append(name)
+    toxic = (value >> 8) & 0xF
+    if toxic:
+        parts.append("TOXIC_TURN(%d)" % toxic)
+    unknown = value & ~STATUS1_KNOWN
+    if unknown:
+        parts.append("0x%x" % unknown)
+    return "|".join(parts)
+
+
 def stage_key(pre, post):
     def one(i):
         diffs = []
@@ -79,8 +116,8 @@ def features(pre, rec):
     f["foeKo"] = "yes" if p1["hp"] == 0 else "no"
     f["first"] = "none" if rec.get("first") is None else str(rec.get("first"))
     f["foeMove"] = str(rec.get("foeMove") or "NONE")
-    f["playerStatus1"] = bmon(st, 0)["status1"]
-    f["foeStatus1"] = bmon(st, 1)["status1"]
+    f["playerStatus1"] = status1_label(bmon(st, 0)["status1"])
+    f["foeStatus1"] = status1_label(bmon(st, 1)["status1"])
     f["statStages"] = stage_key(pre, st)
     f["playerSpeciesAfter"] = bmon(st, 0)["speciesId"]
     f["foeSpeciesAfter"] = bmon(st, 1)["speciesId"]

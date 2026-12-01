@@ -8,7 +8,14 @@ one turn to the next between-turns stop (or battle end / forced-switch party men
 with snap.py's polled_advance, then writes one JSONL line per run:
 
     {"slot": k, "seed": s, "stop": code, "first": battlerId|null,
-     "foeMove": "MOVE_X"|"SWITCH"|"NONE", "snapshot": <snap.py snapshot()>}
+     "foeMove": "MOVE_X"|"SWITCH"|"NONE",
+     "sentIn": {"slot": partyIndex, "species": "SPECIES_X"}|null,
+     "snapshot": <snap.py snapshot()>}
+
+`sentIn` records the party slot (by species) the harness sent in after a faint
+this turn: HarnessChooseMon answers from gHarnessPick.pref, which
+policy.set_bench_pref fills. It is null when the active party slot did not
+change.
 
 `first` and `foeMove` are measured live during the turn (gBattlerAttacker /
 gCurrentMove / gChosenMoveByBattler / gChosenActionByBattler): the post-turn dump
@@ -25,7 +32,7 @@ os.environ.setdefault("ER_LEVEL", "80")
 from paths import ER_HOME
 from snap import Eng, A, snapshot, polled_advance, REV_M
 from policy import pick_slot, set_bench_pref
-from eng import KA
+from eng import KA, BPI
 from multiprocessing import Pool
 
 RNG = A("gRngValue")
@@ -48,7 +55,7 @@ def run_one(args):
     base, seed, slot = args
     e = eng()
     stop = dict(chosen=[0, 0, 0, 0], foeSwitch=False, armed=False, seq=[])
-    rec = dict(slot=slot, seed=seed, stop=None, first=None, foeMove=None, snapshot=None)
+    rec = dict(slot=slot, seed=seed, stop=None, first=None, foeMove=None, snapshot=None, sentIn=None)
     try:
         e.cmd("loadfile " + base + ".state")
         # Reseed: the C ROM advances gRngValue every frame, so this is the only
@@ -62,6 +69,8 @@ def run_one(args):
             rec["snapshot"] = snapshot(e)
             return rec
         # Deterministic forced-switch answer ordering (HarnessChooseMon, README).
+        # Remember the active party slot so a send-out this turn is visible.
+        cur_before = e.r16(BPI)
         set_bench_pref(e)
         e.tap(KA, 3, 6)
         e.cmd("frames 14")
@@ -95,7 +104,18 @@ def run_one(args):
             rec["foeMove"] = REV_M.get(stop["chosen"][1]) or ("MOVE_%d" % stop["chosen"][1])
         else:
             rec["foeMove"] = "NONE"
-        rec["snapshot"] = snapshot(e)
+        rec["snapshot"] = snap = snapshot(e)
+        # Which party slot (by species) the harness sent in after a faint this
+        # turn. HarnessChooseMon answers from gHarnessPick.pref (policy.py's
+        # set_bench_pref), so this is the C choice the TS side must reproduce.
+        try:
+            cur_after = e.r16(BPI)
+            if cur_after != cur_before:
+                cparty = ((snap.get("sides") or [{}])[0].get("party") or [])
+                if 0 <= cur_after < len(cparty):
+                    rec["sentIn"] = {"slot": cur_after, "species": cparty[cur_after].get("species")}
+        except Exception:
+            pass
         return rec
     except Exception as ex:  # a dead harness must not kill the whole pool
         rec["stop"] = "error:%r" % (ex,)
