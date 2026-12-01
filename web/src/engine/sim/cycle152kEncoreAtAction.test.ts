@@ -457,6 +457,9 @@ describe('Cycle 152k - Encore applies at the battler own action', () => {
       scriptedRng([0]),
     )
     state.lockedMoves[0] = 'MOVE_OUTRAGE'
+    // battle_util.c:219 -- gBattlerTarget is gBattleStruct->moveTarget[attacker], written at
+    // selection (battle_main.c:3916); the single foe is battler 1.
+    state.moveTarget[0] = 1
     encoreAt(0, 'MOVE_TACKLE', 1)(state)
 
     const dmg = recordingDamage(0)

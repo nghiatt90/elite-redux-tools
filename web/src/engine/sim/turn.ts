@@ -2304,20 +2304,41 @@ function applyEncore(state: BattleState, battlerId: number, action: ChosenAction
 }
 
 /**
+ * battle_util.c:217-219: a living battler with gLockedMoves set and STATUS2_MULTIPLETURNS or
+ * STATUS2_RECHARGE on it uses that move whatever it chose, and battle_main.c:3653-3655 skips
+ * selection for it entirely (no move menu, no switch, no item). Returns the locked move, or
+ * null when the battler is not locked. Shared with the expectimax policy's legalChoices.
+ */
+export function lockedMoveOf(state: BattleState, battlerId: number): string | null {
+  const battler = state.battlers[battlerId]
+  if (!battler || battler.mon.hp === 0) return null
+  const locked = state.lockedMoves[battlerId]
+  if (!locked || !hasFlag(battler.mon.status2, STATUS2_MULTIPLETURNS | STATUS2_RECHARGE)) return null
+  return locked
+}
+
+/**
  * HandleAction_UseMove (battle_util.c:217-219): a battler with STATUS2_MULTIPLETURNS or STATUS2_RECHARGE uses
- * gLockedMoves[battler] whatever it chose, and the party menu is never offered (the controllers skip move selection).
+ * gLockedMoves[battler] whatever it chose, against the target it picked on the charge turn, and the party
+ * menu is never offered (the controllers skip move selection, battle_main.c:3653-3655).
  * A lock the sim never wrote (lockedMoves null) leaves the action alone.
  */
 function applyLockedMove(state: BattleState, battlerId: number, action: ChosenAction | null, deps: TurnLoopDeps): ChosenAction | null {
-  const battler = state.battlers[battlerId]
-  const locked = state.lockedMoves[battlerId]
-  if (!action || !battler || battler.mon.hp === 0 || !locked || !hasFlag(battler.mon.status2, STATUS2_MULTIPLETURNS | STATUS2_RECHARGE)) return action
-  if (action.action === 'USE_MOVE' && action.chosenMove?.id === locked) return action
+  if (!action) return action
+  const locked = lockedMoveOf(state, battlerId)
+  if (locked === null) return action
+  // battle_util.c:217-219: gCurrentMove = gChosenMove = gLockedMoves[attacker] and
+  // gBattlerTarget = gBattleStruct->moveTarget[attacker]. moveTarget still holds the value the
+  // charge turn's controller wrote (battle_main.c:3916) because a locked battler never selects a
+  // new move, so the new choice's target must not be used (a self-targeted Wish would otherwise
+  // redirect the locked Seismic Toss onto its own user).
+  const target = state.moveTarget[battlerId]
+  // battle_main.c:3641-3642: STATE_BEFORE_ACTION_CHOSEN resets monToSwitchIntoId to PARTY_SIZE
+  // for every battler, and a locked battler then takes the :3653-3655 branch that skips
+  // selection, so a SWITCH choice's pending party slot cannot survive into a later forced switch.
+  state.battlers[battlerId]!.monToSwitchIntoId = PARTY_SIZE
+  if (action.action === 'USE_MOVE' && action.chosenMove?.id === locked) return { ...action, target }
   const view = action.chosenMove ? moveViewFor(action.chosenMove, locked, deps, state, battlerId) : buildMoveView(locked, deps, state, battlerId, state.battlers[battlerId]?.mon.itemId ?? null)
-  // battle_util.c:160-166: a MULTIPLETURNS / RECHARGE battler uses the moveTarget stored at
-  // selection. The sim does not carry that field, so an unset action.target falls back to the
-  // default cursor, GetDefaultMoveTarget (pokemon.c:1267-1270): the opposing LEFT battler.
-  const target = action.target ?? (deps.dataContext.move(locked)?.target === 'USER' ? battlerId : (battlerId & 1) ^ 1)
   return { action: 'USE_MOVE', chosenMove: view, moveToBeUsed: view, target }
 }
 

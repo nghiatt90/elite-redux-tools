@@ -187,36 +187,42 @@ describe('cycle49 Item 1: getMoveTarget opposing LEFT position', () => {
   })
 })
 
-describe('cycle49 Item 2: applyLockedMove default target', () => {
-  it('2a. doubles, no action.target, locked Tackle on battler 2 targets 1, not 3', () => {
-    // battle_util.c:160-166 stores the selection target; the sim's fallback is the default
-    // cursor GetDefaultMoveTarget (pokemon.c:1267-1270) = (2 & 1) ^ 1 = 1.
+describe('cycle49 Item 2: applyLockedMove uses the stored moveTarget', () => {
+  it('2a. doubles, no action.target, locked Tackle on battler 2 targets the stored 1, not 3', () => {
+    // battle_util.c:217-219: gBattlerTarget = gBattleStruct->moveTarget[attacker], the value
+    // the charge turn's controller stored (battle_main.c:3916). Here that is 1.
     const state = doublesState(scriptRng([]))
     state.battlers[2]!.mon.status2 = STATUS2_MULTIPLETURNS
     state.lockedMoves[2] = 'MOVE_TACKLE'
+    state.moveTarget[2] = 1
     const recorded = recordingDamage()
-    // The moved action names a DIFFERENT move so applyLockedMove runs its fallback branch.
+    // The stale action names a DIFFERENT move so applyLockedMove rewrites it.
     const out = executeTurn(state, [null, null, useMove(null, 'MOVE_GROWL'), null], loopDeps(state, recorded.resolver))
     expect(recorded.calls).toEqual([{ attackerId: 2, targetId: 1, moveId: 'MOVE_TACKLE' }])
     expect(out.actions.find((a) => a.battlerId === 2)!.targetId).toBe(1)
   })
 
-  it('2b. negative: an explicit action.target = 3 is kept', () => {
+  it('2b. the stored moveTarget wins over a different action.target', () => {
+    // battle_util.c:217-219 never reads the new choice's target: it uses moveTarget, so the
+    // stale action's target 3 is ignored in favour of the stored 1.
     const state = doublesState(scriptRng([]))
     state.battlers[2]!.mon.status2 = STATUS2_MULTIPLETURNS
     state.lockedMoves[2] = 'MOVE_TACKLE'
+    state.moveTarget[2] = 1
     const recorded = recordingDamage()
     executeTurn(state, [null, null, useMove(3, 'MOVE_GROWL'), null], loopDeps(state, recorded.resolver))
-    expect(recorded.calls).toEqual([{ attackerId: 2, targetId: 3, moveId: 'MOVE_TACKLE' }])
+    expect(recorded.calls).toEqual([{ attackerId: 2, targetId: 1, moveId: 'MOVE_TACKLE' }])
   })
 
-  it('2c. negative: a USER-target locked move keeps battlerId (Bide data target USER)', () => {
+  it('2c. a USER-target locked move resolves against the stored battlerId (Bide data target USER)', () => {
     // MOVE_BIDE is the only USER-target move with power > 0 (moves.json). STATUS2_RECHARGE
     // takes the locked branch (:217-219) while leaving Bide's own MULTIPLETURNS unset, so its
-    // turn-1 branch returns targetId = currentTargetId, which is what applyLockedMove resolved.
+    // turn-1 branch returns targetId = currentTargetId = the stored 2 (the controller stored
+    // GetMoveTarget for a USER move, i.e. the user itself).
     const state = doublesState(scriptRng([]))
     state.battlers[2]!.mon.status2 = STATUS2_RECHARGE
     state.lockedMoves[2] = 'MOVE_BIDE'
+    state.moveTarget[2] = 2
     const out = executeTurn(state, [null, null, useMove(null, 'MOVE_TACKLE'), null], loopDeps(state))
     expect(out.actions.find((a) => a.battlerId === 2)!.targetId).toBe(2)
   })

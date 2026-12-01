@@ -390,6 +390,9 @@ describe('Cycle 152 - HandleAction_UseMove lock branch precedes Encore', () => {
       testDeps(fixedDamage(0)),
       (s) => {
         s.lockedMoves[0] = 'MOVE_OUTRAGE'
+        // The controller stored the selection target in gBattleStruct->moveTarget
+        // (battle_main.c:3916); battle_util.c:219 reads that field, not action.target.
+        s.moveTarget[0] = 3
         encoreAt(0, 'MOVE_OUTRAGE')(s)
       },
     )
@@ -415,6 +418,9 @@ describe('Cycle 152 - HandleAction_UseMove lock branch precedes Encore', () => {
       testDeps(fixedDamage(0)),
       (s) => {
         s.lockedMoves[0] = 'MOVE_HYPER_BEAM'
+        // battle_util.c:219 -- gBattlerTarget is gBattleStruct->moveTarget[attacker]
+        // (battle_main.c:3916), the stored target 3, not the stale action's target.
+        s.moveTarget[0] = 3
         encoreAt(0, 'MOVE_HYPER_BEAM')(s)
       },
     )
@@ -578,6 +584,9 @@ describe('Cycle 152 - the overwritten-encore reset happens at use time', () => {
       testDeps(dmg.resolver),
       (s) => {
         s.lockedMoves[0] = 'MOVE_OUTRAGE'
+        // battle_util.c:219 -- the locked move runs against the stored moveTarget
+        // (battle_main.c:3916), here the only foe, battler 1.
+        s.moveTarget[0] = 1
         encoreAt(0, 'MOVE_OUTRAGE')(s)
       },
       { opponentParty: [partyMon({ hp: 300, maxHp: 300 })] },

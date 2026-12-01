@@ -73,6 +73,7 @@ import { applyStatStage } from '../../stats'
 import { battlerHasSimAbility } from '../statBuffs'
 import type { BattleState, BattlerState, SimBattleMon, SimPartyMon } from '../state'
 import type { ChosenAction } from '../turnOrder'
+import { lockedMoveOf } from '../turn'
 import { partySlotsFor } from '../partySlots'
 import { hasLiveReserve } from '../switchIn'
 import type { BattleFormat } from './battleFormat'
@@ -1045,6 +1046,15 @@ export function legalChoices(session: BattleSession, battlerId = 0): PlayerChoic
   const { state, data } = session
   const battler = state.battlers[battlerId]
   if (!battler || battler.mon.hp === 0 || (state.absentBattlerFlags & (1 << battlerId)) !== 0) return []
+  // battle_main.c:3653-3655: a battler locked into a multi-turn move (or recharging) never sees
+  // the selection menu -- no move list, no switch, no item -- and uses gLockedMoves against the
+  // target stored on the charge turn (battle_util.c:217-219). Its only legal choice is that move;
+  // PP, Choice lock and Assault Vest are selection-time filters the game never applies here.
+  const locked = lockedMoveOf(state, battlerId)
+  if (locked !== null) {
+    const action = buildMoveAction(state, data, battlerId, locked, session.turnDeps.damage)
+    return [{ action: { ...action, target: state.moveTarget[battlerId] } }]
+  }
   const choices: PlayerChoice[] = []
   // An Assault/Tactical Vest holder cannot select a status move (battle_util.c:1571-1578, the player-selection
   // check, and battle_util.c:1651-1653 for the shared filter); MOVE_ME_FIRST is exempt. Both read the hold effect
