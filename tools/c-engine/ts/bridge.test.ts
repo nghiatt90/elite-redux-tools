@@ -23,6 +23,18 @@ const bridge = await import('./bridge.ts')
 const data = loadSimData()
 const fixture = JSON.parse(readFileSync(REPO + '/docs/battle-sim/role-policy-test-fights.json', 'utf8'))
 
+/** raw SpeciesEnum -> SPECIES_* id, for the numeric ids snap.py leaves in
+ * `glob.mega.*` (the TS MegaEvolutionState holds names). The committed species
+ * data carries `speciesNum`, e.g. SPECIES_GIRATINA -> 487. */
+const speciesNames = new Map<number, string>()
+for (const species of data.speciesById.values()) {
+  if (typeof species.speciesNum === 'number') speciesNames.set(species.speciesNum, species.id)
+}
+
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
 function readSnapshot(fight: number): any {
   return JSON.parse(readFileSync(`${STATES}/f${fight}_t1.json`, 'utf8'))
 }
@@ -79,8 +91,8 @@ describe('C snapshot <-> BattleState bridge', () => {
       it('round trip: applySnapshot then diffSnapshot is empty', () => {
         const snap = readSnapshot(fight)
         const ts = freshTsState(fight, snap)
-        const applied = bridge.applySnapshot(ts, snap)
-        expect(bridge.diffSnapshot(applied, snap)).toEqual([])
+        const applied = bridge.applySnapshot(ts, snap, speciesNames)
+        expect(bridge.diffSnapshot(applied, snap, speciesNames)).toEqual([])
       })
 
       it('applySnapshot does not mutate its input state', () => {
@@ -97,7 +109,7 @@ describe('C snapshot <-> BattleState bridge', () => {
         // mon -- not just the fields the C overwrites -- into C slot order.
         const snap = readSnapshot(fight)
         const fresh = freshTsState(fight, snap)
-        const applied = bridge.applySnapshot(fresh, snap)
+        const applied = bridge.applySnapshot(fresh, snap, speciesNames)
         for (const side of [0, 1]) {
           const bySpecies = new Map<string, Array<{ abilities: unknown }>>()
           for (const mon of fresh.sides[side].party) {
@@ -118,7 +130,7 @@ describe('C snapshot <-> BattleState bridge', () => {
       it('raw diff (fresh TS state vs snapshot) is written and reported', () => {
         const snap = readSnapshot(fight)
         const ts = freshTsState(fight, snap)
-        const diffs = bridge.diffSnapshot(ts, snap)
+        const diffs = bridge.diffSnapshot(ts, snap, speciesNames)
         writeFileSync(`${ER_HOME}/diff/bridge_f${fight}.json`, JSON.stringify(diffs, null, 1))
         console.log(`f${fight}_t1 raw diff entries: ${diffs.length}`)
         if (fight === 0) {
@@ -142,6 +154,115 @@ describe('C snapshot <-> BattleState bridge', () => {
       })
     })
   }
+
+  // --- B: party-index alignment -------------------------------------------
+  it('does not remap a party-index sentinel in an inactive slot (B)', () => {
+    // illusion.partyId is only written by SetIllusionMon when it sets `on`
+    // (battle_util.c:8316-8319) and wishPartyId only matters while wishCounter
+    // is non-zero (battle.h:338-339). On the real snapshots both arrays hold
+    // the C's zeroed 0, which the old unconditional reorder turned into a
+    // spurious party diff whenever TS slot 0 mapped to C slot 1.
+    for (const fight of fightIndices()) {
+      const snap = readSnapshot(fight)
+      const diffs = bridge.diffSnapshot(freshTsState(fight, snap), snap, speciesNames)
+      const bad = diffs.filter(
+        (d: any) => d.path.startsWith('field.wishPartyId') || d.path.endsWith('.illusion.partyId'),
+      )
+      expect(bad, `f${fight}`).toEqual([])
+    }
+  })
+
+  it('still remaps a meaningful illusion.partyId (B)', () => {
+    const snap: any = clone(readSnapshot(0))
+    // f0's C order is [SCYTHER, KINGDRA, ...]; TS slot 0 (KINGDRA) is C slot 1.
+    snap.battlers[0].illusion = { on: true, set: true, broken: false, partyId: 1 }
+    const ts: any = freshTsState(0, snap)
+    ts.battlers[0].illusion = { on: true, set: true, broken: false, partyId: 0 }
+    const diffs = bridge.diffSnapshot(ts, snap, speciesNames).filter((d: any) => d.path.endsWith('.illusion.partyId'))
+    expect(diffs).toEqual([])
+  })
+
+  it('resolves raw numeric mega species ids to SPECIES_* names (B)', () => {
+    // f1's C primalRevertedSpecies[1] = 487 and the TS holds SPECIES_GIRATINA.
+    const snap = readSnapshot(1)
+    const ts = freshTsState(1, snap)
+    const megaDiffs = bridge
+      .diffSnapshot(ts, snap, speciesNames)
+      .filter((d: any) => /^mega\.(evolvedSpecies|primalRevertedSpecies|playerEvolvedSpecies|playerPrimalRevertedSpecies)/.test(d.path))
+    expect(megaDiffs).toEqual([])
+    const applied = bridge.applySnapshot(ts, snap, speciesNames)
+    expect(applied.mega.primalRevertedSpecies[1]).toBe('SPECIES_GIRATINA')
+    // f3 is the same event with Dialga.
+    const snap3 = readSnapshot(3)
+    expect(bridge.applySnapshot(freshTsState(3, snap3), snap3, speciesNames).mega.primalRevertedSpecies[1]).toBe(
+      'SPECIES_DIALGA',
+    )
+  })
+
+  // --- R: representation normalisations ------------------------------------
+  it('collapses a mono species duplicate type into the resolveTypes spelling (R)', () => {
+    const snap: any = clone(readSnapshot(0))
+    snap.battlers[0].mon.types = ['DARK', 'DARK', 'MYSTERY']
+    const ts: any = freshTsState(0, snap)
+    ts.battlers[0].mon.types = ['DARK', 'MYSTERY', 'MYSTERY']
+    const typeDiffs = bridge.diffSnapshot(ts, snap, speciesNames).filter((d: any) => d.path.endsWith('.mon.types'))
+    expect(typeDiffs).toEqual([])
+    const applied = bridge.applySnapshot(ts, snap, speciesNames)
+    expect(applied.battlers[0]!.mon.types).toEqual(['DARK', 'MYSTERY', 'MYSTERY'])
+    // A genuine dual type is untouched.
+    snap.battlers[0].mon.types = ['BUG', 'FLYING', 'MYSTERY']
+    expect(bridge.applySnapshot(ts, snap, speciesNames).battlers[0]!.mon.types).toEqual(['BUG', 'FLYING', 'MYSTERY'])
+  })
+
+  it('reads lastHitByType as null when gLastHitBy is BATTLER_NONE, Normal otherwise (R)', () => {
+    const snap: any = clone(readSnapshot(0))
+    snap.battlers[0].lastHitBy = 0xff
+    snap.battlers[0].lastHitByType = 0 // TYPE_NORMAL == a zeroed field
+    const ts: any = freshTsState(0, snap)
+    ts.battlers[0].lastHitBy = 0xff
+    ts.battlers[0].lastHitByType = null
+    expect(
+      bridge.diffSnapshot(ts, snap, speciesNames).filter((d: any) => d.path === 'battlers[0].lastHitByType'),
+    ).toEqual([])
+    expect(bridge.applySnapshot(ts, snap, speciesNames).battlers[0]!.lastHitByType).toBeNull()
+    // A landed Normal hit keeps TYPE_NORMAL.
+    snap.battlers[0].lastHitBy = 1
+    ts.battlers[0].lastHitBy = 1
+    ts.battlers[0].lastHitByType = 'NORMAL'
+    expect(
+      bridge.diffSnapshot(ts, snap, speciesNames).filter((d: any) => d.path === 'battlers[0].lastHitByType'),
+    ).toEqual([])
+    expect(bridge.applySnapshot(ts, snap, speciesNames).battlers[0]!.lastHitByType).toBe('NORMAL')
+  })
+
+  it('writes the optional item/berry fields the way a fresh battler holds them (R)', () => {
+    const snap: any = clone(readSnapshot(0))
+    snap.battlers[0].usedHeldItem = null
+    snap.battlers[0].changedItem = null
+    snap.battlers[0].ateBerry = false
+    const ts: any = freshTsState(0, snap)
+    const paths = ['battlers[0].usedHeldItem', 'battlers[0].changedItem', 'battlers[0].ateBerry']
+    const diffs = bridge.diffSnapshot(ts, snap, speciesNames).filter((d: any) => paths.includes(d.path))
+    expect(diffs).toEqual([])
+    const applied = bridge.applySnapshot(ts, snap, speciesNames)
+    expect(applied.battlers[0]!.usedHeldItem).toBeUndefined()
+    expect(applied.battlers[0]!.changedItem).toBeUndefined()
+    expect(applied.battlers[0]!.ateBerry).toBeUndefined()
+  })
+
+  it('keeps the neutral roostTypes field absent instead of [undefined, undefined] (R)', () => {
+    const snap: any = clone(readSnapshot(0))
+    snap.battlers[0].roostTypes = [0, 0, 0]
+    const ts: any = freshTsState(0, snap)
+    expect(ts.battlers[0].roostTypes).toBeUndefined()
+    const diffs = bridge.diffSnapshot(ts, snap, speciesNames).filter((d: any) => d.path.startsWith('battlers[0].roostTypes'))
+    expect(diffs).toEqual([])
+    expect(bridge.applySnapshot(ts, snap, speciesNames).battlers[0]!.roostTypes).toBeUndefined()
+    // A real Roost pair round-trips.
+    snap.battlers[0].roostTypes = [2, 3, 0] // FLYING, POISON
+    ts.battlers[0].roostTypes = ['FLYING', 'POISON']
+    expect(bridge.applySnapshot(ts, snap, speciesNames).battlers[0]!.roostTypes).toEqual(['FLYING', 'POISON'])
+  })
 
   it('variable-length glob arrays truncate a longer TS array and report one length diff', () => {
     // f0's three variable-length arrays are empty at turn 1, so synthesise a

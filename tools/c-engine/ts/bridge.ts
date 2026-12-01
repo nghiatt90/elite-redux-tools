@@ -45,8 +45,17 @@ export interface Converter {
 interface Rule {
   c: PathSeg[]
   ts: PathSeg[]
-  convert: (c: unknown) => unknown
+  /** `snap`/`cPath` are supplied only when the rule is marked `context: true`,
+   * for a conversion that needs a sibling C value (lastHitByType <- lastHitBy). */
+  convert: (c: unknown, snap?: CSnapshot, cPath?: PathSeg[]) => unknown
+  /** Materialise this rule with `snap` and the concrete C path captured. */
+  context?: boolean
 }
+
+/** Numeric SpeciesEnum -> SPECIES_* name, supplied by the caller from the
+ * committed species data. `snap.py` leaves the `gBattleStruct->mega` species
+ * fields as raw u16 ids; the TS `MegaEvolutionState` holds SPECIES_* strings. */
+export type SpeciesNameLookup = Map<number, string>
 
 export interface UnmappedEntry {
   path: PathSeg[]
@@ -82,6 +91,46 @@ const typeName = (v: unknown): unknown =>
 /** gBattleOutcome (include/constants/battle.h:91-93): 1 WON, 2 LOST, 3 DREW,
  * 0 undecided. */
 const battleOutcome = (v: unknown): unknown => (v === 1 ? 'WON' : v === 2 ? 'LOST' : v === 3 ? 'DREW' : null)
+/** The C's zero sentinel (`null`, or a resolved-to-`null` item id) -> the TS's
+ * "field never written" spelling for an optional BattlerState field. The sim's
+ * readers all treat `undefined` and `null` alike (`?? null`, `!= null`, truthy),
+ * and a fresh `createBattlerState` leaves these optional fields absent. */
+const nullToUndefined = (v: unknown): unknown => (v === null || v === undefined ? undefined : v)
+/** `bool8 ateBerry` is only ever written TRUE by the sim (moveEffects.ts:9193);
+ * a fresh battler omits it, and a false C bit means exactly that absent state. */
+const falseToUndefined = (v: unknown): unknown => (v ? true : undefined)
+/** A type slot as snap.py emits it: `battle_mon()` maps the C constants to
+ * bare names (snap.py:155), while the raw struct paths (`roostTypes`) stay
+ * numeric. Accept both. */
+const bareTypeName = (x: unknown): string | null =>
+  typeof x === 'string' ? x : typeof x === 'number' ? (typeName(x) as string | null) : null
+
+/** `u8 roostTypes[MAX_BATTLERS_COUNT][2]` -> TS `roostTypes?: [string, string]`.
+ * All-zero is the C's AllocZeroed "never Roosted" state, which ENDTURN_ROOST
+ * (endTurn.ts:2292) spells as `?? ['NORMAL', 'NORMAL']` -- i.e. the field being
+ * absent. Convert the whole pair so the applied state stays absent rather than
+ * becoming `[undefined, undefined]`. */
+const roostTypesToTs = (v: unknown): unknown => {
+  if (!Array.isArray(v)) return v
+  if (v[0] === 0 && v[1] === 0) return undefined
+  return [bareTypeName(v[0]), bareTypeName(v[1])]
+}
+/** `Type type1/type2/type3` -> the triple `buildParty.ts`'s `resolveTypes`
+ * produces at battle start (buildParty.ts:41-49). The C stores a mono species'
+ * duplicate type in `type2` (Cmd_switchindataupdate copies `gBaseStats[].type2`,
+ * which er-config fills with `type1` for a mono species, battle_script_
+ * commands.c:5017-5021), while the TS species JSON lists a mono species once,
+ * so `resolveTypes` puts `MYSTERY` in slot 1. Only the duplicate is collapsed:
+ * a genuine dual type (type2 != type1) is left alone. At turn 1 no in-battle
+ * type change (SET_BATTLER_TYPE, battle.h:755-760) has run, so this is the
+ * species-derived pair both sides are describing. */
+const typesToTs = (v: unknown): unknown => {
+  if (!Array.isArray(v)) return v
+  const t1 = bareTypeName(v[0])
+  const t2 = bareTypeName(v[1])
+  const t3 = bareTypeName(v[2]) ?? 'MYSTERY'
+  return [t1 ?? 'MYSTERY', t2 === null ? 'MYSTERY' : t2 === t1 ? 'MYSTERY' : t2, t3]
+}
 
 // ---------------------------------------------------------------------------
 // Rules -- one entry per C leaf path pattern.
@@ -89,10 +138,22 @@ const battleOutcome = (v: unknown): unknown => (v === 1 ? 'WON' : v === 2 ? 'LOS
 // values are substituted into the `'*'` positions of the TS pattern in order.
 // ---------------------------------------------------------------------------
 
-function buildRules(): Rule[] {
+function buildRules(speciesNames?: SpeciesNameLookup): Rule[] {
   const rules: Rule[] = []
-  const rule = (c: PathSeg[], ts: PathSeg[], convert: (v: unknown) => unknown = identity): void => {
-    rules.push({ c, ts, convert })
+  const rule = (
+    c: PathSeg[],
+    ts: PathSeg[],
+    convert: (v: unknown, snap?: CSnapshot, cPath?: PathSeg[]) => unknown = identity,
+    context = false,
+  ): void => {
+    rules.push({ c, ts, convert, context })
+  }
+  /** A numeric `u16` species id from `gBattleStruct->mega` -> the TS
+   * MegaEvolutionState spelling (a SPECIES_* name). 0 = unset -> null. */
+  const speciesRef = (v: unknown): unknown => {
+    if (v === 0 || v === null || v === undefined) return null
+    if (typeof v === 'number') return speciesNames?.get(v) ?? v
+    return v
   }
   /** A same-name field under `battlers.*`. */
   const sameBattler = (prefix: PathSeg[], names: string[], convert: (v: unknown) => unknown = identity): void => {
@@ -129,9 +190,9 @@ function buildRules(): Rule[] {
   for (let i = 0; i < 8; i++) {
     rule(['battlers', '*', 'mon', 'statStages', i], ['battlers', '*', 'mon', 'statStages', i], asNumber)
   }
-  for (let i = 0; i < 3; i++) {
-    rule(['battlers', '*', 'mon', 'types', i], ['battlers', '*', 'mon', 'types', i])
-  }
+  // Atomic (see ATOMIC_PATHS): typesToTs needs all three slots to collapse the
+  // C's mono-species duplicate into the TS resolveTypes spelling.
+  rule(['battlers', '*', 'mon', 'types'], ['battlers', '*', 'mon', 'types'], typesToTs)
   rule(['battlers', '*', 'mon', 'level'], ['battlers', '*', 'mon', 'level'], asNumber)
   rule(['battlers', '*', 'mon', 'nature'], ['battlers', '*', 'mon', 'nature'])
   rule(['battlers', '*', 'mon', 'hpType'], ['battlers', '*', 'mon', 'hiddenPowerType'], typeName)
@@ -236,18 +297,32 @@ function buildRules(): Rule[] {
     rule(['battlers', '*', name], ['battlers', '*', name], identity)
   }
   rule(['battlers', '*', 'lastPrintedMove'], ['battlers', '*', 'lastPrintedMove'], zeroToNull)
-  rule(['battlers', '*', 'lastHitByType'], ['battlers', '*', 'lastHitByType'], typeName)
+  // gLastHitByType's 0 is TYPE_NORMAL and is also what a zeroed field holds
+  // (battle_main.c:213). gLastHitBy is BATTLER_NONE (0xFF) while no hit has
+  // landed (create.ts:394, constants.ts:96), which distinguishes "unset" (TS
+  // null) from a genuine Normal hit (TS 'NORMAL').
+  rule(
+    ['battlers', '*', 'lastHitByType'],
+    ['battlers', '*', 'lastHitByType'],
+    (v, snapshot, cPath) => {
+      const battlerId = cPath?.[1] ?? -1
+      const by = getPath(snapshot, ['battlers', battlerId, 'lastHitBy'])
+      if (by === 0xff) return null
+      return typeName(v)
+    },
+    true,
+  )
   rule(['battlers', '*', 'choicedMove'], ['battlers', '*', 'choicedMove'], zeroToNull)
   for (const name of ['monToSwitchIntoId', 'aiMonToSwitchIntoId', 'resourceFlags']) {
     rule(['battlers', '*', name], ['battlers', '*', name], asNumber)
   }
   for (const name of ['usedHeldItem', 'changedItem']) {
-    rule(['battlers', '*', name], ['battlers', '*', name], identity)
+    rule(['battlers', '*', name], ['battlers', '*', name], nullToUndefined)
   }
-  rule(['battlers', '*', 'ateBerry'], ['battlers', '*', 'ateBerry'], asBool)
-  for (let i = 0; i < 2; i++) {
-    rule(['battlers', '*', 'roostTypes', i], ['battlers', '*', 'roostTypes', i], typeName)
-  }
+  rule(['battlers', '*', 'ateBerry'], ['battlers', '*', 'ateBerry'], falseToUndefined)
+  // Atomic: the C array is [3] and the TS field is a 2-tuple that is absent
+  // while neutral, so the whole field has to be converted as one value.
+  rule(['battlers', '*', 'roostTypes'], ['battlers', '*', 'roostTypes'], roostTypesToTs)
   for (const name of ['on', 'set', 'broken', 'partyId']) {
     rule(['battlers', '*', 'illusion', name], ['battlers', '*', 'illusion', name], name === 'partyId' ? asNumber : asBool)
   }
@@ -393,15 +468,15 @@ function buildRules(): Rule[] {
   // mega (MegaEvolutionState)
   for (let i = 0; i < 4; i++) {
     rule(['glob', 'mega', 'alreadyEvolved', i], ['mega', 'alreadyEvolved', i], asBool)
-    rule(['glob', 'mega', 'evolvedSpecies', i], ['mega', 'evolvedSpecies', i], zeroToNull)
-    rule(['glob', 'mega', 'primalRevertedSpecies', i], ['mega', 'primalRevertedSpecies', i], zeroToNull)
+    rule(['glob', 'mega', 'evolvedSpecies', i], ['mega', 'evolvedSpecies', i], speciesRef)
+    rule(['glob', 'mega', 'primalRevertedSpecies', i], ['mega', 'primalRevertedSpecies', i], speciesRef)
   }
   for (let i = 0; i < 2; i++) {
     rule(['glob', 'mega', 'evolvedPartyIds', i], ['mega', 'evolvedPartyIds', i], asNumber)
     rule(['glob', 'mega', 'primalRevertedPartyIds', i], ['mega', 'primalRevertedPartyIds', i], asNumber)
   }
   for (let i = 0; i < 6; i++) {
-    rule(['glob', 'mega', 'playerBaseSpecies', i], ['mega', 'playerBaseSpecies', i], zeroToNull)
+    rule(['glob', 'mega', 'playerBaseSpecies', i], ['mega', 'playerBaseSpecies', i], speciesRef)
   }
   for (const name of ['battlerId', 'toEvolve', 'triggerSpriteId']) {
     rule(['glob', 'mega', name], ['mega', name], asNumber)
@@ -410,7 +485,7 @@ function buildRules(): Rule[] {
     rule(['glob', 'mega', name], ['mega', name], asBool)
   }
   for (const name of ['playerEvolvedSpecies', 'playerPrimalRevertedSpecies']) {
-    rule(['glob', 'mega', name], ['mega', name], zeroToNull)
+    rule(['glob', 'mega', name], ['mega', name], speciesRef)
   }
   for (let i = 0; i < 6; i++) {
     for (let j = 0; j < 4; j++) {
@@ -465,15 +540,34 @@ function matchesAny(path: PathSeg[], patterns: PathSeg[][]): boolean {
   return patterns.some((pattern) => matchPattern(pattern, path) !== null)
 }
 
+/** Arrays the converter table maps as ONE value rather than element-wise, so a
+ * conversion can see every slot (mono-type collapse) or drop the whole field
+ * when the C value is its neutral sentinel (`roostTypes`). Normalised patterns;
+ * used both by `walkLeaves` and by `buildConverters`. */
+const ATOMIC_PATHS: PathSeg[][] = [
+  ['battlers', '*', 'mon', 'types'],
+  ['battlers', '*', 'roostTypes'],
+]
+
+function isAtomicPath(path: PathSeg[]): boolean {
+  return ATOMIC_PATHS.some((pattern) => matchPattern(pattern, path) !== null)
+}
+
 /** Every leaf of a JSON-like value. An empty array/object is itself a leaf
- * (there is nothing below it to map element-wise). */
-export function walkLeaves(value: unknown, base: PathSeg[] = [], out: PathSeg[][] = []): PathSeg[][] {
+ * (there is nothing below it to map element-wise). A path in `atomicPaths`
+ * stops descending and is emitted whole. */
+export function walkLeaves(
+  value: unknown,
+  base: PathSeg[] = [],
+  out: PathSeg[][] = [],
+  atomic: (path: PathSeg[]) => boolean = isAtomicPath,
+): PathSeg[][] {
   if (Array.isArray(value)) {
-    if (value.length === 0) {
+    if (value.length === 0 || atomic(base)) {
       out.push(base.slice())
       return out
     }
-    for (let i = 0; i < value.length; i++) walkLeaves(value[i], base.concat([i]), out)
+    for (let i = 0; i < value.length; i++) walkLeaves(value[i], base.concat([i]), out, atomic)
     return out
   }
   if (value && typeof value === 'object') {
@@ -482,7 +576,7 @@ export function walkLeaves(value: unknown, base: PathSeg[] = [], out: PathSeg[][
       out.push(base.slice())
       return out
     }
-    for (const key of keys) walkLeaves((value as Record<string, unknown>)[key], base.concat([key]), out)
+    for (const key of keys) walkLeaves((value as Record<string, unknown>)[key], base.concat([key]), out, atomic)
     return out
   }
   out.push(base.slice())
@@ -669,10 +763,19 @@ function reorderPartyIndices(state: BattleState, snap: CSnapshot): BattleState {
     battler.partyIndex = remapPartyIndex(battler.partyIndex, order)
     battler.monToSwitchIntoId = remapPartyIndex(battler.monToSwitchIntoId, order)
     battler.aiMonToSwitchIntoId = remapPartyIndex(battler.aiMonToSwitchIntoId, order)
-    battler.illusion.partyId = remapPartyIndex(battler.illusion.partyId, order)
+    // illusion.partyId is only written when SetIllusionMon finds a disguise
+    // target and sets `on` (battle_util.c:8316-8319); ClearIllusionMon's zero
+    // (battle_util.c:8294) is the "no disguise" sentinel, so remapping it would
+    // turn a shared 0 into a spurious party diff.
+    if (battler.illusion.on) battler.illusion.partyId = remapPartyIndex(battler.illusion.partyId, order)
   }
 
+  // wishPartyId is only meaningful while wishCounter is non-zero (struct
+  // WishFutureKnock, battle.h:338-339; AllocZeroed leaves both 0). The C 0 in
+  // the unset state and the TS's own 0 are the same value, so remapping an
+  // inactive slot would invent a party diff.
   for (let battlerId = 0; battlerId < out.field.wishPartyId.length; battlerId++) {
+    if (out.field.wishCounter[battlerId] === 0) continue
     out.field.wishPartyId[battlerId] = remapPartyIndex(out.field.wishPartyId[battlerId], orders[battlerId & 1])
   }
 
@@ -717,15 +820,22 @@ function variableArrayLength(snap: CSnapshot, name: VariableArrayName): number |
 // ---------------------------------------------------------------------------
 
 /** Materialises this snapshot's C-leaf -> TS-leaf table. Both public functions
- * call it, so they cannot disagree about a mapping. */
-export function buildConverters(snap: CSnapshot): Converter[] {
-  const rules = buildRules()
+ * call it, so they cannot disagree about a mapping.
+ *
+ * `speciesNames` resolves the raw numeric species ids in `gBattleStruct->mega`
+ * (snap.py leaves them numeric) to the SPECIES_* names MegaEvolutionState
+ * holds; without it a non-zero id is passed through unchanged. */
+export function buildConverters(snap: CSnapshot, speciesNames?: SpeciesNameLookup): Converter[] {
+  const rules = buildRules(speciesNames)
   const converters: Converter[] = []
   for (const cPath of walkLeaves(snap)) {
     for (const rule of rules) {
       const captures = matchPattern(rule.c, cPath)
       if (!captures) continue
-      converters.push({ c: cPath, ts: substitute(rule.ts, captures), convert: rule.convert })
+      const convert = rule.context
+        ? (value: unknown): unknown => rule.convert(value, snap, cPath)
+        : rule.convert
+      converters.push({ c: cPath, ts: substitute(rule.ts, captures), convert })
       break
     }
   }
@@ -742,7 +852,7 @@ export function buildConverters(snap: CSnapshot): Converter[] {
  *
  * The returned state's `sides[*].party` is in C order; every party index the
  * snapshot does not overwrite has been remapped to match. */
-export function applySnapshot(state: BattleState, snap: CSnapshot): BattleState {
+export function applySnapshot(state: BattleState, snap: CSnapshot, speciesNames?: SpeciesNameLookup): BattleState {
   const out = reorderPartyIndices(state, snap)
   // A non-empty C array is walked element-wise, so the element converters
   // never touch a stale tail. Truncate to the C length first; a longer C array
@@ -753,7 +863,7 @@ export function applySnapshot(state: BattleState, snap: CSnapshot): BattleState 
     const current = getPath(out, [name])
     if (Array.isArray(current)) setPath(out, [name], current.slice(0, length))
   }
-  for (const converter of buildConverters(snap)) {
+  for (const converter of buildConverters(snap, speciesNames)) {
     const cValue = getPath(snap, converter.c)
     setPath(out, converter.ts, cloneValue(converter.convert(cValue)))
   }
@@ -765,7 +875,7 @@ export function applySnapshot(state: BattleState, snap: CSnapshot): BattleState 
  * party-reordered copy, so a fresh state that differs only in team order
  * produces no party diffs. A variable-length glob array whose length differs
  * is reported once, as `<name>.length`, instead of as N stale element diffs. */
-export function diffSnapshot(state: BattleState, snap: CSnapshot): FieldDiff[] {
+export function diffSnapshot(state: BattleState, snap: CSnapshot, speciesNames?: SpeciesNameLookup): FieldDiff[] {
   const reordered = reorderPartyIndices(state, snap)
   const diffs: FieldDiff[] = []
   const lengthMismatches = new Set<VariableArrayName>()
@@ -779,7 +889,7 @@ export function diffSnapshot(state: BattleState, snap: CSnapshot): FieldDiff[] {
       lengthMismatches.add(name)
     }
   }
-  for (const converter of buildConverters(snap)) {
+  for (const converter of buildConverters(snap, speciesNames)) {
     if (lengthMismatches.has(converter.ts[0] as VariableArrayName)) continue
     const cValue = converter.convert(getPath(snap, converter.c))
     const tsValue = getPath(reordered, converter.ts)
@@ -803,7 +913,6 @@ export const UNMAPPED_C: UnmappedEntry[] = [
   { path: ['battlers', '*', 'mon', 'extraAbilities', '*'], reason: 'Hell-mode extra ability slots; state.ts omits them (backlog)' },
   { path: ['battlers', '*', 'transformedPersonality'], reason: 'duplicate of volatiles.transformedMonPersonality, the modelled home' },
   { path: ['battlers', '*', 'turn', 'restoredBattlerSprite'], reason: 'graphics only; TurnState omits it' },
-  { path: ['battlers', '*', 'roostTypes', 2], reason: 'TS roostTypes carries only the two types ENDTURN_ROOST restores' },
   { path: ['sides', '*', 'party', '*', 'speciesNum'], reason: 'numeric species id; no TS counterpart' },
   { path: ['sides', '*', 'party', '*', 'personality'], reason: 'not modelled; SimPartyMon carries gender instead' },
   { path: ['glob', 'difficulty'], reason: 'save difficulty nibble; TS carries `tier` (ace|elite|hell), a different vocabulary' },
