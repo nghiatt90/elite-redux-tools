@@ -22,6 +22,7 @@ const NDEC = Number(process.env.NDEC ?? 5)
 const K = Number(process.env.K ?? 4)
 const SEEDBASE = Number(process.env.SEEDBASE ?? 90000)
 const MAXTURNS = Number(process.env.MAXTURNS ?? 100)
+const OUT = process.env.OUT ?? ER_HOME + '/ts/speed_f' + FIGHT + '.json'
 
 function mulberry32(a: number) {
   return () => {
@@ -76,7 +77,10 @@ it('speed', () => {
     const a = performance.now()
     const r = playPolicyBattle({ ...base, seed, policy: randomPolicy(mulberry32(seed ^ 0x9e3779b9)) })
     const ms = performance.now() - a
-    battles.push({ seed, ms, turns: r.turns, outcome: r.outcome })
+    // B1: foe mons still alive at the end. Computed after `ms` is read, so it
+    // does not affect the timing measurement.
+    const foeAlive = r.session.state.sides[1].party.filter((m: any) => m && m.speciesId !== null && m.hp > 0).length
+    battles.push({ seed, ms, turns: r.turns, outcome: r.outcome, foeAlive })
   }
 
   const cpuB = process.cpuUsage(cpuA)
@@ -115,7 +119,7 @@ it('speed', () => {
   }
   const load1 = readFileSync('/proc/loadavg', 'utf8').trim()
   const out = { fight: FIGHT, trainer: fixture.fights[FIGHT].trainer, kind: fixture.fights[FIGHT].kind, level: setup.levelCap, tier: setup.tier, K, N, setupMs, battles, battlesCpuMs: (cpuB.user + cpuB.system) / 1000, battlesWallMs: wallB, decisions, decBattles, load0, load1 }
-  writeFileSync(ER_HOME + '/ts/speed_f' + FIGHT + '.json', JSON.stringify(out))
+  writeFileSync(OUT, JSON.stringify(out))
   const mean = (x: number[]) => x.reduce((s, v) => s + v, 0) / Math.max(1, x.length)
   const med = (x: number[]) => { const y = [...x].sort((p, q) => p - q); return y[Math.floor(y.length / 2)] ?? 0 }
   console.log(`FIGHT ${FIGHT} ${out.trainer} ${out.kind} level=${out.level} tier=${out.tier}`)

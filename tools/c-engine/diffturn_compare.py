@@ -176,13 +176,25 @@ def ks_2samp(a, b):
     na, nb = len(a), len(b)
     ia = ib = 0
     d = 0.0
-    while ia < na and ib < nb:
-        va, vb = a[ia], b[ib]
-        if va <= vb:
-            ia += 1
+    # Step over distinct values, counting every tied observation before reading
+    # the ECDFs. The one-at-a-time walk (the continuous-data form) reads the
+    # ECDF in the middle of a tie block, which inflates D for discrete data and
+    # turns a one-observation difference in a 45-vs-46 atom into D=0.54. HP,
+    # damage and PP values are integers and repeat heavily, so this matters.
+    while ia < na or ib < nb:
+        if ia < na and ib < nb:
+            v = a[ia] if a[ia] < b[ib] else b[ib]
+        elif ia < na:
+            v = a[ia]
         else:
+            v = b[ib]
+        while ia < na and a[ia] == v:
+            ia += 1
+        while ib < nb and b[ib] == v:
             ib += 1
-        d = max(d, abs(ia / na - ib / nb))
+        diff = abs(ia / na - ib / nb)
+        if diff > d:
+            d = diff
     en = math.sqrt(na * nb / (na + nb))
     lam = (en + 0.12 + 0.11 / en) * d
     # Q_KS(lambda) = 2 sum_{k>=1} (-1)^(k-1) e^{-2 k^2 lambda^2}

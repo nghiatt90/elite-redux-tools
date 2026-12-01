@@ -5,6 +5,7 @@ os.environ.setdefault("ER_LEVEL", "80")
 os.environ["NOSW"] = "1"
 import policy as P
 from policy import *
+from eng import ENEMY  # B1: foe party base for the end-of-battle alive count
 
 # Speed bench, C side. Same policy as ts/speed.test.ts: seeded uniform random over usable moves, no voluntary switches, forced
 # replacement = first alive slot (HarnessChooseMon with an empty pref list), the game's own AI for the foe.
@@ -119,13 +120,21 @@ def play_random(fight, seed, decide_k=0, cap=100):
     battle_s = time.perf_counter() - tb
     f_battle = frames_now(e) - fb
     wall = time.perf_counter() - t_all
+    # B1: foe mons still alive at the end (gEnemyParty is synced with the active
+    # battler, verified against the snapshot rows). Read after every timed section
+    # so it cannot change the timing behaviour.
+    foe_alive = None
+    try:
+        foe_alive = sum(1 for sp, hp, mhp in e.party(ENEMY) if sp and hp > 0)
+    except Exception:
+        pass
     e.close()
     tt = os.times()
     cpu_s = (tt.children_user + tt.children_system + tt.user + tt.system) - cpu0
     # battle time excludes decision time so the number is the no-lookahead cost
     battle_nodec_s = battle_s - stats["dec_time"]
     acc = {k: [round(v[0], 4), v[1]] for k, v in ACC.items()}
-    return dict(fight=FIGHTS.index(fight), seed=seed, result=res, turns=turns, boot_s=round(t_boot, 4), setup_s=round(setup_s, 4), setup_frames=f_setup,
+    return dict(fight=FIGHTS.index(fight), seed=seed, result=res, turns=turns, foe_alive=foe_alive, boot_s=round(t_boot, 4), setup_s=round(setup_s, 4), setup_frames=f_setup,
                 battle_s=round(battle_s, 4), battle_nodec_s=round(battle_nodec_s, 4), battle_frames=f_battle, dec_frames=dec_frames,
                 nodec_frames=f_battle - dec_frames, turn_frames=turn_frames, acc=acc,
                 decisions=stats["decisions"], dec_s=round(stats["dec_time"], 4), sims=stats["sims"], dec_log=dec_log,
