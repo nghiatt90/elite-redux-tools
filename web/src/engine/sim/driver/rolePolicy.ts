@@ -417,13 +417,18 @@ export function bestByDamage(pool: MoveChoiceInfo[]): MoveChoiceInfo {
   return best
 }
 
-function bestByLowestRoll(pool: MoveChoiceInfo[]): MoveChoiceInfo {
+/** A guaranteed KO's chance of landing is its accuracy, so rank by accuracy
+ * first and by the lowest roll second; a full tie keeps the earlier move. */
+function bestGuaranteedKo(pool: MoveChoiceInfo[]): MoveChoiceInfo {
   let best = pool[0]!
+  let bestAccuracy = best.accuracy
   let bestRoll = lowestRoll(best.range!)
   for (const info of pool) {
+    const accuracy = info.accuracy
     const roll = lowestRoll(info.range!)
-    if (roll > bestRoll) {
+    if (accuracy > bestAccuracy || (accuracy === bestAccuracy && roll > bestRoll)) {
       best = info
+      bestAccuracy = accuracy
       bestRoll = roll
     }
   }
@@ -940,9 +945,10 @@ interface RoleDecision {
   subTag?: string
 }
 
-/** attacker: Fake Out on its first turn in; else a guaranteed KO (a priority KO
- * first when slower and threatened); else the best accuracy-weighted damage
- * (decision 14, plan :329). Priority is only a tie-break among KO moves. */
+/** attacker: Fake Out on its first turn in; else a guaranteed KO, highest
+ * accuracy first then the highest lowest roll (a priority KO first when slower
+ * and threatened); else the best accuracy-weighted damage (decision 14, plan
+ * :329). */
 function chooseAttacker(
   session: BattleSession,
   view: PredictionView,
@@ -962,12 +968,21 @@ function chooseAttacker(
     if (fakeOut) return { choice: fakeOut.choice, tag: 'fakeout' }
   }
 
-  // A guaranteed KO needs the lowest roll to finish the target.
-  const kos = moves.filter((info) => info.range && !info.range.isImmune && guaranteedKo(info.range, hp))
+  // A guaranteed KO needs the lowest roll to finish the target. An off-turn
+  // EFFECT_FAKE_OUT cannot work (BattleScript_EffectFakeOut's
+  // jumpifnotfirstturn, data/battle_scripts_1.s:5930-5934), so it is not a KO
+  // move -- the same gate teamLayer.ts's isKoMove applies.
+  const firstTurn = session.state.battlers[0]?.volatiles.isFirstTurn
+  const kos = moves.filter((info) => {
+    if (!info.range || info.range.isImmune) return false
+    const effect = session.data.dataContext.move(info.moveId)?.effect
+    if (effect === 'EFFECT_FAKE_OUT' && !firstTurn) return false
+    return guaranteedKo(info.range, hp)
+  })
   if (kos.length > 0) {
     const faster = kos.filter((info) => outspeeds(session, info.choice.action, view.predictedAction))
     const pool = faster.length > 0 ? faster : kos
-    return { choice: bestByLowestRoll(pool).choice, tag: 'ko' }
+    return { choice: bestGuaranteedKo(pool).choice, tag: 'ko' }
   }
 
   const damaging = moves.filter((info) => hasDamage(info.range))

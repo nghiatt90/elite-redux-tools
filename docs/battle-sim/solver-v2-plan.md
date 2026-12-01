@@ -326,7 +326,7 @@ on report seeds. This changes the solver's singles seeds from `seedOffset + g` t
     switch, damage choices target the predicted switch-in: the AI picks its move against our current active mon, so a mon we switch in faces the predicted move and judging a switch-in costs no extra AI calls. **KOs** = the lowest
     damage roll is at least the target's HP.
     **The six roles** (healer folded into staller; parameters are GA genes, at most 2 per role, 3-4 values each):
-    - **attacker**: Fake Out on its first turn in when it works; else a move that KOs (a priority move when slower and threatened); else the best accuracy-weighted damage. No parameters.
+    - **attacker**: Fake Out on its first turn in when it works; else a move that KOs, the highest accuracy among the guaranteed KOs (a priority move when slower and threatened); else the best accuracy-weighted damage. No parameters.
     - **set-up sweeper**: boost while below the target stage, safe, and the opponent's party has no Haze, phazing move or stage-ignoring ability; else play as attacker. Parameters: target stage (+1, +2, +3, +6); safety (25, 50, 75%).
     - **staller**: status the target when it has none and our status move works on it; heal below the threshold (recovery moves, or Wish followed by Protect so the Wish lands); Protect when not used last turn (residual damage ticks);
       else residual or damaging moves. Parameter: heal threshold (33, 50, 66%).
