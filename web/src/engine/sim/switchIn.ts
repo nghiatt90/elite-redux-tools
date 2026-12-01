@@ -56,7 +56,20 @@
 //   endTurn.ts's ITEMS_1_2_HOLD_EFFECTS).
 
 import { clearBattlerLastTakenMove, createBattlerState } from './create'
-import { B_SIDE_PLAYER, clearFlag, hasFlag, REPLACEMENT_ORDER_DOUBLES, STATUS1_ANY, STATUS1_SLEEP, STATUS2_CONFUSION, STATUS2_NIGHTMARE, STATUS2_WRAPPED } from './constants'
+import {
+  B_SIDE_PLAYER,
+  clearFlag,
+  hasFlag,
+  REPLACEMENT_ORDER_DOUBLES,
+  STATUS1_ANY,
+  STATUS1_SLEEP,
+  STATUS2_CONFUSION,
+  STATUS2_ESCAPE_PREVENTION,
+  STATUS2_NIGHTMARE,
+  STATUS2_WRAPPED,
+  STATUS3_ALWAYS_HITS,
+  statusInfatuatedWith,
+} from './constants'
 import { hasNoMonsToSwitch, partySlotsFor } from './partySlots'
 import { releaseSkyDropTargets } from './statusEffects'
 import { isUnnerveAbilityOnOpposingSide } from './statBuffs'
@@ -155,28 +168,29 @@ export function hasLiveReserve(state: BattleState, battlerId: number): boolean {
  * | monToSwitchIntoId / aiMonToSwitchIntoId | PARTY_SIZE sentinel (createBattlerState, matching battle_main.c:3522/:2710) |
  * | lastMove/sameMoveTurns | reset to null/0 (battle_main.c's gLastMoves[gActiveBattler]=0 at :2905, gBattleStruct->sameMoveTurns[gActiveBattler]=0 at :2919 -- via createBattlerState) |
  *
- * PORTED (wrap half only): SwitchInClearSetData's cross-battler cleanup at
- * battle_main.c:2844-2847 releases STATUS2_WRAPPED on every battler `i` whose
- * `gBattleStruct->wrappedBy[i]` is the switching-in battler. The C clears only
- * the status2 bit (the loop's infatuation half, STATUS2_INFATUATED_WITH, is
- * NOT ported), and this port does exactly that -- wrapTurns/wrapAbility on the
- * wrapped battler are left alone, as in C. The faint half of the same release
- * (FaintClearSetData, battle_main.c:2957-2962) is ported in turn.ts's
- * applyDamage, not here, so this is not the only path that clears the bit.
+ * PORTED: SwitchInClearSetData's cross-battler cleanup. In the non-Baton-Pass
+ * branch (battle_main.c:2806-2819), a battler whose STATUS2_ESCAPE_PREVENTION
+ * names the outgoing battler as `battlerPreventingEscape` loses the bit, and a
+ * battler whose STATUS3_ALWAYS_HITS names it as `battlerWithSureHit` loses the
+ * timer and has `battlerWithSureHit` zeroed. The unconditional loop after the
+ * status2 zeroing (:2844-2847) clears STATUS2_INFATUATED_WITH(outgoing battler)
+ * on every battler and releases STATUS2_WRAPPED whose `gBattleStruct->
+ * wrappedBy[i]` is the outgoing battler. Only the status2 bits and the statuses3
+ * timer change; `battlerPreventingEscape` itself and wrapTurns/wrapAbility stay,
+ * as in C. The Baton Pass branch (:2820+) skips the escape-prevention and
+ * always-hits clears and instead converts a sure-hit on the outgoing battler to
+ * STATUS3_ALWAYS_HITS_TURN(2), which performSwitchAction already ports
+ * (turn.ts); Shed Tail is not EFFECT_BATON_PASS, so it takes the non-Baton-Pass
+ * clears. Those fields DO have writers: `battlerPreventingEscape` at
+ * moveEnd.ts:3612, :4501 and moveEffects.ts:4614, :5878, :12219, :12836;
+ * `battlerWithSureHit` at moveEffects.ts:4529; infatuation at
+ * statusEffects.ts:1666.
  *
- * NOT ported: the rest of that cleanup -- escape-prevention (:2810-2814) and
- * always-hits (:2815-2818, STATUS3_ALWAYS_HITS' battlerWithSureHit) -- and the
- * infatuation half of :2844-2847; those fields have no writer anywhere in
- * web/src/engine/sim, so the cleanup has nothing to clean up; same "no gap
- * needed, no real condition exists" reasoning as fieldEndTurn.ts's ENDTURN_WISH.
- * wrappedBy DOES have writers now (moveEffects.ts:12660-12661 for the move's
- * own wrap effect, moveEnd.ts's Talon Trap at :1481-1482, and cycle 156's Grip
- * Pincer / World Serpent / Serpent Bind / Tentalock and Itchy Defense blocks).
- * Also not ported: the queued-extra-attack requeue (:2849-2864, multi-hit
- * sequencing is not modelled anywhere in this sim). The mid-air Sky Drop
- * release IS ported (battle_main.c:2937-2945, statusEffects.ts's
- * releaseSkyDropTargets, called from switchIn below) -- skyDropped does have a
- * writer, turn.ts's charge branch.
+ * The queued-extra-attack requeue (:2849-2864) is still not ported (multi-hit
+ * sequencing is not modelled anywhere in this sim). The mid-air Sky Drop release
+ * IS ported (battle_main.c:2937-2945, statusEffects.ts's releaseSkyDropTargets,
+ * called from switchIn below) -- skyDropped does have a writer, turn.ts's charge
+ * branch.
  */
 function buildSwitchedInMon(incoming: SimPartyMon): SimBattleMon {
   return {
@@ -214,6 +228,7 @@ export function switchIn(
   deps: HazardDeps,
   unmodelled: string[],
   beforeEffects?: (newBattler: BattlerState) => void,
+  batonPass = false,
 ): void {
   const battler = state.battlers[battlerId]
   if (!battler) throw new Error(`switchIn: no battler at id ${battlerId}`)
@@ -234,14 +249,34 @@ export function switchIn(
   const newBattler = createBattlerState(battlerId, mon, partyIndex)
   state.battlers[battlerId] = newBattler
   clearBattlerLastTakenMove(state, battlerId)
-  // SwitchInClearSetData's cross-battler loop, battle_main.c:2844-2847: a wrapped
-  // battler whose wrapper is the one now switching out loses STATUS2_WRAPPED. The
-  // C clears ONLY that bit; wrapTurns/wrapAbility are left on the wrapped battler.
+  // SwitchInClearSetData's cross-battler loop, battle_main.c:2806-2819 and
+  // :2844-2847. The escape-prevention and always-hits clears run only in the
+  // non-Baton-Pass branch; infatuation and wrap are unconditional. The incoming
+  // battler's own status2/statuses3/volatiles are already fresh zeroes, so its
+  // own entry in this loop never matches. Only the status2 bits and the
+  // statuses3 ALWAYS_HITS timer are cleared; battlerPreventingEscape and
+  // wrapTurns/wrapAbility stay, as in C.
   for (let i = 0; i < state.battlersCount; i++) {
-    const wrapped = state.battlers[i]
-    if (!wrapped) continue
-    if (hasFlag(wrapped.mon.status2, STATUS2_WRAPPED) && state.wrappedBy[i] === battlerId) {
-      wrapped.mon.status2 = clearFlag(wrapped.mon.status2, STATUS2_WRAPPED)
+    const linked = state.battlers[i]
+    if (!linked) continue
+    if (!batonPass) {
+      if (
+        hasFlag(linked.mon.status2, STATUS2_ESCAPE_PREVENTION) &&
+        linked.volatiles.battlerPreventingEscape === battlerId
+      ) {
+        linked.mon.status2 = clearFlag(linked.mon.status2, STATUS2_ESCAPE_PREVENTION)
+      }
+      if (
+        hasFlag(linked.statuses3, STATUS3_ALWAYS_HITS) &&
+        linked.volatiles.battlerWithSureHit === battlerId
+      ) {
+        linked.statuses3 = clearFlag(linked.statuses3, STATUS3_ALWAYS_HITS)
+        linked.volatiles.battlerWithSureHit = 0
+      }
+    }
+    linked.mon.status2 = clearFlag(linked.mon.status2, statusInfatuatedWith(battlerId))
+    if (hasFlag(linked.mon.status2, STATUS2_WRAPPED) && state.wrappedBy[i] === battlerId) {
+      linked.mon.status2 = clearFlag(linked.mon.status2, STATUS2_WRAPPED)
     }
   }
   // SwitchInClearSetData, battle_main.c:2937-2945: a battler this (now outgoing)

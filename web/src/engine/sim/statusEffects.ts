@@ -30,6 +30,7 @@ import {
   STATUS2_BIDE,
   STATUS2_CONFUSION,
   STATUS2_ENRAGED,
+  STATUS2_ESCAPE_PREVENTION,
   STATUS2_INFATUATION,
   STATUS2_LOCK_CONFUSE,
   STATUS2_MULTIPLETURNS,
@@ -736,8 +737,11 @@ export function releaseSkyDropTargets(state: BattleState, dropperId: number): vo
  * regardless of what dealt the damage (src/battle_main.c, reached from
  * cleareffectsonfaint in BattleScript_FaintAttacker/FaintTarget):
  *
- *   // :2957-2962
+ *   // :2957-2961
  *   for (i = 0; i < gBattlersCount; i++) {
+ *       if ((gBattleMons[i].status2 & STATUS2_ESCAPE_PREVENTION) && gVolatileStructs[i].battlerPreventingEscape == gActiveBattler)
+ *           gBattleMons[i].status2 &= ~STATUS2_ESCAPE_PREVENTION;
+ *       if (gBattleMons[i].status2 & STATUS2_INFATUATED_WITH(gActiveBattler)) gBattleMons[i].status2 &= ~(STATUS2_INFATUATED_WITH(gActiveBattler));
  *       if ((gBattleMons[i].status2 & STATUS2_WRAPPED) && *(gBattleStruct->wrappedBy + i) == gActiveBattler)
  *           gBattleMons[i].status2 &= ~(STATUS2_WRAPPED);
  *   }
@@ -751,18 +755,31 @@ export function releaseSkyDropTargets(state: BattleState, dropperId: number): vo
  *       gStatuses3[i] &= ~STATUS3_ON_AIR;
  *   }
  *
- * The wrap loop clears only the STATUS2_WRAPPED bit -- wrapTurns/wrapAbility
- * stay on the wrapped battler -- and the fainting battler's own status2 is not
- * touched here. Every non-applyDamage faint site must call this, because the C
- * runs FaintClearSetData for every faint whatever the damage source.
+ * The :2957-2961 loop clears three STATUS2 links to the fainting battler: the
+ * escape-prevention bit whose `battlerPreventingEscape` names it, that battler's
+ * whole infatuation nibble, and STATUS2_WRAPPED whose `wrappedBy[i]` is it. Only
+ * the status2 bits change -- `battlerPreventingEscape`, the OTHER infatuation
+ * bits of battler i, and wrapTurns/wrapAbility stay -- and the fainting battler's
+ * own status2 is not touched here. The loop does NOT clear STATUS3_ALWAYS_HITS
+ * (battle_main.c:2957-2961 has no such line; only SwitchInClearSetData's
+ * non-Baton-Pass branch does). Every non-applyDamage faint site must call this,
+ * because the C runs FaintClearSetData for every faint whatever the damage
+ * source.
  */
 export function clearFaintedBattlerCrossLinks(state: BattleState, battlerId: number): void {
-  // battle_main.c:2957-2962.
+  // battle_main.c:2957-2961.
   for (let i = 0; i < state.battlersCount; i++) {
-    const wrapped = state.battlers[i]
-    if (!wrapped) continue
-    if (hasFlag(wrapped.mon.status2, STATUS2_WRAPPED) && state.wrappedBy[i] === battlerId) {
-      wrapped.mon.status2 = clearFlag(wrapped.mon.status2, STATUS2_WRAPPED)
+    const linked = state.battlers[i]
+    if (!linked) continue
+    if (
+      hasFlag(linked.mon.status2, STATUS2_ESCAPE_PREVENTION) &&
+      linked.volatiles.battlerPreventingEscape === battlerId
+    ) {
+      linked.mon.status2 = clearFlag(linked.mon.status2, STATUS2_ESCAPE_PREVENTION)
+    }
+    linked.mon.status2 = clearFlag(linked.mon.status2, statusInfatuatedWith(battlerId))
+    if (hasFlag(linked.mon.status2, STATUS2_WRAPPED) && state.wrappedBy[i] === battlerId) {
+      linked.mon.status2 = clearFlag(linked.mon.status2, STATUS2_WRAPPED)
     }
   }
   // battle_main.c:3009-3017.

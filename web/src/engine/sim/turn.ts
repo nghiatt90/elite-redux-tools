@@ -2208,7 +2208,7 @@ export function performSwitchAction(
       if (savedStatus2 !== null) newBattler.mon.status2 = savedStatus2
       newBattler.volatiles.substituteHp = savedSubstituteHp
     }
-  })
+  }, options?.batonPass === true)
   return unmodelled
 }
 
