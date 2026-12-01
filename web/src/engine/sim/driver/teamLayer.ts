@@ -1065,10 +1065,10 @@ function evaluateFodderCandidate(
       },
     }
     const withResult = stepTurn(withProbe, null, structuredClone(action))
-    // The WITHOUT run is stepped too, on the same seed with its own action copy:
-    // otherwise everything the predicted turn does by itself (the foe's recoil or
-    // Life Orb damage, its own self stat drops, end-of-turn status damage, our
-    // heals, weather) would read as a gain of the ability under test.
+    // The WITHOUT run is stepped too, on the same seed with its own action copy: it
+    // cancels what the action phase does by itself (recoil, Life Orb, self stat drops,
+    // in-action heals), which would otherwise read as a gain. End-of-turn effects are
+    // excluded by the onActionsEnd snapshot, taken before BattleTurnPassed's ladders.
     const withoutSnap: BattleSession[] = []
     const withoutProbe = fodderProbe(session, slot, withoutReserve, seed)
     withoutProbe.turnDeps = {
