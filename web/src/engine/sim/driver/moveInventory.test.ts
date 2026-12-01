@@ -109,8 +109,11 @@ const DISTINCT_SCRIPTS = 322
  * script credits Rock Polish too. Test 11 executes `MOVE_BULLET_PUNCH` (the opponent's
  * last move, with our HP pinned to the drawn roll), so Bullet Punch's effect-less pair
  * leaves unported as well.
+ *
+ * Cycle s20nb: 229 -> 228 (and 109 -> 108). `cycles20nbRoleAccuracy.test.ts` runs
+ * `MOVE_ENERGY_WAVE`, so its effect-less pair leaves unported and registered-but-untested.
  */
-export const UNPORTED_PAIR_COUNT = 229
+export const UNPORTED_PAIR_COUNT = 228
 
 /**
  * Pinned today -- this number should only go DOWN. Cycle 151b rework 2: 124 -> 1315. The
@@ -145,8 +148,11 @@ export const UNPORTED_PAIR_COUNT = 229
  * (`battle_scripts_1.s:4252`) by running `MOVE_AGILITY` and asserting the +2 Speed stage;
  * because the script is shared, Rock Polish's pair is test-backed too. Test 11 runs
  * `MOVE_BULLET_PUNCH`, so that effect-less pair is test-backed as well.
+ *
+ * Cycle s20nb: 229 -> 228 (and 109 -> 108). `cycles20nbRoleAccuracy.test.ts` runs
+ * `MOVE_ENERGY_WAVE`, so its effect-less pair leaves unported and registered-but-untested.
  */
-export const REGISTERED_UNTESTED_PAIR_COUNT = 109
+export const REGISTERED_UNTESTED_PAIR_COUNT = 108
 
 /** Pinned today at 0 -- this number should only go DOWN. */
 export const UNCLASSIFIED_PAIR_COUNT = 0
