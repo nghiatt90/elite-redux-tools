@@ -134,7 +134,7 @@ describe('cycle 154c Monotype Champion per-site evidence', () => {
       'monochamp:battle_util.c:7861': 'web/src/engine/sim/ai/cycle150fbMulByTypeEffectiveness.test.ts',
       'monochamp:battle_util.c:7863': 'web/src/engine/sim/ai/cycle150fbMulByTypeEffectiveness.test.ts',
       'monochamp:battle_util.c:7865': 'web/src/engine/sim/ai/cycle150fbMulByTypeEffectiveness.test.ts',
-      'monochamp:battle_util.c:8672': 'web/src/engine/sim/turnOrder.test.ts',
+      'monochamp:battle_util.c:8672': 'web/src/engine/sim/cycle154dMonochampSites.test.ts',
       'monochamp:battle_util.c:8710': 'web/src/engine/sim/bridge.test.ts',
       'monochamp:battle_main.c:4205': 'web/src/engine/sim/turnOrder.test.ts',
       'monochamp:abilities.cc:5211': 'web/src/engine/sim/cycle96Abilities.test.ts',

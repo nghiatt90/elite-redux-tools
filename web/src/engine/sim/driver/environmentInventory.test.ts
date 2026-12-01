@@ -132,9 +132,24 @@ export const UNPORTED_UNIT_COUNT = 118
  * `registeredUntested`. They stay unported: `createSession` never runs a double
  * battle until the doubles turn loop lands (dbl-3).
  *
+ * Cycle 154d moves this 13 -> 17: the four Monotype Champion units that had no
+ * test of their own site but borrowed a same-type test for a different site now
+ * fall to `registeredUntested`. They are the POISON sites
+ * `battle_util.c:2488` (ENDTURN_TOXIC_WASTE_DAMAGE), `abilities.cc:5201`
+ * (Toxic Spill onEntry) and `abilities.cc:5246` (Toxic Spill onExit), which had
+ * borrowed cycle96Abilities.test.ts's POISON onEndTurn test, and the NORMAL site
+ * `battle_util.c:8674` (Trick Room on an odd battleTurnCounter), which had
+ * borrowed the Wonder Room tests for `battle_util.c:8710`. Their `testPattern`s
+ * now require the unit's own site token (C citations in the same entries), and
+ * no test names it, so they leave `tested` without leaving `unported`. The
+ * `unported` total is unchanged because loadSimData.ts still feeds
+ * `monotypeChampType: null`. `battle_util.c:8672` (FLYING) simultaneously gains
+ * its own Trick Room test in cycle154dMonochampSites.test.ts, so it stays
+ * tested; the other tested conditional ports keep their cited test files.
+ *
  * Pinned today -- this number should only go DOWN.
  */
-export const REGISTERED_UNTESTED_UNIT_COUNT = 13
+export const REGISTERED_UNTESTED_UNIT_COUNT = 17
 
 /** Pinned today -- this number should only go DOWN. */
 export const UNCLASSIFIED_UNIT_COUNT = 0

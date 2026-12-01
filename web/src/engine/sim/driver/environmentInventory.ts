@@ -1605,7 +1605,7 @@ export const DIFFICULTY_FLAG_SPECS: ReadonlyArray<StaticUnitSpec> = [
     token: 'GetHeldItemIfNotDuplicate',
     site: 'REQUEST_ALL_BATTLE battleMon.item',
     scope:
-      'Hell: only the first player party mon holding a given item keeps it in battle (GetHeldItemIfNotDuplicate, pokemon.c:6293-6311); battle_controller_player.c:3478 assigns it to battleMon.item',
+      'Hell: only the first player party mon holding a given item keeps it, at two call sites -- battle_controller_player.c:3478 assigns the result to battleMon.item for REQUEST_ALL_BATTLE, and TryToRemoveDuplicateItemsBeforeBattle (battle_main.c:826-830) calls GetHeldItemIfNotDuplicate for every party slot before the battle. That second call site is not battle-only: it writes ITEM_NONE back to the party mon with SetMonData (pokemon.c:6307-6308), so the duplicate is permanently removed from the party (GetHeldItemIfNotDuplicate, pokemon.c:6293-6316)',
     citation: cite(`${UPSTREAM_SRC}/pokemon.c`, 6297),
   },
   {
@@ -2005,7 +2005,10 @@ export const MONOCHAMP_RULE_SPECS: ReadonlyArray<StaticUnitSpec> = [
       "[POISON] `ENDTURN_TOXIC_WASTE_DAMAGE` runs Toxic Spill's onEndTurn with `ABILITY_NONE` when `getMonotypeChampType() == TYPE_POISON && gActiveBattler == B_SIDE_PLAYER`. The ability hook's champion check is conditionally ported at web/src/engine/sim/endTurn.ts:1431; the battle_util dispatch itself is not run.",
     citation: cite(`${UPSTREAM_SRC}/battle_util.c`, 2488),
     evidence: monochampEvidence(
-      /monotypeChampType\s*:\s*['\"]POISON['\"]/,
+      // The dispatch site is ENDTURN_TOXIC_WASTE_DAMAGE, not Toxic Spill's own
+      // onEndTurn hook (abilities.cc:5211) -- a POISON-type test for the hook
+      // says nothing about this branch.
+      /^(?=[\s\S]*ENDTURN_TOXIC_WASTE_DAMAGE)(?=[\s\S]*monotypeChampType\s*:\s*['\"]POISON['\"])/,
       'web/src/engine/sim/endTurn.ts',
       /monotypeChampType[^\n]*['\"]POISON['\"][^\n]*(?:TOXIC_WASTE|toxicWaste|ToxicWaste)/,
     ),
@@ -2148,7 +2151,10 @@ export const MONOCHAMP_RULE_SPECS: ReadonlyArray<StaticUnitSpec> = [
       "[FLYING] Trick Room is never active: `IsAbilityOnField(ABILITY_CLUELESS) || getMonotypeChampType() == TYPE_FLYING`. Conditional port at web/src/engine/sim/turn.ts:631; only the driver feed is missing.",
     citation: cite(`${UPSTREAM_SRC}/battle_util.c`, 8672),
     evidence: monochampEvidence(
-      /monotypeChampType\s*:\s*['\"]FLYING['\"]/,
+      // The site itself is the STATUS_FIELD_TRICK_ROOM branch; a FLYING fixture
+      // that never names the Trick Room flag (e.g. turnOrder.test.ts's Speed
+      // doubling case, battle_main.c:4205) is a different site.
+      /^(?=[\s\S]*monotypeChampType\s*:\s*['\"]FLYING['\"])(?=[\s\S]*STATUS_FIELD_TRICK_ROOM)/,
       'web/src/engine/sim/turn.ts',
       /monotypeChampType\s*===\s*['\"]FLYING['\"]/,
     ),
@@ -2161,7 +2167,9 @@ export const MONOCHAMP_RULE_SPECS: ReadonlyArray<StaticUnitSpec> = [
       "[NORMAL] Trick Room is active on odd battle turns: `getMonotypeChampType() == TYPE_NORMAL && gBattleResults.battleTurnCounter % 2 == 1`. Unmodelled (web/src/engine/sim/turnOrder.ts:186-191 documents the concept; no NORMAL-odd branch exists).",
     citation: cite(`${UPSTREAM_SRC}/battle_util.c`, 8674),
     evidence: monochampEvidence(
-      /monotypeChampType\s*:\s*['\"]NORMAL['\"]/,
+      // The NORMAL-odd branch reads gBattleResults.battleTurnCounter; the
+      // Wonder Room tests for :8710 do not exercise it.
+      /^(?=[\s\S]*battleTurnCounter)(?=[\s\S]*monotypeChampType\s*:\s*['\"]NORMAL['\"])/,
       'web/src/engine/sim/turnOrder.ts',
       /monotypeChampType[\s\S]{0,160}?['\"]NORMAL['\"][\s\S]{0,160}?(?:% 2|turnCounter|turnCount)/,
     ),
@@ -2174,7 +2182,9 @@ export const MONOCHAMP_RULE_SPECS: ReadonlyArray<StaticUnitSpec> = [
       "[NORMAL] Wonder Room is active on even battle turns: `getMonotypeChampType() == TYPE_NORMAL && gBattleResults.battleTurnCounter % 2 == 0`. Conditional port at web/src/engine/sim/bridge.ts:627; only the driver feed is missing.",
     citation: cite(`${UPSTREAM_SRC}/battle_util.c`, 8710),
     evidence: monochampEvidence(
-      /monotypeChampType\s*:\s*['\"]NORMAL['\"]/,
+      // The site is the Wonder Room predicate; the Trick Room NORMAL branch at
+      // :8674 is a different rule.
+      /^(?=[\s\S]*(?:isWonderRoomActive|WONDER_ROOM))(?=[\s\S]*monotypeChampType\s*:\s*['\"]NORMAL['\"])/,
       'web/src/engine/sim/bridge.ts',
       /monotypeChampType\s*===\s*['\"]NORMAL['\"]/,
     ),
@@ -2213,7 +2223,9 @@ export const MONOCHAMP_RULE_SPECS: ReadonlyArray<StaticUnitSpec> = [
       "[FLYING] the champion's side doubles its Speed: `GET_BATTLER_SIDE(battlerId) != B_SIDE_PLAYER && getMonotypeChampType() == TYPE_FLYING`. Conditional port at web/src/engine/sim/turnOrder.ts:340; only the driver feed is missing.",
     citation: cite(`${UPSTREAM_SRC}/battle_main.c`, 4205),
     evidence: monochampEvidence(
-      /monotypeChampType\s*:\s*['\"]FLYING['\"]/,
+      // The site is the Speed stat helper; the Trick Room FLYING clause
+      // (battle_util.c:8672) is a different rule.
+      /^(?=[\s\S]*getBattlerTotalSpeedStat)(?=[\s\S]*monotypeChampType\s*:\s*['\"]FLYING['\"])/,
       'web/src/engine/sim/turnOrder.ts',
       /monotypeChampType\s*===\s*['\"]FLYING['\"]/,
     ),
@@ -2239,7 +2251,9 @@ export const MONOCHAMP_RULE_SPECS: ReadonlyArray<StaticUnitSpec> = [
       "[POISON] Toxic Spill's onEntry is skipped when the champion is Poison: `CHECK_NOT(getMonotypeChampType() == TYPE_POISON)`. Unmodelled (web/src/engine/sim/switchInAbility.ts:2303 skips the entry effect without the champion check).",
     citation: cite(`${UPSTREAM_SRC}/abilities.cc`, 5201),
     evidence: monochampEvidence(
-      /monotypeChampType\s*:\s*['\"]POISON['\"]/,
+      // The site is Toxic Spill's ENTRY hook; the POISON champion check on the
+      // end-turn hook (:5211) does not evidence it.
+      /^(?=[\s\S]*ABILITY_TOXIC_SPILL)(?=[\s\S]*\bonEntry\b)(?=[\s\S]*monotypeChampType\s*:\s*['\"]POISON['\"])/,
       'web/src/engine/sim/switchInAbility.ts',
       /monotypeChampType[\s\S]{0,160}?['\"]POISON['\"]/,
     ),
@@ -2252,7 +2266,9 @@ export const MONOCHAMP_RULE_SPECS: ReadonlyArray<StaticUnitSpec> = [
       "[POISON] Toxic Spill's onEndTurn is skipped when the champion is Poison: `CHECK_NOT(getMonotypeChampType() == TYPE_POISON)`. Conditional port at web/src/engine/sim/endTurn.ts:1431; only the driver feed is missing.",
     citation: cite(`${UPSTREAM_SRC}/abilities.cc`, 5211),
     evidence: monochampEvidence(
-      /monotypeChampType\s*:\s*['\"]POISON['\"]/,
+      // The site is Toxic Spill's onEndTurn hook, driven through runEndTurn --
+      // an entry/exit POISON test does not exercise it.
+      /^(?=[\s\S]*\brunEndTurn\b)(?=[\s\S]*monotypeChampType\s*:\s*['\"]POISON['\"])/,
       'web/src/engine/sim/endTurn.ts',
       /monotypeChampType\s*\?\?\s*null\)\s*===\s*['\"]POISON['\"]/,
     ),
@@ -2265,7 +2281,9 @@ export const MONOCHAMP_RULE_SPECS: ReadonlyArray<StaticUnitSpec> = [
       "[POISON] Toxic Spill's onExit is skipped when the champion is Poison: `CHECK_NOT(getMonotypeChampType() == TYPE_POISON)`. Unmodelled (web/src/engine/sim/turn.ts:1642 skips the exit effect without the champion check).",
     citation: cite(`${UPSTREAM_SRC}/abilities.cc`, 5246),
     evidence: monochampEvidence(
-      /monotypeChampType\s*:\s*['\"]POISON['\"]/,
+      // The site is Toxic Spill's EXIT hook; the POISON champion check on the
+      // end-turn hook (:5211) does not evidence it.
+      /^(?=[\s\S]*ABILITY_TOXIC_SPILL)(?=[\s\S]*\bonExit\b)(?=[\s\S]*monotypeChampType\s*:\s*['\"]POISON['\"])/,
       'web/src/engine/sim/turn.ts',
       /monotypeChampType[\s\S]{0,160}?['\"]POISON['\"]/,
     ),
