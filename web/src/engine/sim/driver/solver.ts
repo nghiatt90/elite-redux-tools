@@ -559,6 +559,7 @@ export function scoreChain(
             format: spec.format,
             inverseBattle: spec.inverseBattle,
             startFieldEffects: spec.startFieldEffects,
+            partyCarried: k > 1,
           })
         : playExpectimaxBattle({
             data,
@@ -569,6 +570,7 @@ export function scoreChain(
             expectimax,
             battleEvents: stageEvents?.[k - 1],
             leadIndex,
+            partyCarried: k > 1,
           })
       gameScore += Math.max(-1, Math.min(1, result.finalScore / 6))
       party = carryParty(party, result.finalParty, result.finalActives ?? result.finalActive)
@@ -615,6 +617,7 @@ export function playChainOnce(
           format: spec.format,
           inverseBattle: spec.inverseBattle,
           startFieldEffects: spec.startFieldEffects,
+          partyCarried: k > 1,
         })
       : playExpectimaxBattle({
           data,
@@ -624,6 +627,7 @@ export function playChainOnce(
           seed: seed * 1000 + k,
           battleEvents: stageEvents?.[k - 1],
           leadIndex,
+          partyCarried: k > 1,
         })
     party = carryParty(party, result.finalParty, result.finalActives ?? result.finalActive)
     out.push({

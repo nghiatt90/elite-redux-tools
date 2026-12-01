@@ -64,6 +64,11 @@ export interface SessionOptions {
    * Only BATTLE_FIELD_EFFECT_ROOM + STATUS_FIELD_TRICK_ROOM is currently supported;
    * unmodelled entries are recorded in startUnmodelled. */
   startFieldEffects?: Array<{ effectType: string; fieldId: string }>
+  /** True when the party comes from `carryParty` rather than a fresh HealPlayerParty:
+   * the previous fight ended with CalculateMonStats / MonRestorePP already restoring
+   * the bonus-3 PP maximum (battle_main.c:844, pokemon.c:1019), so this session must
+   * not lower it. */
+  partyCarried?: boolean
 }
 
 export interface BattleSession {
@@ -397,7 +402,12 @@ export function createSession(options: SessionOptions): BattleSession {
   // sleep moves and Rest/Sleep Talk get 2 PP and every other move base PP
   // (isHellMode, pokemon.c:6432). Take the min so a caller's deliberately lowered
   // PP survives; other tiers keep the bonus-3 maximum from buildPlayerParty.
-  if (tier === 'hell') {
+  // A carried party is the exception: a no-heal chain's later fights skip the
+  // battle-start heal (`if (!FlagGet(FLAG_SYS_DISABLE_AUTOHEAL)) HealPlayerParty();`,
+  // battle_main.c:844) and the previous fight's CalculateMonStats already ran
+  // MonRestorePP with the non-player CalculatePPWithBonus (pokemon.c:965,1019,
+  // 2260-2263), so the party starts at the bonus-3 maximum, not the Hell values.
+  if (tier === 'hell' && !options.partyCarried) {
     for (const mon of playerParty) {
       for (let i = 0; i < 4; i++) {
         const moveId = mon.moves[i]

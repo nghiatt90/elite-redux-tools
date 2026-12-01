@@ -12,13 +12,32 @@
 //   battle_tower.c:2450-2453 Custom partner writes plain base PP.
 //   battle_script_commands.c:7116-7129  VARIOUS_RESTORE_PP (Lunar Dance).
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { buildPlayerParty, type PlayerMonSpec } from './driver/buildParty'
+import type { ChainSpec } from './driver/chains'
+import type { ExpectimaxOptions } from './driver/expectimax'
 import { fightSpecFor } from './driver/fightSpec'
 import { loadSimData, type TrainerData, type TrainerMonData } from './driver/loadSimData'
 import { buildMoveAction, createSession, stepTurn, type BattleSession } from './driver/session'
+import { isDoubleFight, playChainOnce, scoreChain, defaultSet, type Team } from './driver/solver'
 import { createRandomSource } from './rng'
+
+// Every session the drivers build, with side 0's starting PP copied at creation time
+// (the battle mutates the live arrays).
+const record = vi.hoisted(() => ({ partyPp: [] as number[][][] }))
+
+vi.mock('./driver/session', async (orig) => {
+  const actual = await orig<typeof import('./driver/session')>()
+  return {
+    ...actual,
+    createSession: (o: Parameters<typeof actual.createSession>[0]) => {
+      const session = actual.createSession(o)
+      record.partyPp.push(session.state.sides[0].party.map((m) => [...m.pp]))
+      return session
+    },
+  }
+})
 
 const data = loadSimData()
 
@@ -194,5 +213,184 @@ describe('Cycle s21a: every move has max PP (three PP Ups)', () => {
     stepTurn(foeSession, null, buildMoveAction(foeSession.state, data, 1, 'MOVE_LUNAR_DANCE'))
     expect(foeSession.state.battlers[1]!.partyIndex).toBe(1)
     expect(foeIncoming.pp[0]).toBe(8)
+  })
+})
+
+// Cycle s21ab: a carried party (stage k > 1 of a no-heal chain) is not clamped.
+//
+// C lines checked (pipeline/.upstream/eliteredux-source/src/):
+//   battle_main.c:844       `if (!FlagGet(FLAG_SYS_DISABLE_AUTOHEAL)) HealPlayerParty();`
+//                           -- a no-heal chain's later fights skip this restore.
+//   pokemon.c:965           CalculateMonStats -> CalculateMonStatsMaster(mon, TRUE, FALSE).
+//   pokemon.c:1019          MonRestorePP runs unconditionally at the end of CalculateMonStats.
+//   pokemon.c:2260-2263     CalculatePPWithBonus (not the Player variant) -> bonus-3 maximum.
+//   battle_main.c:4845-4851 end of battle recalculates every player slot's stats.
+
+const GARCHOMP: PlayerMonSpec = {
+  species: 'SPECIES_GARCHOMP',
+  level: 50,
+  nature: 'NATURE_JOLLY',
+  evs: { atk: 252, spe: 252, hp: 4 },
+  moves: ['MOVE_DRAGON_CLAW', 'MOVE_EARTHQUAKE', 'MOVE_POISON_JAB', 'MOVE_SWORDS_DANCE'],
+}
+
+const PP_MOVES = ['MOVE_FIRE_BLAST', 'MOVE_SPORE', 'MOVE_REST', 'MOVE_HYPNOSIS']
+
+const PP_SLOT_ONE: PlayerMonSpec = {
+  species: 'SPECIES_GARCHOMP',
+  level: 50,
+  nature: 'NATURE_JOLLY',
+  evs: { atk: 252, spe: 252, hp: 4 },
+  moves: [...PP_MOVES],
+}
+
+// Fire Blast base 5, Spore 15, Rest 10, Hypnosis 20 (pokemon.c:2260-2263).
+const HELL_FRESH = [5, 2, 2, 2]
+const BONUS_THREE = [8, 24, 16, 32]
+
+const fastExpectimax: ExpectimaxOptions = {
+  depth: 1,
+  samples: 2,
+  innerSamples: 1,
+  switchMargin: 0.05,
+  statusTerms: true,
+}
+
+const twoStageChain = (id: string, trainerId: string): ChainSpec => ({
+  id,
+  stages: [
+    { trainerIds: [trainerId], format: 'single' },
+    { trainerIds: [trainerId], format: 'single' },
+  ],
+  evidence: 'script',
+})
+
+/** Slot 1's PP in every session the run built, in creation order. */
+const slotOneSnapshots = (): number[][] => record.partyPp.map((party) => party[1]!)
+
+describe('Cycle s21ab: a carried Hell-mode party keeps its bonus-3 PP', () => {
+  it(
+    '6. Hell singles chain: stage 1 starts at the Hell clamp, stage 2 at the carried bonus-3',
+    { timeout: 60_000 },
+    () => {
+      const team: Team = [GARCHOMP, PP_SLOT_ONE]
+      const chain = twoStageChain('hell-carried-singles', 'TRAINER_MAY_ROUTE_103_TORCHIC')
+
+      record.partyPp.length = 0
+      const once = playChainOnce(data, chain, 'hell', team, 1)
+      expect(once).toHaveLength(2)
+      expect(once.map((stage) => stage.outcome)).toEqual(['WON', 'WON'])
+      expect(slotOneSnapshots()).toEqual([HELL_FRESH, BONUS_THREE])
+
+      record.partyPp.length = 0
+      const fitness = scoreChain(data, chain, 'hell', team, 1, fastExpectimax, 0)
+      expect(fitness.winRate).toBe(1)
+      expect(record.partyPp).toHaveLength(2)
+      expect(slotOneSnapshots()).toEqual([HELL_FRESH, BONUS_THREE])
+    },
+  )
+
+  it(
+    '7. Hell doubles chain: the doubles call sites carry the bonus-3 PP too',
+    { timeout: 60_000 },
+    () => {
+      const spec = fightSpecFor(data, 'TRAINER_MIU_AND_YUKI')
+      expect(isDoubleFight(spec.format)).toBe(true)
+
+      // Both player slots are on the field in a double, so the party needs enough
+      // strength to win stage 1 and reach stage 2.
+      const team: Team = [
+        defaultSet(data, 'SPECIES_SWAMPERT', 50, new Set()),
+        {
+          species: 'SPECIES_BLISSEY',
+          level: 50,
+          nature: 'NATURE_BOLD',
+          evs: { hp: 252, def: 252, spdef: 4 },
+          moves: [...PP_MOVES],
+        },
+        defaultSet(data, 'SPECIES_METAGROSS', 50, new Set()),
+        defaultSet(data, 'SPECIES_SALAMENCE', 50, new Set()),
+        defaultSet(data, 'SPECIES_GARCHOMP', 50, new Set()),
+        defaultSet(data, 'SPECIES_TYRANITAR', 50, new Set()),
+      ]
+      const chain = twoStageChain('hell-carried-doubles', 'TRAINER_MIU_AND_YUKI')
+
+      record.partyPp.length = 0
+      const once = playChainOnce(data, chain, 'hell', team, 1)
+      expect(once).toHaveLength(2)
+      expect(once.map((stage) => stage.outcome)).toEqual(['WON', 'WON'])
+      expect(slotOneSnapshots()).toEqual([HELL_FRESH, BONUS_THREE])
+
+      record.partyPp.length = 0
+      const fitness = scoreChain(data, chain, 'hell', team, 1, fastExpectimax, 0)
+      expect(fitness.winRate).toBe(1)
+      expect(record.partyPp).toHaveLength(2)
+      expect(slotOneSnapshots()).toEqual([HELL_FRESH, BONUS_THREE])
+    },
+  )
+
+  it(
+    '8. Control, elite singles chain: both stages keep the bonus-3 maximum',
+    { timeout: 60_000 },
+    () => {
+      const team: Team = [GARCHOMP, PP_SLOT_ONE]
+      const chain = twoStageChain('elite-singles', 'TRAINER_MAY_ROUTE_103_TORCHIC')
+
+      record.partyPp.length = 0
+      const once = playChainOnce(data, chain, 'elite', team, 1)
+      expect(once).toHaveLength(2)
+      expect(slotOneSnapshots()).toEqual([BONUS_THREE, BONUS_THREE])
+
+      record.partyPp.length = 0
+      const fitness = scoreChain(data, chain, 'elite', team, 1, fastExpectimax, 0)
+      expect(fitness.winRate).toBe(1)
+      expect(record.partyPp).toHaveLength(2)
+      expect(slotOneSnapshots()).toEqual([BONUS_THREE, BONUS_THREE])
+    },
+  )
+
+  it('9. createSession with partyCarried: no clamp, no raise, partner still base PP', () => {
+    const foeMons = [trainerMon('SPECIES_TREECKO', ['MOVE_TACKLE'])]
+
+    const carried = createSession({
+      data,
+      playerParty: buildPlayerParty([PP_SLOT_ONE], 50, data),
+      opponentTrainer: opponentTrainer(foeMons),
+      tier: 'hell',
+      rng: createRandomSource(1),
+      partyCarried: true,
+    })
+    expect(carried.state.sides[0].party[0]!.pp).toEqual(BONUS_THREE)
+
+    // Nothing is raised: a slot lowered to 1 PP stays at 1.
+    const lowered = buildPlayerParty([PP_SLOT_ONE], 50, data)
+    lowered[0]!.pp[0] = 1
+    const loweredSession = createSession({
+      data,
+      playerParty: lowered,
+      opponentTrainer: opponentTrainer(foeMons),
+      tier: 'hell',
+      rng: createRandomSource(1),
+      partyCarried: true,
+    })
+    expect(loweredSession.state.sides[0].party[0]!.pp[0]).toBe(1)
+
+    // The partner format of test 4: its PP is set independently of the carried flag.
+    const spec = fightSpecFor(data, 'TRAINER_COURTNEY_METEOR_FALLS')
+    const playerMons: PlayerMonSpec[] = [
+      { species: 'SPECIES_TYRANITAR', level: 50, moves: ['MOVE_TACKLE'] },
+      { species: 'SPECIES_METAGROSS', level: 50, moves: ['MOVE_TACKLE'] },
+      { species: 'SPECIES_SWAMPERT', level: 50, moves: ['MOVE_TACKLE'] },
+    ]
+    const partner = createSession({
+      data,
+      playerParty: buildPlayerParty(playerMons, 50, data),
+      opponentTrainer: spec.opponentTrainer,
+      format: spec.format,
+      tier: 'hell',
+      rng: createRandomSource(1),
+      partyCarried: true,
+    })
+    expect(partner.state.sides[0].party[3]!.pp).toEqual([10, 10, 15, 15])
   })
 })

@@ -55,9 +55,12 @@ export function carryParty(
   // Sash included. Taking itemId from `startParty` is exactly that.
   // PP is restored by CalculateMonStats' shouldRestorePP (pokemon.c:1013-1019)
   // and then MonRestorePP (pokemon.c:4211-4221), which sets each slot to
-  // CalculatePPWithBonus -- the bonus-3 maximum (pokemon.c:2260-2263).
-  // `startParty[i].pp` already holds that maximum (buildParty.ts), so taking it
-  // is exactly the C's restore.
+  // CalculatePPWithBonus -- the bonus-3 maximum (pokemon.c:2260-2263). This runs
+  // for the player's slots in every tier, Hell included: battle_main.c:4845-4851
+  // calls CalculateMonStats, not the Player PP variant. `startParty[i].pp` already
+  // holds that maximum (buildParty.ts), so taking it is exactly the C's restore.
+  // Callers pass `partyCarried: true` on later chain stages so `createSession`
+  // does not clamp these PP back to the Hell values (battle_main.c:844).
   // Abilities stay as `startParty` has them (UNGATED): `createSession` runs
   // gateInnates on its own clone of whatever party it is handed
   // (session.ts:266-268), so carrying the session's already-gated innates would

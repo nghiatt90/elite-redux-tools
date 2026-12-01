@@ -1466,6 +1466,8 @@ export interface ExpectimaxBattleOptions {
   battleEvents?: Array<{ event: string; data0: number | null; data1: number | null }>
   format?: BattleFormat
   startFieldEffects?: Array<{ effectType: string; fieldId: string }>
+  /** See SessionOptions.partyCarried: the party carries a no-heal chain's PP forward. */
+  partyCarried?: boolean
 }
 
 /** Party slots of `side` that are down. A slot's live HP lives on the battler for
@@ -1532,6 +1534,7 @@ export function playExpectimaxBattle(options: ExpectimaxBattleOptions): Expectim
     battleEvents: options.battleEvents,
     format: options.format,
     startFieldEffects: options.startFieldEffects,
+    partyCarried: options.partyCarried,
   })
   let turns = 0
   let firstFaintTurn: number | null = null
