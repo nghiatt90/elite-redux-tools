@@ -37,6 +37,13 @@ and driven from Python. The C engine is the ground truth for battle outcomes; th
 
 `tools/c-engine/ts/node_modules` must resolve to the repo's `web/node_modules` (gitignored symlink: `ln -s ../../../web/node_modules tools/c-engine/ts/node_modules`).
 
+## Turn-diff (distributional one-turn C vs TS)
+- C: `LD_LIBRARY_PATH=$ER_C_ENGINE_HOME/lib ER_LEVEL=80 python3 -I tools/c-engine/diffturn_c.py $ER_C_ENGINE_HOME/diff/states/f0_t1 <n> <seedbase> <procs> [out.raw.jsonl]` (`SLOTS` default `0,1,2,3`)
+- TS: `SNAP=f0_t1 N=100 SEEDBASE=100000 SLOTS=0,1,2,3 OUT=<ts.jsonl> npm --prefix web exec -- vitest run --config "$PWD/tools/c-engine/ts/vitest.config.mjs" --root "$PWD/tools/c-engine/ts" diffturn`
+- C snapshot -> TS shape: `SNAP=f0_t1 CIN=<raw.jsonl> COUT=<c.jsonl> npm --prefix web exec -- vitest run --config "$PWD/tools/c-engine/ts/vitest.config.mjs" --root "$PWD/tools/c-engine/ts" diffturn`
+- broken TS: add `BREAK=playerAtk` (also `foeAtk`, `foeSpAtk`, `foeDef`, `foeSpDef`, `playerSpAtk`)
+- compare: `python3 -I tools/c-engine/diffturn_compare.py <a.jsonl> <b.jsonl>` (C-vs-TS, C-vs-C, TS-vs-TS)
+
 ## Files
 - `eng.py` (engine wrapper, `start_fight`), `build2.py` (fixture + stats formula), `team.py`/`run2.py`/`drive.py` (constants + id tables),
   `policy.py` (one-ply lookahead on real-engine snapshots, switches, forced replacement), `batch.py` (N games in parallel, Wilson interval),
