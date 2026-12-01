@@ -346,10 +346,12 @@ describe('cycle 152d3 - Enigma Berry inventory units', () => {
     // Cycle s20l: ported 403 -> 408, unported 213 -> 208, registered-untested 27 -> 24
     // (Macho Brace / Power Item / Quick Powder now tested; the
     // SetActionsAndBattlersTurnOrder site maps to turn.ts as well).
+    // Cycle s20lb: -1, CheckQuickClaw_CustapBerryActivation ported in turn.ts
+    // (ported 408 -> 409, unported 208 -> 207).
     expect(result.units.filter((unit) => unit.kind === 'hold-trigger')).toHaveLength(250)
     expect(result.totalDefined).toBe(637)
-    expect(result.totalPorted).toBe(408)
-    expect(result.totalUnported).toBe(208)
+    expect(result.totalPorted).toBe(409)
+    expect(result.totalUnported).toBe(207)
     expect(result.totalAllowlisted).toBe(21)
     expect(result.totalRegisteredUntested).toBe(24)
   }, 240_000)

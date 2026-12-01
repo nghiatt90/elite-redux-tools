@@ -9176,6 +9176,37 @@ export function setCudChew(state: BattleState, battlerId: number, itemId: string
 }
 
 /**
+ * TryCheekPouch (src/battle_script_commands.c:6015-6026), called from Cmd_removeitem
+ * (:6052) with the item captured BEFORE UpdateBattlerItem. In ER, Cheek Pouch is
+ * merged into ABILITY_GLUTTONY. It needs a berry-pocket removed item, the ability,
+ * CanBattlerHeal, the EXISTING ateBerry bit and hp < maxHp, then heals maxHp / 3
+ * (at least 1). It neither sets ateBerry nor calls SetCudChew -- that is the
+ * caller's job (finishBerryRemoval does both before calling this).
+ */
+export function tryCheekPouch(
+  state: BattleState,
+  battlerId: number,
+  itemId: string | null,
+  deps: TurnLoopDeps,
+  unmodelled: string[],
+): void {
+  // if (ItemId_GetPocket(itemId) == POCKET_BERRIES && ...)
+  if (!itemId || deps.dataContext.item(itemId)?.grouping !== 'POCKET_BERRIES') return
+  const battler = state.battlers[battlerId]
+  if (!battler) return
+  if (
+    battlerHasSimAbility(state, battler, 'ABILITY_GLUTTONY', false, battlerId, false, deps.dataContext) &&
+    canBattlerHeal(state, battlerId, battler, unmodelled, deps.dataContext) &&
+    battler.ateBerry === true &&
+    battler.mon.hp < battler.mon.maxHp
+  ) {
+    let heal = Math.trunc(battler.mon.maxHp / 3)
+    if (heal === 0) heal = 1
+    healBattler(state, battlerId, battler, heal)
+  }
+}
+
+/**
  * Cmd_removeitem (src/battle_script_commands.c:6040-6053), SetCudChew (:6028-6038,
  * called at src/battle_util.c:6301), and TryCheekPouch (:6015-6026).
  * Returns true when the berry effect consumed the item (the "effect fired" answer
@@ -9202,18 +9233,9 @@ function finishBerryRemoval(
   // Cmd_removeitem (:6040-6051): records usedHeldItem and clears itemId via UpdateBattlerItem
   consumeHeldItem(state, battler, unmodelled)
 
-  // TryCheekPouch (:6015-6026): in ER, Cheek Pouch is merged into ABILITY_GLUTTONY.
-  // The C also requires the ateBerry bit (:6018), which is now set above.
-  if (
-    battlerHasSimAbility(state, battler, 'ABILITY_GLUTTONY', false, battlerId, false, deps.dataContext) &&
-    canBattlerHeal(state, battlerId, battler, unmodelled, deps.dataContext) &&
-    battler.ateBerry === true &&
-    battler.mon.hp < battler.mon.maxHp
-  ) {
-    let heal = Math.trunc(battler.mon.maxHp / 3)
-    if (heal === 0) heal = 1
-    healBattler(state, battlerId, battler, heal)
-  }
+  // TryCheekPouch (:6015-6026), called from Cmd_removeitem (:6052) with the item captured
+  // before UpdateBattlerItem. The C also requires the ateBerry bit (:6018), set above.
+  tryCheekPouch(state, battlerId, eatenItem, deps, unmodelled)
   return true
 }
 

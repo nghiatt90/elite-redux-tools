@@ -27,7 +27,7 @@ import { loadSimData, type TrainerData, type TrainerMonData } from './driver/loa
 import { buildFightSetup } from './driver/policyComparison'
 import { outspeeds } from './driver/rolePolicy'
 import { buildMoveAction, createSession, stepTurn, type BattleSession, type StepResult } from './driver/session'
-import { STAT_SPEED, STATUS2_TRANSFORMED, STATUS3_EMBARGO } from './constants'
+import { hasFlag, STAT_SPEED, STATUS1_SLEEP, STATUS2_TRANSFORMED, STATUS3_EMBARGO } from './constants'
 import type { RandomSource } from './state'
 import { buildTurnOrderContext } from './turn'
 import { TOTAL_SPEED_FULL, getBattlerTotalSpeedStat } from './turnOrder'
@@ -304,7 +304,8 @@ describe('s20l B - start-of-turn rolls (SetActionsAndBattlersTurnOrder, battle_m
       setRawSpeed(s, 0, 100)
       setRawSpeed(s, 1, 140)
       expect(firstToAct(play(s))).toBe(expected)
-      // Quick Claw is not consumed (the :4446 removal is Custap-only).
+      // Quick Claw is not consumed (the Custap removal in
+      // CheckQuickClaw_CustapBerryActivation, battle_main.c:4616-4618, is Custap-only).
       expect(s.state.battlers[0]!.mon.itemId).toBe('ITEM_QUICK_CLAW')
     }
   })
@@ -473,5 +474,132 @@ describe('s20l - role policy and AI deps', () => {
     // The negation path is the same one turn order uses.
     s.state.battlers[0]!.statuses3 |= STATUS3_EMBARGO
     expect(s.chooseAiDeps.turnOrder.holdEffectOf(0)).toBeNull()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// s20lb - CheckQuickClaw_CustapBerryActivation (battle_main.c:4601-4632)
+// ---------------------------------------------------------------------------
+// The berry is eaten ONCE per turn, before the first action, for every battler id
+// in ascending order that still holds it when the turn starts. The gates are
+// gChosenActionByBattler == B_ACTION_USE_MOVE, gChosenMoveByBattler != MOVE_FOCUS_PUNCH,
+// (usedCustapBerry || quickDraw), !(status1 & STATUS1_SLEEP) and !noValidMoves.
+// Only a Custap holder runs removeitem; a Quick Claw success clears nothing.
+describe('s20lb - Custap Berry is eaten before the first action, not at the move', () => {
+  const holderHp = (s: BattleSession) => Math.floor(s.state.battlers[0]!.mon.maxHp / 4)
+
+  function setHp(s: BattleSession, battlerId: number, hp: number): void {
+    s.state.battlers[battlerId]!.mon.hp = hp
+    const party = s.state.sides[battlerId & 1].party[s.state.battlers[battlerId]!.partyIndex]
+    if (party) party.hp = hp
+  }
+
+  /** A Custap holder (battler 0, raw Speed 100) below the threshold, foe at 140. */
+  function custapSession(
+    holderMoves: (string | null)[],
+    foe: TrainerMonData,
+    overrides: Partial<PlayerMonSpec> = {},
+    holderItem: string | null = 'ITEM_CUSTAP_BERRY',
+  ): BattleSession {
+    const s = session(
+      [{ species: 'SPECIES_REGIGIGAS', level: 50, item: holderItem, moves: holderMoves, ...overrides }],
+      [foe],
+    )
+    setHp(s, 0, Math.floor(s.state.battlers[0]!.mon.maxHp / 4))
+    setRawSpeed(s, 0, 100)
+    setRawSpeed(s, 1, 140)
+    return s
+  }
+
+  it('a flinched holder still loses the berry before its cancelled action', () => {
+    // Fake Out (:4608-4611 gates all pass) is priority +3, so the foe moves first and
+    // the holder's action is cancelled by flinch -- but the berry went at turn start.
+    const s = custapSession(['MOVE_TACKLE'], mon('SPECIES_MUDKIP', ['MOVE_FAKE_OUT']))
+    const result = play(s, 'MOVE_TACKLE', 'MOVE_FAKE_OUT')
+    expect(result.outcome.actions.map((a) => a.battlerId)).toEqual([1, 0])
+    expect(result.outcome.actions[1]!.cancelledBy).toBe('FLINCH')
+    expect(s.state.battlers[0]!.mon.hp).toBeGreaterThan(0)
+    expect(s.state.battlers[0]!.mon.itemId).toBeNull()
+  })
+
+  it('a Focus Punch user keeps the berry (:4609); without it the holder moves second', () => {
+    const withBerry = custapSession(['MOVE_FOCUS_PUNCH'], mon('SPECIES_MUDKIP', ['MOVE_FOCUS_PUNCH']))
+    const first = play(withBerry, 'MOVE_FOCUS_PUNCH', 'MOVE_FOCUS_PUNCH')
+    // Both are priority -3; usedCustapBerry's goesFirst puts the slower holder first.
+    expect(firstToAct(first)).toBe(0)
+    expect(withBerry.state.battlers[0]!.mon.itemId).toBe('ITEM_CUSTAP_BERRY')
+
+    // Negative control: identical fixture without the berry -- no goesFirst, 100 < 140.
+    const bare = custapSession(['MOVE_FOCUS_PUNCH'], mon('SPECIES_MUDKIP', ['MOVE_FOCUS_PUNCH']), {}, null)
+    expect(firstToAct(play(bare, 'MOVE_FOCUS_PUNCH', 'MOVE_FOCUS_PUNCH'))).toBe(1)
+  })
+
+  it('a holder asleep at turn start wakes, acts first and keeps the berry', () => {
+    // :4611 tests the status BEFORE the action, so the berry survives; the attack
+    // canceller (:3210-3243) then spends the 1-turn counter and the move proceeds.
+    const s = custapSession(['MOVE_TACKLE'], mon('SPECIES_MUDKIP', ['MOVE_TACKLE']))
+    s.state.battlers[0]!.mon.status1 = 1
+    const foeHpBefore = s.state.battlers[1]!.mon.hp
+    const result = play(s)
+    expect(firstToAct(result)).toBe(0)
+    expect(result.outcome.actions[0]!.cancelledBy).toBeNull()
+    expect(hasFlag(s.state.battlers[0]!.mon.status1, STATUS1_SLEEP)).toBe(false)
+    expect(s.state.battlers[1]!.mon.hp).toBeLessThan(foeHpBefore)
+    expect(s.state.battlers[0]!.mon.itemId).toBe('ITEM_CUSTAP_BERRY')
+  })
+
+  it('a Struggle user keeps the berry (the sim receives MOVE_STRUGGLE for noValidMoves)', () => {
+    // The C gates on !gRoundStructs[b].noValidMoves (:4611); the sim never sets that
+    // flag and hands the battler MOVE_STRUGGLE instead (battle_util.c:212-216).
+    const s = custapSession(['MOVE_STRUGGLE'], mon('SPECIES_MUDKIP', ['MOVE_TACKLE']))
+    play(s, 'MOVE_STRUGGLE')
+    expect(s.state.battlers[0]!.mon.itemId).toBe('ITEM_CUSTAP_BERRY')
+  })
+
+  it('a holder that switches out keeps the berry', () => {
+    // :4608 -- a SWITCH action never enters the item branch; the party copy keeps the item.
+    const s = session(
+      [
+        { species: 'SPECIES_REGIGIGAS', level: 50, item: 'ITEM_CUSTAP_BERRY', moves: ['MOVE_TACKLE'] },
+        { species: 'SPECIES_MUDKIP', level: 50, moves: ['MOVE_TACKLE'] },
+      ],
+      [mon('SPECIES_MUDKIP', ['MOVE_TACKLE'])],
+    )
+    setHp(s, 0, holderHp(s))
+    setRawSpeed(s, 0, 100)
+    setRawSpeed(s, 1, 140)
+    s.state.battlers[0]!.monToSwitchIntoId = 1
+    stepTurn(
+      s,
+      { action: 'SWITCH', moveToBeUsed: null, chosenMove: null, target: null },
+      moveAction(s, 1, 'MOVE_TACKLE'),
+    )
+    expect(s.state.battlers[0]!.mon.speciesId).toBe('SPECIES_MUDKIP')
+    expect(s.state.sides[0].party[0]!.itemId).toBe('ITEM_CUSTAP_BERRY')
+  })
+
+  it('Cheek Pouch heals a Gluttony holder that had already eaten a berry', () => {
+    // Cmd_removeitem (:6040-6053) -> TryCheekPouch (:6015-6026): the meal the berry
+    // just paid for is a berry, ABILITY_GLUTTONY (ER's merged Cheek Pouch), CanBattlerHeal,
+    // the EXISTING ateBerry bit and hp < maxHp -> heal maxHP / 3 (at least 1).
+    const s = custapSession(['MOVE_CELEBRATE'], mon('SPECIES_MUDKIP', ['MOVE_CELEBRATE']), {
+      ability: 'ABILITY_GLUTTONY',
+    })
+    const maxHp = s.state.battlers[0]!.mon.maxHp
+    const hpBefore = s.state.battlers[0]!.mon.hp
+    s.state.battlers[0]!.ateBerry = true
+    play(s, 'MOVE_CELEBRATE', 'MOVE_CELEBRATE')
+    expect(s.state.battlers[0]!.mon.itemId).toBeNull()
+    expect(s.state.battlers[0]!.mon.hp).toBe(hpBefore + Math.floor(maxHp / 3))
+  })
+
+  it('Cheek Pouch does not heal without the ateBerry bit (:6018)', () => {
+    const s = custapSession(['MOVE_CELEBRATE'], mon('SPECIES_MUDKIP', ['MOVE_CELEBRATE']), {
+      ability: 'ABILITY_GLUTTONY',
+    })
+    const hpBefore = s.state.battlers[0]!.mon.hp
+    play(s, 'MOVE_CELEBRATE', 'MOVE_CELEBRATE')
+    expect(s.state.battlers[0]!.mon.itemId).toBeNull()
+    expect(s.state.battlers[0]!.mon.hp).toBe(hpBefore)
   })
 })

@@ -265,7 +265,8 @@ describe('cycle 152d - pinned counts', () => {
     // Cycle 152h: BattleScript_MoveEffectBugBite ported (213 unported).
     // Cycle s20l: Macho Brace / Power Item / Quick Powder now tested and the
     // SetActionsAndBattlersTurnOrder site maps to turn.ts too (208 unported, 24 untested).
-    expect(result.totalUnported).toBe(208)
+    // Cycle s20lb: -1, CheckQuickClaw_CustapBerryActivation ported (207 unported).
+    expect(result.totalUnported).toBe(207)
     expect(result.totalRegisteredUntested).toBe(24)
   })
 })

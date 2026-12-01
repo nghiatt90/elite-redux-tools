@@ -536,6 +536,12 @@ export const C_SITE_SIM_MAP: Record<string, SitePortTarget> = {
     // (turnOrder.ts's setActionsAndBattlersTurnOrder).
     files: ['web/src/engine/sim/turnOrder.ts', 'web/src/engine/sim/turn.ts'],
   },
+  CheckQuickClaw_CustapBerryActivation: {
+    // The item half of battle_main.c:4601-4632 -- Custap Berry consumption before the
+    // first action (cycle s20lb). The Quick Claw / Quick Draw messages are cosmetic.
+    files: ['web/src/engine/sim/turn.ts'],
+    functionName: 'checkCustapBerryActivation',
+  },
   GetMoveSpeed: {
     files: ['web/src/engine/sim/turnOrder.ts'],
   },
@@ -650,7 +656,6 @@ export const C_SITE_SIM_MAP: Record<string, SitePortTarget> = {
   'PokemonUseItemEffects:2371': { files: [] },
   'PokemonUseItemEffects:2404': { files: [] },
   'UseStatIncreaseItem:3058': { files: [] },
-  CheckQuickClaw_CustapBerryActivation: { files: [] },
   Cmd_getexp: { files: [] },
   // The two Enigma reads inside Cmd_getexp's party Exp Share scan (:3465, :3497).
   'Cmd_getexp:3465': { files: [] },

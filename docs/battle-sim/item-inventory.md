@@ -56,13 +56,13 @@ unit kind for them.
 
 | Unit kind | Defined | Ported | Registered, untested | Unported | Unclassified | Allowlisted |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `hold-trigger` | 250 | 118 | 16 | 120 | 0 | 12 |
+| `hold-trigger` | 250 | 119 | 16 | 119 | 0 | 12 |
 | `ai-trigger` | 61 | 17 | 0 | 44 | 0 | 0 |
 | `item-data` | 40 | 0 | 0 | 35 | 0 | 5 |
 | `natural-gift` | 5 | 5 | 0 | 0 | 0 | 0 |
 | `fling` | 11 | 2 | 8 | 9 | 0 | 0 |
 | `mega-stone` | 270 | 266 | 0 | 0 | 0 | 4 |
-| **total** | **637** | **408** | **24** | **208** | **0** | **21** |
+| **total** | **637** | **409** | **24** | **207** | **0** | **21** |
 
 Items in `data/v2.65beta/items.json`: 929; distinct non-`HOLD_EFFECT_NONE` resolved hold effects: 133.
 
@@ -95,7 +95,6 @@ Test evidence is per effect token or item id, not per site.
 | `hold-trigger` | `CalcMoveBasePowerAfterModifiers` | 1 |
 | `hold-trigger` | `CanBattlerGetOrLoseItem` | 1 |
 | `hold-trigger` | `CheckMoveLimitations` | 2 |
-| `hold-trigger` | `CheckQuickClaw_CustapBerryActivation` | 1 |
 | `hold-trigger` | `Cmd_accuracycheck` | 2 |
 | `hold-trigger` | `Cmd_adjustdamage` | 1 |
 | `hold-trigger` | `Cmd_getexp` | 3 |
@@ -213,8 +212,8 @@ One line per unit, sorted by unit key. `Items` lists the first five item names s
 | `HOLD_EFFECT_CURE_STATUS@battle_util.c:ENDTURN_ITEMS1/2` | Lum Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5802` | ported | `web/src/engine/sim/cycle110cHeldItems.test.ts` |
 | `HOLD_EFFECT_CURE_STATUS@battle_util.c:ITEMEFFECT_MOVE_END` | Lum Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5975` | ported | `web/src/engine/sim/cycle110cHeldItems.test.ts` |
 | `HOLD_EFFECT_CURE_STATUS@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Lum Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5520` | ported | `web/src/engine/sim/cycle110cHeldItems.test.ts` |
-| `HOLD_EFFECT_CUSTAP_BERRY@battle_main.c:CheckQuickClaw_CustapBerryActivation` | Custap Berry | `pipeline/.upstream/eliteredux-source/src/battle_main.c:4616` | unported | `web/src/engine/sim/heldItems.test.ts` |
-| `HOLD_EFFECT_CUSTAP_BERRY@battle_main.c:SetActionsAndBattlersTurnOrder` | Custap Berry | `pipeline/.upstream/eliteredux-source/src/battle_main.c:4411` | ported | `web/src/engine/sim/heldItems.test.ts` |
+| `HOLD_EFFECT_CUSTAP_BERRY@battle_main.c:CheckQuickClaw_CustapBerryActivation` | Custap Berry | `pipeline/.upstream/eliteredux-source/src/battle_main.c:4616` | ported | `web/src/engine/sim/cycles20lItemTurnOrder.test.ts` |
+| `HOLD_EFFECT_CUSTAP_BERRY@battle_main.c:SetActionsAndBattlersTurnOrder` | Custap Berry | `pipeline/.upstream/eliteredux-source/src/battle_main.c:4411` | ported | `web/src/engine/sim/cycles20lItemTurnOrder.test.ts` |
 | `HOLD_EFFECT_DAMP_ROCK@battle_util.c:sWeatherFlagsInfo` | Damp Rock | `pipeline/.upstream/eliteredux-source/src/battle_util.c:3711` | ported | `web/src/engine/sim/cycle115bFieldEffects.test.ts` |
 | `HOLD_EFFECT_DEEP_SEA_SCALE@battle_util.c:CalcDefenseStat` | DeepSeaScale | `pipeline/.upstream/eliteredux-source/src/battle_util.c:7415` | unported (registered, untested) | none |
 | `HOLD_EFFECT_DEEP_SEA_TOOTH@battle_util.c:CalcAttackStat` | DeepSeaTooth | `pipeline/.upstream/eliteredux-source/src/battle_util.c:7268` | unported (registered, untested) | none |

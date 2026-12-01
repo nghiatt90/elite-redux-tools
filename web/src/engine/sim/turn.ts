@@ -254,7 +254,7 @@ import {
 } from './constants'
 import { canBattlerEscape, isAbilityPreventingEscape, type EscapeDeps } from './escape'
 import type { MoveBehaviors } from '../basePower'
-import { applySecondaryMoveEffects, canBattlerSwitch, CHLOROPLAST_ABILITIES, consumeBerryWithOverride, forceRandomSwitch, getMoveEffectHandler, SECONDARY_MOVE_EFFECT_MAP } from './moveEffects'
+import { applySecondaryMoveEffects, canBattlerSwitch, CHLOROPLAST_ABILITIES, consumeBerryWithOverride, forceRandomSwitch, getMoveEffectHandler, SECONDARY_MOVE_EFFECT_MAP, tryCheekPouch } from './moveEffects'
 import {
   attackerHasMoldBreakerActive,
   battlerHasMagicBounce,
@@ -473,10 +473,12 @@ export interface TurnOutcome {
    * `unmodelled` because these gaps belong to the end-of-turn phase, not to
    * any one action. */
   endTurnUnmodelled: string[]
-  /** drainQueuedSwitches's own gap channel: gaps from the forced switch's own
-   * switch-in path (performSwitchAction) and the explicit arena skip. Kept apart
-   * from every ActionOutcome's `unmodelled` because a queued switch is not an
-   * action. Empty when no queued switch was drained this turn. */
+  /** The turn-level non-action gap channel: drainQueuedSwitches's own gaps (the
+   * forced switch's switch-in path via performSwitchAction, and the explicit
+   * arena skip), plus checkCustapBerryActivation's gaps (a Custap removal that
+   * hits the not-modelled half of consumeHeldItem). Kept apart from every
+   * ActionOutcome's `unmodelled` because neither a queued switch nor the
+   * pre-action berry removal is an action. Empty when neither produced a note. */
   switchUnmodelled: string[]
   /** DoFieldEndTurnEffects's residual HP effects (sandstorm/hail damage) --
    * see fieldEndTurn.ts. Runs BEFORE `endTurn` above, matching the real C's
@@ -4486,11 +4488,6 @@ export function executeAction(
       target: currentTargetId,
     }
 
-    if (attackerBattler.round.usedCustapBerry && deps.grounding.holdEffectOf(battlerId) === 'HOLD_EFFECT_CUSTAP_BERRY') {
-      // BattleScript_CustapBerryActivation (battle_main.c:4616-4618): removeitem BS_ATTACKER
-      attackerBattler.mon.itemId = null
-    }
-
     // BattleScript_EffectBrickBreak (data/battle_scripts_1.s:6380-6386): removelightscreenreflect runs after the
     // accuracy check and before damagecalc. Cmd_removelightscreenreflect, battle_script_commands.c:12384-12410.
     if (moveEffect === 'EFFECT_BRICK_BREAK') {
@@ -5803,6 +5800,66 @@ function runFutureSightCountdown(
   }
 }
 
+/**
+ * CheckQuickClaw_CustapBerryActivation (src/battle_main.c:4601-4632), the item
+ * half only (the Quick Claw / Quick Draw messages are cosmetic). Runs once per
+ * turn, after RecalculateMoveOrder(0) and the Focus Punch setup, before the
+ * first action -- see the call site in executeTurn. For each battler id in
+ * ascending order, all of these must hold:
+ *
+ *   gChosenActionByBattler == B_ACTION_USE_MOVE               (:4608)
+ *   gChosenMoveByBattler != MOVE_FOCUS_PUNCH                 (:4609)
+ *   usedCustapBerry || quickDraw                             (:4610)
+ *   !(gBattleMons[b].status1 & STATUS1_SLEEP)                (:4611)
+ *   !gRoundStructs[b].noValidMoves                           (:4611)
+ *
+ * Then only a `usedCustapBerry` holder whose RAW hold effect is Custap runs
+ * BattleScript_CustapBerryActivation (`removeitem BS_ATTACKER`, data/battle_scripts_1.s:11230-11240);
+ * a Quick Claw success also sets usedCustapBerry but removes nothing (:4619-4621),
+ * and a Quick Draw activation removes nothing either (:4623-4629).
+ *
+ * `GetBattlerHoldEffect(b, FALSE)` (:4616) is the RAW read -- Embargo / Klutz are
+ * not consulted (battle_util.c:6526-6537), so this must not use the negating
+ * `holdEffectOf` the rolls and turn order use. There is no alive check in the C;
+ * none is added here.
+ *
+ * gChosenMoveByBattler is the SELECTION-time move, which executeTurn's `actions`
+ * already carries (applyLockedMove / applyEncore may rewrite it). noValidMoves
+ * (:4608) is never set by the sim -- a battler with no usable move receives
+ * MOVE_STRUGGLE instead (see executeAction's own citation, battle_util.c:212-216),
+ * so both are gated.
+ *
+ * Cmd_removeitem (:6040-6053) clears the item and then calls TryCheekPouch
+ * (:6015-6026) with the removed item; unlike the ordinary berry path
+ * (finishBerryRemoval) this one sets no ateBerry bit and arms no Cud Chew.
+ */
+export function checkCustapBerryActivation(
+  state: BattleState,
+  actions: (ChosenAction | null)[],
+  deps: TurnLoopDeps,
+  unmodelled: string[],
+): void {
+  for (let i = 0; i < state.battlersCount; i++) {
+    const battler = state.battlers[i]
+    if (!battler) continue
+    const action = actions[i] ?? null
+    const chosenMoveId = action?.action === 'USE_MOVE' && action.chosenMove ? action.chosenMove.id : null
+    if (action?.action !== 'USE_MOVE') continue
+    if (chosenMoveId === 'MOVE_FOCUS_PUNCH') continue
+    if (!battler.round.usedCustapBerry && !battler.round.quickDraw) continue
+    if (hasFlag(battler.mon.status1, STATUS1_SLEEP)) continue
+    if (battler.round.noValidMoves || chosenMoveId === 'MOVE_STRUGGLE') continue
+    // (:4616) only the usedCustapBerry branch runs an item script; Quick Draw's
+    // branch (:4626-4632) removes nothing.
+    if (!battler.round.usedCustapBerry) continue
+    const itemId = battler.mon.itemId
+    if (!itemId || deps.dataContext.item(itemId)?.resolvedHoldEffect !== 'HOLD_EFFECT_CUSTAP_BERRY') continue
+    // BattleScript_CustapBerryActivation (data/battle_scripts_1.s:11230-11240): removeitem BS_ATTACKER
+    consumeHeldItem(state, battler, unmodelled)
+    tryCheekPouch(state, i, itemId, deps, unmodelled)
+  }
+}
+
 export function executeTurn(state: BattleState, actions: (ChosenAction | null)[], deps: TurnLoopDeps): TurnOutcome {
   // HandleBattleEvents (src/battle_main.c:5888, :3417, :3527)
   const battleEventsUnmodelled: string[] = []
@@ -5922,6 +5979,13 @@ export function executeTurn(state: BattleState, actions: (ChosenAction | null)[]
     }
     // :4546 / :839 / :851 -- re-sort THIS slot before reading who is in it.
     recalculateMoveOrder(order, state, actions, index, false, ctx, deps.statStageRatios)
+
+    // CheckQuickClaw_CustapBerryActivation (battle_main.c:4601-4632) runs ONCE, after
+    // RecalculateMoveOrder(0) (:4546) and the Focus Punch setup (:4568-4599), and before
+    // TryClearRageAndFuryCutter / TryPreemptiveActions (:4636-4639). It must not run before
+    // the slot-0 re-sort: eating the berry can switch on Unburden, which in the C cannot
+    // change who is in slot 0.
+    if (index === 0) checkCustapBerryActivation(state, actions, deps, switchUnmodelled)
 
     const battlerId = order.battlerByTurnOrder[index]
     const action = actions[battlerId] ?? null

@@ -51,7 +51,9 @@ const MEGA_STONE_UNITS = 270
 // token (three registered-untested units become ported); the
 // SetActionsAndBattlersTurnOrder site now maps to turn.ts as well, crediting its
 // HOLD_EFFECT_QUICK_CLAW and HOLD_EFFECT_CUSTAP_BERRY units.
-export const UNPORTED_UNIT_COUNT = 208
+// Cycle s20lb: -1, CheckQuickClaw_CustapBerryActivation is ported in turn.ts
+// (checkCustapBerryActivation), so its Custap unit leaves this count.
+export const UNPORTED_UNIT_COUNT = 207
 
 // Re-pinned after cycle 152c: stricter fling test requirements and natural-gift per-site units
 // Cycle 156: -1, Binding Band (`battle_util.c:2682`) gained a test.
