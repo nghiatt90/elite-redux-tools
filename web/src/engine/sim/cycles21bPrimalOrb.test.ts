@@ -23,12 +23,6 @@
 //
 // Every expected number below is hand-derived from those lines at level 80 (the level cap for
 // the three Elite Four fixtures), not read back from the simulator.
-//
-// Out of scope (reported in REPORT.md): the C returns right after TryPrimalReversion at battle
-// start and re-enters, calling RecalculateMoveOrder again for the same index
-// (battle_main.c:3358-3372). The sim goes straight to applySwitchInAbilities
-// (switchInAbility.ts:2605-2608), so a lead whose Speed drops on reverting may keep a turn-order
-// slot the game would hand to another battler.
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

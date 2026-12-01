@@ -2596,21 +2596,37 @@ export function applyBattleStartPass(
   reenter()
 
   for (let i = 0; i < state.battlersCount; i++) {
-    recalculateMoveOrder(order, state, [], i, true, turnOrderCtx, statStageRatios)
-    const battlerId = order.battlerByTurnOrder[i]
-    if (battlerId === undefined) continue
-    const battler = state.battlers[battlerId]
-    if (!battler || battler.mon.hp === 0) continue
+    // battle_main.c:3359-3380 -- the `while` advances switchInAbilitiesCounter at
+    // :3378, but a successful TryPrimalReversion at :3371 returns first, so the next
+    // entry re-runs RecalculateMoveOrder (:3361) for the SAME index and may pick a
+    // different battler before any switch-in ability runs.
+    for (;;) {
+      recalculateMoveOrder(order, state, [], i, true, turnOrderCtx, statStageRatios)
+      const battlerId = order.battlerByTurnOrder[i]
+      if (battlerId === undefined) break
+      const battler = state.battlers[battlerId]
+      // battle_main.c:3363-3367 -- a dead attacker advances the counter with no
+      // reversion and no switch-in abilities.
+      if (!battler || battler.mon.hp === 0) break
 
-    // battle_main.c:3370-3372: TryPrimalReversion(gBattlerAttacker, FALSE)
-    tryPrimalReversion(state, battlerId, deps as SwitchInAbilityDeps, unmodelled)
+      // battle_main.c:3370-3372: TryPrimalReversion(gBattlerAttacker, FALSE). On
+      // success the function returns without advancing the counter; the re-entry
+      // first drains gQueuedAttackCount (:3325-3328), then repeats
+      // ABILITYEFFECT_REACTIVE (:3356), then reaches the recalc above.
+      if (tryPrimalReversion(state, battlerId, deps as SwitchInAbilityDeps, unmodelled)) {
+        runReactiveAbilityEffects(state, deps, unmodelled)
+        reenter()
+        continue
+      }
 
-    applySwitchInAbilities(state, battlerId, deps as SwitchInAbilityDeps, unmodelled)
+      applySwitchInAbilities(state, battlerId, deps as SwitchInAbilityDeps, unmodelled)
 
-    // battle_main.c:3380 -- return once this lead queued an attack; the next
-    // re-entry runs it (:3320-3322) before the next lead's abilities. Attacks only:
-    // queued switches wait for canProcessSwitches (:3392).
-    reenter()
+      // battle_main.c:3380 -- return once this lead queued an attack; the next
+      // re-entry runs it (:3320-3322) before the next lead's abilities. Attacks only:
+      // queued switches wait for canProcessSwitches (:3392).
+      reenter()
+      break
+    }
   }
 
   return order
