@@ -227,6 +227,8 @@ export function attackerHasMoldBreakerActive(
 /**
  * IsBattlerWeatherAffected, src/battle_util.c:8644-8653.
  * Checks weather flag, weatherHasEffect, and HOLD_EFFECT_UTILITY_UMBRELLA for sun/rain.
+ * GetBattlerHoldEffect(battler, TRUE) returns HOLD_EFFECT_NONE when IsItemNegated
+ * (:6520-6524) -- STATUS3_EMBARGO or ABILITY_KLUTZ -- so a negated item cannot block weather.
  */
 export function isBattlerWeatherAffected(
   state: BattleState,
@@ -240,7 +242,12 @@ export function isBattlerWeatherAffected(
   ) {
     if (hasFlag(state.field.weather, WEATHER_SUN_ANY | WEATHER_RAIN_ANY)) {
       const battler = state.battlers[battlerId]
-      if (battler && !hasFlag(battler.statuses3, STATUS3_EMBARGO) && battler.mon.itemId) {
+      if (
+        battler &&
+        !hasFlag(battler.statuses3, STATUS3_EMBARGO) &&
+        !battlerHasSimAbility(state, battler, 'ABILITY_KLUTZ', false, battlerId, false, deps.dataContext) &&
+        battler.mon.itemId
+      ) {
         const item = deps.dataContext.item(battler.mon.itemId)
         if (item?.resolvedHoldEffect === 'HOLD_EFFECT_UTILITY_UMBRELLA') {
           return false
