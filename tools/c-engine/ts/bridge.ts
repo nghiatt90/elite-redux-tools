@@ -91,14 +91,6 @@ const typeName = (v: unknown): unknown =>
 /** gBattleOutcome (include/constants/battle.h:91-93): 1 WON, 2 LOST, 3 DREW,
  * 0 undecided. */
 const battleOutcome = (v: unknown): unknown => (v === 1 ? 'WON' : v === 2 ? 'LOST' : v === 3 ? 'DREW' : null)
-/** The C's zero sentinel (`null`, or a resolved-to-`null` item id) -> the TS's
- * "field never written" spelling for an optional BattlerState field. The sim's
- * readers all treat `undefined` and `null` alike (`?? null`, `!= null`, truthy),
- * and a fresh `createBattlerState` leaves these optional fields absent. */
-const nullToUndefined = (v: unknown): unknown => (v === null || v === undefined ? undefined : v)
-/** `bool8 ateBerry` is only ever written TRUE by the sim (moveEffects.ts:9193);
- * a fresh battler omits it, and a false C bit means exactly that absent state. */
-const falseToUndefined = (v: unknown): unknown => (v ? true : undefined)
 /** A type slot as snap.py emits it: `battle_mon()` maps the C constants to
  * bare names (snap.py:155), while the raw struct paths (`roostTypes`) stay
  * numeric. Accept both. */
@@ -114,22 +106,6 @@ const roostTypesToTs = (v: unknown): unknown => {
   if (!Array.isArray(v)) return v
   if (v[0] === 0 && v[1] === 0) return undefined
   return [bareTypeName(v[0]), bareTypeName(v[1])]
-}
-/** `Type type1/type2/type3` -> the triple `buildParty.ts`'s `resolveTypes`
- * produces at battle start (buildParty.ts:41-49). The C stores a mono species'
- * duplicate type in `type2` (Cmd_switchindataupdate copies `gBaseStats[].type2`,
- * which er-config fills with `type1` for a mono species, battle_script_
- * commands.c:5017-5021), while the TS species JSON lists a mono species once,
- * so `resolveTypes` puts `MYSTERY` in slot 1. Only the duplicate is collapsed:
- * a genuine dual type (type2 != type1) is left alone. At turn 1 no in-battle
- * type change (SET_BATTLER_TYPE, battle.h:755-760) has run, so this is the
- * species-derived pair both sides are describing. */
-const typesToTs = (v: unknown): unknown => {
-  if (!Array.isArray(v)) return v
-  const t1 = bareTypeName(v[0])
-  const t2 = bareTypeName(v[1])
-  const t3 = bareTypeName(v[2]) ?? 'MYSTERY'
-  return [t1 ?? 'MYSTERY', t2 === null ? 'MYSTERY' : t2 === t1 ? 'MYSTERY' : t2, t3]
 }
 
 // ---------------------------------------------------------------------------
@@ -190,9 +166,14 @@ function buildRules(speciesNames?: SpeciesNameLookup): Rule[] {
   for (let i = 0; i < 8; i++) {
     rule(['battlers', '*', 'mon', 'statStages', i], ['battlers', '*', 'mon', 'statStages', i], asNumber)
   }
-  // Atomic (see ATOMIC_PATHS): typesToTs needs all three slots to collapse the
-  // C's mono-species duplicate into the TS resolveTypes spelling.
-  rule(['battlers', '*', 'mon', 'types'], ['battlers', '*', 'mon', 'types'], typesToTs)
+  // snap.py emits the battle mon types as bare names (snap.py:155), including
+  // the C's duplicate type2 for a mono species. The TS writes that duplicate
+  // spelling itself (SET_BATTLER_TYPE: moveEffects.ts:2583, :6318, :6487,
+  // moveEnd.ts:2341, :5504, onWeather.ts:226, endTurn.ts:1807), so the triple is
+  // mapped element-wise and verbatim; the mono case is a real divergence (D).
+  for (let i = 0; i < 3; i++) {
+    rule(['battlers', '*', 'mon', 'types', i], ['battlers', '*', 'mon', 'types', i])
+  }
   rule(['battlers', '*', 'mon', 'level'], ['battlers', '*', 'mon', 'level'], asNumber)
   rule(['battlers', '*', 'mon', 'nature'], ['battlers', '*', 'mon', 'nature'])
   rule(['battlers', '*', 'mon', 'hpType'], ['battlers', '*', 'mon', 'hiddenPowerType'], typeName)
@@ -316,10 +297,15 @@ function buildRules(speciesNames?: SpeciesNameLookup): Rule[] {
   for (const name of ['monToSwitchIntoId', 'aiMonToSwitchIntoId', 'resourceFlags']) {
     rule(['battlers', '*', name], ['battlers', '*', name], asNumber)
   }
+  // applied verbatim: the TS writes these spellings itself (usedHeldItem null:
+  // endTurn.ts:1304, moveEnd.ts:6375, moveEffects.ts:4039, :11230; changedItem
+  // null: moveEnd.ts:8023, moveEffects.ts:9483; ateBerry true: moveEffects.ts:
+  // 9193). "Absent" on the fresh TS side is only forgiven at compare time --
+  // see EQUIVALENT_SPELLINGS.
   for (const name of ['usedHeldItem', 'changedItem']) {
-    rule(['battlers', '*', name], ['battlers', '*', name], nullToUndefined)
+    rule(['battlers', '*', name], ['battlers', '*', name])
   }
-  rule(['battlers', '*', 'ateBerry'], ['battlers', '*', 'ateBerry'], falseToUndefined)
+  rule(['battlers', '*', 'ateBerry'], ['battlers', '*', 'ateBerry'], asBool)
   // Atomic: the C array is [3] and the TS field is a 2-tuple that is absent
   // while neutral, so the whole field has to be converted as one value.
   rule(['battlers', '*', 'roostTypes'], ['battlers', '*', 'roostTypes'], roostTypesToTs)
@@ -541,11 +527,10 @@ function matchesAny(path: PathSeg[], patterns: PathSeg[][]): boolean {
 }
 
 /** Arrays the converter table maps as ONE value rather than element-wise, so a
- * conversion can see every slot (mono-type collapse) or drop the whole field
- * when the C value is its neutral sentinel (`roostTypes`). Normalised patterns;
- * used both by `walkLeaves` and by `buildConverters`. */
+ * conversion can drop the whole field when the C value is its neutral sentinel
+ * (`roostTypes`). Normalised patterns; used both by `walkLeaves` and by
+ * `buildConverters`. */
 const ATOMIC_PATHS: PathSeg[][] = [
-  ['battlers', '*', 'mon', 'types'],
   ['battlers', '*', 'roostTypes'],
 ]
 
@@ -614,6 +599,21 @@ function cloneValue<T>(value: T): T {
       out[key] = cloneValue((value as Record<string, unknown>)[key])
     }
     return out as T
+  }
+  return value
+}
+
+/** Marker for "this field is absent" after `canonicalCompareValue`; a unique
+ * symbol so it can never collide with a real snapshot or state value. */
+const ABSENT = Symbol('bridge.absent')
+
+/** Rewrites one of the two spellings in EQUIVALENT_SPELLINGS to the shared
+ * absent marker, so `diffSnapshot` treats them as equal. No other path is
+ * touched. */
+function canonicalCompareValue(path: PathSeg[], value: unknown): unknown {
+  for (const equivalence of EQUIVALENT_SPELLINGS) {
+    if (matchPattern(equivalence.path, path) === null) continue
+    return equivalence.absent.includes(value) ? ABSENT : value
   }
   return value
 }
@@ -893,7 +893,7 @@ export function diffSnapshot(state: BattleState, snap: CSnapshot, speciesNames?:
     if (lengthMismatches.has(converter.ts[0] as VariableArrayName)) continue
     const cValue = converter.convert(getPath(snap, converter.c))
     const tsValue = getPath(reordered, converter.ts)
-    if (!deepEqual(cValue, tsValue)) {
+    if (!deepEqual(canonicalCompareValue(converter.ts, cValue), canonicalCompareValue(converter.ts, tsValue))) {
       diffs.push({ path: formatPath(converter.ts), c: cValue, ts: tsValue })
     }
   }
@@ -941,6 +941,39 @@ export const UNMAPPED_TS: UnmappedEntry[] = [
   { path: ['sides', '*', 'party', '*', 'abilities', 'ability'], reason: 'snap.py party_mon() does not emit abilities (not among the struct fields it dumps)' },
   { path: ['sides', '*', 'party', '*', 'abilities', 'innates', '*'], reason: 'snap.py party_mon() does not emit abilities (not among the struct fields it dumps)' },
   { path: ['sides', '*', 'party', '*', 'types', '*'], reason: 'party_mon() does not emit types; the sim recomputes them at switch-in' },
+]
+
+/** One "nothing here" spelling the C and the TS each produce on their own.
+ * The bridge applies the C value verbatim (a converter that rewrote it would
+ * invent diffs against the TS's own writer mid-battle) and `diffSnapshot`
+ * compares the listed spellings as equal for that path only -- no other path
+ * gets loose comparison. */
+export interface SpellingEquivalence {
+  /** Normalised TS leaf path pattern. */
+  path: PathSeg[]
+  /** Values on either side that mean the same absent state. */
+  absent: unknown[]
+  reason: string
+}
+
+export const EQUIVALENT_SPELLINGS: SpellingEquivalence[] = [
+  {
+    path: ['battlers', '*', 'usedHeldItem'],
+    absent: [undefined, null],
+    reason:
+      'C null (ITEM_NONE, never used) == TS field absent; the TS writes null itself ' +
+      '(endTurn.ts:1304, moveEnd.ts:6375, moveEffects.ts:4039, :11230)',
+  },
+  {
+    path: ['battlers', '*', 'changedItem'],
+    absent: [undefined, null],
+    reason: 'C null (ITEM_NONE) == TS field absent; the TS writes null itself (moveEnd.ts:8023, moveEffects.ts:9483)',
+  },
+  {
+    path: ['battlers', '*', 'ateBerry'],
+    absent: [undefined, false],
+    reason: 'C false == TS flag absent; the only TS writer sets true (moveEffects.ts:9193)',
+  },
 ]
 
 /** Snapshot leaves neither mapped by `buildConverters(snap)` nor listed in

@@ -200,18 +200,23 @@ describe('C snapshot <-> BattleState bridge', () => {
   })
 
   // --- R: representation normalisations ------------------------------------
-  it('collapses a mono species duplicate type into the resolveTypes spelling (R)', () => {
+  it('applies the C mono-species duplicate type verbatim, not as MYSTERY (D)', () => {
+    // C battle start copies type2 == type1 for a mono species
+    // (battle_script_commands.c:5017-5021); TS battle start writes MYSTERY
+    // (buildParty.ts:41-49) but writes the duplicate spelling itself on
+    // SET_BATTLER_TYPE paths (moveEffects.ts:2583, moveEnd.ts:2341), so the
+    // bridge must not normalise it.
     const snap: any = clone(readSnapshot(0))
     snap.battlers[0].mon.types = ['DARK', 'DARK', 'MYSTERY']
     const ts: any = freshTsState(0, snap)
     ts.battlers[0].mon.types = ['DARK', 'MYSTERY', 'MYSTERY']
-    const typeDiffs = bridge.diffSnapshot(ts, snap, speciesNames).filter((d: any) => d.path.endsWith('.mon.types'))
-    expect(typeDiffs).toEqual([])
     const applied = bridge.applySnapshot(ts, snap, speciesNames)
-    expect(applied.battlers[0]!.mon.types).toEqual(['DARK', 'MYSTERY', 'MYSTERY'])
-    // A genuine dual type is untouched.
-    snap.battlers[0].mon.types = ['BUG', 'FLYING', 'MYSTERY']
-    expect(bridge.applySnapshot(ts, snap, speciesNames).battlers[0]!.mon.types).toEqual(['BUG', 'FLYING', 'MYSTERY'])
+    expect(applied.battlers[0]!.mon.types).toEqual(['DARK', 'DARK', 'MYSTERY'])
+    // The fresh TS spelling differs, so it is reported, slot 1 only.
+    const typeDiffs = bridge
+      .diffSnapshot(ts, snap, speciesNames)
+      .filter((d: any) => d.path.startsWith('battlers[0].mon.types'))
+    expect(typeDiffs).toEqual([{ path: 'battlers[0].mon.types[1]', c: 'DARK', ts: 'MYSTERY' }])
   })
 
   it('reads lastHitByType as null when gLastHitBy is BATTLER_NONE, Normal otherwise (R)', () => {
@@ -235,19 +240,31 @@ describe('C snapshot <-> BattleState bridge', () => {
     expect(bridge.applySnapshot(ts, snap, speciesNames).battlers[0]!.lastHitByType).toBe('NORMAL')
   })
 
-  it('writes the optional item/berry fields the way a fresh battler holds them (R)', () => {
+  it('applies the C null/false item fields verbatim and forgives the absent TS spelling', () => {
     const snap: any = clone(readSnapshot(0))
     snap.battlers[0].usedHeldItem = null
     snap.battlers[0].changedItem = null
     snap.battlers[0].ateBerry = false
     const ts: any = freshTsState(0, snap)
+    // A fresh battler leaves the optional fields absent; the C carries null/false.
+    expect(ts.battlers[0].usedHeldItem).toBeUndefined()
+    expect(ts.battlers[0].changedItem).toBeUndefined()
+    expect(ts.battlers[0].ateBerry).toBeUndefined()
     const paths = ['battlers[0].usedHeldItem', 'battlers[0].changedItem', 'battlers[0].ateBerry']
     const diffs = bridge.diffSnapshot(ts, snap, speciesNames).filter((d: any) => paths.includes(d.path))
     expect(diffs).toEqual([])
     const applied = bridge.applySnapshot(ts, snap, speciesNames)
-    expect(applied.battlers[0]!.usedHeldItem).toBeUndefined()
-    expect(applied.battlers[0]!.changedItem).toBeUndefined()
-    expect(applied.battlers[0]!.ateBerry).toBeUndefined()
+    expect(applied.battlers[0]!.usedHeldItem).toBeNull()
+    expect(applied.battlers[0]!.changedItem).toBeNull()
+    expect(applied.battlers[0]!.ateBerry).toBe(false)
+    // A real item is a real diff, even against a TS null.
+    snap.battlers[0].usedHeldItem = 'ITEM_ORAN_BERRY'
+    const ts2: any = freshTsState(0, snap)
+    ts2.battlers[0].usedHeldItem = null
+    const itemDiffs = bridge
+      .diffSnapshot(ts2, snap, speciesNames)
+      .filter((d: any) => d.path === 'battlers[0].usedHeldItem')
+    expect(itemDiffs).toEqual([{ path: 'battlers[0].usedHeldItem', c: 'ITEM_ORAN_BERRY', ts: null }])
   })
 
   it('keeps the neutral roostTypes field absent instead of [undefined, undefined] (R)', () => {
