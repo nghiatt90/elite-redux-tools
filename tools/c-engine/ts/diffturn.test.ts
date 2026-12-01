@@ -24,6 +24,12 @@ const R = REPO + '/web/src/engine/sim/driver/'
 const SNAP = process.env.SNAP ?? 'f0_t1'
 const N = Number(process.env.N ?? 100)
 const SEEDBASE = Number(process.env.SEEDBASE ?? 100000)
+/** Must match diffturn_c.py's SEEDSTRIDE (see seed_for's doc): the C reseeds
+ * gRngValue and advances it once per frame until the damage roll, and the
+ * frame count depends on the player's move slot. With the historical stride 1
+ * the upper bits of the LCG move too little between seeds, collapsing one
+ * slot's rolls onto a few values. */
+const SEEDSTRIDE = Number(process.env.SEEDSTRIDE ?? 1)
 const SLOTS = (process.env.SLOTS ?? '0,1,2,3').split(',').map((s) => Number(s.trim()))
 const BREAK = process.env.BREAK ?? ''
 const CIN = process.env.CIN ?? ''
@@ -232,7 +238,7 @@ it('diffturn', () => {
   let illegal = 0
   for (const slot of SLOTS) {
     for (let i = 0; i < N; i++) {
-      const seed = SEEDBASE + i
+      const seed = SEEDBASE + i * SEEDSTRIDE
       const session0 = freshSession(seed, benchReplacement)
       // applySnapshot returns a fresh state in C party order; cloneSession then
       // rebuilds turnDeps / chooseAiDeps around THAT state (the session stores

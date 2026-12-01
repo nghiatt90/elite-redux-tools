@@ -51,6 +51,39 @@ def eng():
     return _ENG
 
 
+def seed_for(seedbase, i, stride):
+    """The gRngValue written for run `i`.
+
+    `stride` exists because the C reseeds gRngValue and then advances it once per
+    frame until the damage roll; the number of frames depends on which move slot
+    the player picks (menu navigation). With stride 1 (the historical schedule)
+    the seeds differ by 1, and the upper 16 bits of the LCG output after a fixed
+    number of steps move very little between consecutive seeds, so one slot's
+    damage rolls collapse onto a handful of values (e.g. f1_t3 slot 2). A larger
+    odd stride spreads the sampled seeds. The TS side reads the same env so both
+    engines still see the same seed list.
+    """
+    return seedbase + i * stride
+
+
+def turn_move_is_tracked(mov, chosen, locked):
+    """Is `mov` one of this turn's real actions? A locked move (gLockedMoves)
+    is used without ever being written to gChosenMoveByBattler, so it must be
+    accepted explicitly; otherwise `first` (the seq's first battler) misses a
+    foe that acted through the lock and reports the player or NONE."""
+    return bool(mov) and (mov == chosen[0] or mov == chosen[1] or mov == locked[0] or mov == locked[1])
+
+
+def foe_move_label(chosen_foe, locked_foe, foe_switch):
+    """Which move the foe used this turn: its chosen move, else its locked move."""
+    if foe_switch:
+        return "SWITCH"
+    move = chosen_foe or locked_foe
+    if move:
+        return REV_M.get(move) or ("MOVE_%d" % move)
+    return "NONE"
+
+
 def run_one(args):
     base, seed, slot = args
     e = eng()
@@ -71,6 +104,12 @@ def run_one(args):
         # Deterministic forced-switch answer ordering (HarnessChooseMon, README).
         # Remember the active party slot so a send-out this turn is visible.
         cur_before = e.r16(BPI)
+        # gLockedMoves[battler] holds the move a battler is forced to continue
+        # (a two-turn move's second turn, Outrage, ...). Such a move is never
+        # written into gChosenMoveByBattler, so a foe mid-lock reports foeMove
+        # NONE and its attack is missed by the `chosen`-based seq filter. Read
+        # both slots here and count them as this turn's actions.
+        locked = [e.r16(A("gLockedMoves") + 2 * i) for i in (0, 1)]
         set_bench_pref(e)
         e.tap(KA, 3, 6)
         e.cmd("frames 14")
@@ -89,7 +128,7 @@ def run_one(args):
             if stop["armed"] and p["chosenAct"][1] == B_ACTION_SWITCH:
                 stop["foeSwitch"] = True
             ba, mov = p["attacker"], p["move"]
-            if mov and (mov == stop["chosen"][0] or mov == stop["chosen"][1]):
+            if turn_move_is_tracked(mov, stop["chosen"], locked):
                 if not stop["seq"] or stop["seq"][-1] != (ba, mov):
                     stop["seq"].append((ba, mov))
 
@@ -98,12 +137,7 @@ def run_one(args):
         rec["frames"] = frames
         if stop["seq"]:
             rec["first"] = stop["seq"][0][0]
-        if stop["foeSwitch"]:
-            rec["foeMove"] = "SWITCH"
-        elif stop["chosen"][1]:
-            rec["foeMove"] = REV_M.get(stop["chosen"][1]) or ("MOVE_%d" % stop["chosen"][1])
-        else:
-            rec["foeMove"] = "NONE"
+        rec["foeMove"] = foe_move_label(stop["chosen"][1], locked[1], stop["foeSwitch"])
         rec["snapshot"] = snap = snapshot(e)
         # Which party slot (by species) the harness sent in after a faint this
         # turn. HarnessChooseMon answers from gHarnessPick.pref (policy.py's
@@ -136,11 +170,12 @@ def main(argv):
     seedbase = int(argv[3])
     procs = max(1, min(4, int(argv[4])))
     slots = [int(x) for x in os.environ.get("SLOTS", "0,1,2,3").split(",") if x.strip()]
+    stride = int(os.environ.get("SEEDSTRIDE", "1"))
     outdir = S + "/diff/turn"
     os.makedirs(outdir, exist_ok=True)
     tag = os.path.basename(base)
     out = argv[5] if len(argv) > 5 else "%s/%s.raw.jsonl" % (outdir, tag)
-    jobs = [(base, seedbase + i, slot) for slot in slots for i in range(n)]
+    jobs = [(base, seed_for(seedbase, i, stride), slot) for slot in slots for i in range(n)]
     t0 = time.time()
     with open(out, "w") as f:
         with Pool(procs) as pool:
