@@ -1342,26 +1342,15 @@ function ruleSacrifice(
   return moves[0]?.choice ?? legalChoices(session)[0] ?? null
 }
 
-/** counter: a bench teammate takes the predicted move for at most
- * `switchInSafety`% of its current HP AND threatens their active mon -- any of
- * its moves has a worst roll that KOs in two or fewer hits, or any of its moves
- * outspeeds with a mean roll of at least half their HP -- while our active mon
- * does neither: no move KOes in two AND no move outspeeds with heavy damage,
- * with `view.threatened` keeping a slower active mon eligible for the switch.
- * Pick the best such teammate by the replacement score and switch to it. No
- * predicted move: no fire.
- *
- * MODEL CHOICE: "heavy damage = a mean roll of at least half their HP" is a
- * threshold the player chose, not a game fact. */
-function ruleCounter(
+/** Whether our active mon "does neither": no move KOes in two AND no move
+ * outspeeds with heavy damage, with `view.threatened` keeping a slower active
+ * mon eligible for a switch. Decision 14's active-mon gate, shared by the
+ * counter and doubleSwitch purposes so the two cannot drift. */
+function activeDoesNeither(
   session: BattleSession,
   view: PredictionView,
-  genes: TeamGenes,
-): PlayerChoice | null {
-  if (view.predictedMoveId === null) return null
-  const theirHp = theirActiveHp(session)
-  if (theirHp <= 0) return null
-
+  theirHp: number,
+): boolean {
   const damaging = evaluateMoves(session, null).filter(
     (info) => info.range !== null && !info.range.isImmune,
   )
@@ -1391,8 +1380,30 @@ function ruleCounter(
       2 * meanRoll(info.range!) >= theirHp &&
       outspeeds(session, info.choice.action, view.predictedAction),
   )
-  const activeDoesNeither = !activeKoInTwo && !activeFastHeavy && (activeOutspeeds || view.threatened)
-  if (!activeDoesNeither) return null
+  return !activeKoInTwo && !activeFastHeavy && (activeOutspeeds || view.threatened)
+}
+
+/** counter: a bench teammate takes the predicted move for at most
+ * `switchInSafety`% of its current HP AND threatens their active mon -- any of
+ * its moves has a worst roll that KOs in two or fewer hits, or any of its moves
+ * outspeeds with a mean roll of at least half their HP -- while our active mon
+ * does neither: no move KOes in two AND no move outspeeds with heavy damage,
+ * with `view.threatened` keeping a slower active mon eligible for the switch.
+ * Pick the best such teammate by the replacement score and switch to it. No
+ * predicted move: no fire.
+ *
+ * MODEL CHOICE: "heavy damage = a mean roll of at least half their HP" is a
+ * threshold the player chose, not a game fact. */
+function ruleCounter(
+  session: BattleSession,
+  view: PredictionView,
+  genes: TeamGenes,
+): PlayerChoice | null {
+  if (view.predictedMoveId === null) return null
+  const theirHp = theirActiveHp(session)
+  if (theirHp <= 0) return null
+
+  if (!activeDoesNeither(session, view, theirHp)) return null
 
   const candidates: BenchScore[] = []
   for (const slot of livingBenchSlots(session)) {
@@ -1421,6 +1432,10 @@ export interface DoubleSwitchPlan {
  *
  * 2-of-3 prediction majority, the ordering of the second counter by smallest
  * incoming fraction, and the single probe seed are MODEL CHOICE.
+ *
+ * The active-mon gate is shared with the counter rule (`activeDoesNeither`): it
+ * fires only while our active mon does neither, so a mon that is winning is not
+ * switched out.
  */
 export function planDoubleSwitch(
   session: BattleSession,
@@ -1430,6 +1445,7 @@ export function planDoubleSwitch(
   if (view.predictedMoveId === null || view.predictedAction === null) return null
   const theirHp = theirActiveHp(session)
   if (theirHp <= 0) return null
+  if (!activeDoesNeither(session, view, theirHp)) return null
 
   const firstCandidates: BenchScore[] = []
   for (const slot of livingBenchSlots(session)) {

@@ -11,6 +11,7 @@ import {
   evaluateMoves,
   highestRoll,
   lowestRoll,
+  meanRoll,
   rangeOnOurReserve,
   readPredictions,
   stateWithReserve,
@@ -104,10 +105,25 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
       [foeMachamp],
     )
 
+    // Calculate Shadow Ball damage against Machamp and patch Machamp HP so 2 * lowest >= hp
+    const sub = stateWithReserve(s.state, 0, s.state.sides[0].party[1]!, 1)
+    const probe = cloneSession({ ...s, state: sub }, 0)
+    const gengarMoves = evaluateMoves(probe, null).filter((m) => m.moveId === 'MOVE_SHADOW_BALL')
+    expect(gengarMoves.length).toBeGreaterThan(0)
+    const shadowBallRoll = lowestRoll(gengarMoves[0]!.range!)
+    expect(shadowBallRoll).toBeGreaterThan(0)
+
+    // Gate: our Celebrate Snorlax must be threatened (Body Slam at 80 HP) or the
+    // shared active-mon gate would keep doubleSwitch from firing at all. Patch
+    // HP before readPredictions.
+    patchMon(s.state, 0, 0, { hp: 80 })
+    patchMon(s.state, 1, 0, { hp: 2 * shadowBallRoll, maxHp: 2 * shadowBallRoll })
+
     // Verify preconditions
     const view = readPredictions(s, DEFAULT_SAFETY_PCT)
     expect(view.predictedMoveId).toBe('MOVE_BODY_SLAM')
     expect(view.predictedAction).not.toBeNull()
+    expect(view.threatened).toBe(true)
 
     // Snorlax cannot KO with Celebrate -> stay test is false
     const stay = stayTest(s, view)
@@ -117,15 +133,6 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     const bodySlamOnGengar = rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 1)
     expect(bodySlamOnGengar?.isImmune).toBe(true)
 
-    // Calculate Shadow Ball damage against Machamp and patch Machamp HP so 2 * lowest >= hp
-    const sub = stateWithReserve(s.state, 0, s.state.sides[0].party[1]!, 1)
-    const probe = cloneSession({ ...s, state: sub }, 0)
-    const gengarMoves = evaluateMoves(probe, null).filter((m) => m.moveId === 'MOVE_SHADOW_BALL')
-    expect(gengarMoves.length).toBeGreaterThan(0)
-    const shadowBallRoll = lowestRoll(gengarMoves[0]!.range!)
-    expect(shadowBallRoll).toBeGreaterThan(0)
-
-    patchMon(s.state, 1, 0, { hp: 2 * shadowBallRoll })
     expect(2 * shadowBallRoll).toBeGreaterThanOrEqual(s.state.battlers[1]!.mon.hp)
 
     // Check planDoubleSwitch directly
@@ -161,7 +168,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     expect(s.state.battlers[0]!.mon.hp).toBe(gengarHpBefore)
   })
 
-  it('case 2: stay test true skips doubleSwitch even if plan is available', () => {
+  it('case 2: active mon KOs the foe in one hit, so the gate is false', () => {
     // Fast lead Gengar with Shadow Ball vs low HP Machamp (1 hit KO, outspeeds)
     const fastGengarLead: PlayerMonSpec = {
       species: 'SPECIES_GENGAR',
@@ -188,9 +195,9 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
       ...DEFAULT_TEAM_GENES,
       purposeFlags: onlyPurpose('doubleSwitch'),
     }
-    // Plan is non-null because bench has acceptable switch-in and counter
+    // The shared active-mon gate stops the plan: Gengar KOes in two.
     const plan = planDoubleSwitch(s, view, genes)
-    expect(plan).not.toBeNull()
+    expect(plan).toBeNull()
 
     const layer = createTeamLayer({
       roles: ['attacker', 'attacker', 'attacker'],
@@ -226,7 +233,10 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     const acceptable = acceptableSwitchIn(s, 1, ['MOVE_BODY_SLAM'], genes)
     expect(acceptable).not.toBeNull()
 
+    // Gate open (threatened), so the null plan below tests the missing counter.
+    patchMon(s.state, 0, 0, { hp: 80 })
     const view = readPredictions(s, DEFAULT_SAFETY_PCT)
+    expect(view.threatened).toBe(true)
     const plan = planDoubleSwitch(s, view, genes)
     expect(plan).toBeNull()
 
@@ -261,11 +271,15 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     const shadowBallRoll = lowestRoll(gengarMoves[0]!.range!)
     expect(shadowBallRoll).toBeGreaterThan(0)
 
-    patchMon(s.state, 1, 0, { hp: 2 * shadowBallRoll })
+    // Gate open (threatened), so the null plan below tests only the first hit's
+    // size against switchInSafety.
+    patchMon(s.state, 0, 0, { hp: 80 })
+    patchMon(s.state, 1, 0, { hp: 2 * shadowBallRoll, maxHp: 2 * shadowBallRoll })
 
     const view = readPredictions(s, DEFAULT_SAFETY_PCT)
     expect(view.predictedMoveId).toBe('MOVE_BODY_SLAM')
     expect(view.predictedAction).not.toBeNull()
+    expect(view.threatened).toBe(true)
 
     const genes: TeamGenes = {
       ...DEFAULT_TEAM_GENES,
@@ -313,11 +327,14 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
       42,
     )
 
-    // Patch foe Machamp HP so plan fires
+    // Patch foe Machamp HP so plan fires, and our Snorlax so the gate is open.
+    patchMon(s1.state, 0, 0, { hp: 80 })
+    patchMon(s2.state, 0, 0, { hp: 80 })
     patchMon(s1.state, 1, 0, { hp: 50 })
     patchMon(s2.state, 1, 0, { hp: 50 })
 
     const view = readPredictions(s1, DEFAULT_SAFETY_PCT)
+    expect(view.threatened).toBe(true)
     const genes: TeamGenes = {
       ...DEFAULT_TEAM_GENES,
       purposeFlags: onlyPurpose('doubleSwitch'),
@@ -340,6 +357,8 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
       [playerCelebrateLead, playerGengarCounter, playerGengarCounter],
       [foeMachamp],
     )
+    // Gate open (threatened), so the flag is the only thing suppressing the rule.
+    patchMon(s.state, 0, 0, { hp: 80 })
     patchMon(s.state, 1, 0, { hp: 50 })
 
     const genes: TeamGenes = {
@@ -364,6 +383,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
       [playerCelebrateLead, playerGengarCounter, playerGengarCounter],
       [foeMachamp],
     )
+    patchMon(sIsolated.state, 0, 0, { hp: 80 })
     patchMon(sIsolated.state, 1, 0, { hp: 50 })
     const layerIsolated = createTeamLayer({
       roles: ['attacker', 'attacker', 'attacker'],
@@ -391,5 +411,316 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     ])
     expect(DEFAULT_TEAM_GENES.purposeOrder).toEqual([...TEAM_PURPOSES])
     expect(DEFAULT_TEAM_GENES.purposeFlags.doubleSwitch).toBe(true)
+  })
+
+  it('case A: does not fire when the active mon KOs in two, isolated from speed', () => {
+    const playerSnorlaxBodySlam: PlayerMonSpec = {
+      species: 'SPECIES_SNORLAX',
+      level: 50,
+      moves: ['MOVE_BODY_SLAM'],
+    }
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const s = session(
+      [playerSnorlaxBodySlam, playerGengarCounter, playerGengarCounter],
+      [foeMachamp],
+    )
+    // Gate input: our slower Snorlax is threatened by Body Slam at 80 HP.
+    patchMon(s.state, 0, 0, { hp: 80 })
+
+    // Snorlax's Body Slam onto their Machamp: worst roll 63 (2 * 63 = 126).
+    const sub = stateWithReserve(s.state, 0, s.state.sides[0].party[0]!, 0)
+    const probe = cloneSession({ ...s, state: sub }, 0)
+    const bodySlams = evaluateMoves(probe, null).filter((m) => m.moveId === 'MOVE_BODY_SLAM')
+    expect(bodySlams.length).toBeGreaterThan(0)
+    const snorlaxLowest = lowestRoll(bodySlams[0]!.range!)
+    expect(snorlaxLowest).toBe(63)
+    expect(2 * snorlaxLowest).toBe(126)
+    patchMon(s.state, 1, 0, { hp: 2 * snorlaxLowest })
+
+    const view = readPredictions(s, DEFAULT_SAFETY_PCT)
+    expect(view.threatened).toBe(true)
+    const stay = stayTest(s, view)
+    expect(stay.stay).toBe(false) // a one-hit KO is not possible
+
+    const genes: TeamGenes = {
+      ...DEFAULT_TEAM_GENES,
+      purposeFlags: onlyPurpose('doubleSwitch'),
+    }
+    // At 126 HP the worst roll doubled reaches their HP: the gate is false even
+    // though Snorlax is slower than their Machamp.
+    expect(planDoubleSwitch(s, view, genes)).toBeNull()
+
+    // Control: one more HP takes the two-hit KO off the table and the plan
+    // appears; only the gate input differs, and the bench is still a counter.
+    patchMon(s.state, 1, 0, { hp: 2 * snorlaxLowest + 1 })
+    const controlView = readPredictions(s, DEFAULT_SAFETY_PCT)
+    expect(controlView.threatened).toBe(true)
+    const bench = scoreBench(s, 1, ['MOVE_BODY_SLAM'], genes.switchInSafety)
+    expect(bench).not.toBeNull()
+    expect(isGoodCounter(s, 1, bench!, s.state.battlers[1]!.mon.hp, controlView.predictedAction)).toBe(true)
+    expect(planDoubleSwitch(s, controlView, genes)).not.toBeNull()
+
+    // Back to the gate-false fixture for the trace assertion.
+    patchMon(s.state, 1, 0, { hp: 2 * snorlaxLowest })
+    const layer = createTeamLayer({
+      roles: ['attacker', 'attacker', 'attacker'],
+      genes,
+    })
+    beginTurn(s)
+    const trace: PolicyTraceEntry[] = []
+    const choice = layer.policy(s, 1, trace)
+    expect(trace.some((t) => t.tags.includes('doubleSwitch'))).toBe(false)
+    expect(choice?.switchTo).toBeUndefined()
+  })
+
+  it('case B: does not fire when the active outspeeds with heavy damage but cannot KO in two', () => {
+    const playerJolteon: PlayerMonSpec = { species: 'SPECIES_JOLTEON', level: 50, moves: ['MOVE_THUNDERBOLT'] }
+    const playerMachampCounter: PlayerMonSpec = {
+      species: 'SPECIES_MACHAMP',
+      level: 50,
+      moves: ['MOVE_CLOSE_COMBAT'],
+    }
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const s = session([playerJolteon, playerGengarCounter, playerMachampCounter], [foeMachamp])
+
+    const sub = stateWithReserve(s.state, 0, s.state.sides[0].party[0]!, 0)
+    const probe = cloneSession({ ...s, state: sub }, 0)
+    const thunderbolts = evaluateMoves(probe, null).filter((m) => m.moveId === 'MOVE_THUNDERBOLT')
+    expect(thunderbolts.length).toBeGreaterThan(0)
+    const tbLow = lowestRoll(thunderbolts[0]!.range!)
+    const tbMean = meanRoll(thunderbolts[0]!.range!)
+    expect(tbLow).toBe(78)
+    expect(tbMean).toBe(84.6875)
+    expect(2 * tbLow).toBe(156)
+    expect(2 * tbMean).toBe(169.375)
+
+    const view = readPredictions(s, DEFAULT_SAFETY_PCT)
+    expect(view.predictedMoveId).toBe('MOVE_BODY_SLAM')
+    // 2 * 78 = 156 < 165 (no two-hit KO) but 2 * 84.6875 = 169.375 >= 165.
+    expect(s.state.battlers[1]!.mon.hp).toBe(165)
+    expect(2 * tbLow).toBeLessThan(s.state.battlers[1]!.mon.hp)
+    expect(2 * tbMean).toBeGreaterThanOrEqual(s.state.battlers[1]!.mon.hp)
+
+    const genes: TeamGenes = {
+      ...DEFAULT_TEAM_GENES,
+      switchInSafety: 50,
+      purposeFlags: onlyPurpose('doubleSwitch'),
+    }
+    expect(planDoubleSwitch(s, view, genes)).toBeNull()
+
+    // The bench is otherwise a valid counter: Machamp takes Body Slam for
+    // 58/165 and KOs in two with Close Combat.
+    const bench = scoreBench(s, 2, ['MOVE_BODY_SLAM'], 50)
+    expect(bench).not.toBeNull()
+    expect(isGoodCounter(s, 2, bench!, s.state.battlers[1]!.mon.hp, view.predictedAction)).toBe(true)
+
+    // Control: at 175 HP, 2 * 84.6875 = 169.375 < 175, so the outspeed is not
+    // heavy; only the active's outspeed remains and the gate opens.
+    patchMon(s.state, 1, 0, { hp: 175, maxHp: 175 })
+    const controlView = readPredictions(s, DEFAULT_SAFETY_PCT)
+    expect(2 * tbMean).toBeLessThan(s.state.battlers[1]!.mon.hp)
+    expect(planDoubleSwitch(s, controlView, genes)).not.toBeNull()
+  })
+
+  it('case C: a mon that just switched in and is winning does not switch out again', () => {
+    const playerMachampCounter: PlayerMonSpec = {
+      species: 'SPECIES_MACHAMP',
+      level: 50,
+      moves: ['MOVE_CLOSE_COMBAT'],
+    }
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const s = session(
+      [playerCelebrateLead, playerGengarCounter, playerGengarCounter, playerMachampCounter],
+      [foeMachamp],
+    )
+    patchMon(s.state, 0, 0, { hp: 80 })
+
+    // Gengar's Shadow Ball onto Machamp: worst roll 88, mean 95.5625.
+    const sub = stateWithReserve(s.state, 0, s.state.sides[0].party[1]!, 1)
+    const probe = cloneSession({ ...s, state: sub }, 0)
+    const shadowBalls = evaluateMoves(probe, null).filter((m) => m.moveId === 'MOVE_SHADOW_BALL')
+    expect(shadowBalls.length).toBeGreaterThan(0)
+    const sbLow = lowestRoll(shadowBalls[0]!.range!)
+    const sbMean = meanRoll(shadowBalls[0]!.range!)
+    expect(sbLow).toBe(88)
+    expect(sbMean).toBe(95.5625)
+    expect(2 * sbLow).toBe(176)
+
+    const genes: TeamGenes = {
+      ...DEFAULT_TEAM_GENES,
+      switchInSafety: 50,
+      purposeFlags: onlyPurpose('doubleSwitch'),
+    }
+    patchMon(s.state, 1, 0, { hp: 2 * sbLow, maxHp: 2 * sbLow })
+    const view1 = readPredictions(s, DEFAULT_SAFETY_PCT)
+    expect(view1.threatened).toBe(true)
+    expect(planDoubleSwitch(s, view1, genes)).not.toBeNull()
+
+    const layer = createTeamLayer({
+      roles: ['attacker', 'attacker', 'attacker', 'attacker'],
+      genes,
+    })
+    beginTurn(s)
+    const trace: PolicyTraceEntry[] = []
+    const choice = layer.policy(s, 1, trace)
+    expect(choice).not.toBeNull()
+    expect(choice!.action.action).toBe('SWITCH')
+    expect(trace[0]!.tags).toEqual(['team', 'doubleSwitch'])
+    s.state.battlers[0]!.monToSwitchIntoId = choice!.switchTo ?? PARTY_SIZE
+    stepTurn(s, choice!.action)
+    const activeSlot = s.state.battlers[0]!.partyIndex
+    expect(activeSlot).not.toBe(0)
+    expect(s.state.battlers[1]!.mon.hp).toBe(176)
+
+    beginTurn(s)
+    const activeProbe = cloneSession(
+      { ...s, state: stateWithReserve(s.state, 0, s.state.sides[0].party[activeSlot]!, activeSlot) },
+      0,
+    )
+    const activeRolls = evaluateMoves(activeProbe, null).filter((m) => m.moveId === 'MOVE_SHADOW_BALL')
+    expect(activeRolls.length).toBeGreaterThan(0)
+    const activeLow = lowestRoll(activeRolls[0]!.range!)
+    const activeMean = meanRoll(activeRolls[0]!.range!)
+    // Gate false: 2 * 88 = 176 reaches their HP, a two-hit KO.
+    expect(2 * activeLow).toBeGreaterThanOrEqual(s.state.battlers[1]!.mon.hp)
+
+    const view2 = readPredictions(s, DEFAULT_SAFETY_PCT)
+    expect(stayTest(s, view2).stay).toBe(false)
+    expect(planDoubleSwitch(s, view2, genes)).toBeNull()
+
+    const trace2: PolicyTraceEntry[] = []
+    const choice2 = layer.policy(s, 2, trace2)
+    expect(trace2.some((t) => t.tags.includes('doubleSwitch'))).toBe(false)
+    expect(choice2?.switchTo).toBeUndefined()
+
+    // Control: only the gate input changes. At 192 HP, 2 * 88 = 176 < 192 (no
+    // two-hit KO) and 2 * 95.5625 = 191.125 < 192 (no heavy outspeed), so the
+    // active only outspeeds and the gate opens; the bench counter still exists.
+    patchMon(s.state, 1, 0, { hp: 192, maxHp: 192 })
+    const controlView = readPredictions(s, DEFAULT_SAFETY_PCT)
+    expect(2 * activeLow).toBeLessThan(s.state.battlers[1]!.mon.hp)
+    expect(2 * activeMean).toBeLessThan(s.state.battlers[1]!.mon.hp)
+    const control = planDoubleSwitch(s, controlView, genes)
+    expect(control).not.toBeNull()
+    expect(control!.firstSlot).not.toBe(activeSlot)
+  })
+
+  it('case D: re-decides from the new live state on the second turn', () => {
+    const playerMachampCounter: PlayerMonSpec = {
+      species: 'SPECIES_MACHAMP',
+      level: 50,
+      moves: ['MOVE_CLOSE_COMBAT'],
+    }
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const s = session(
+      [playerCelebrateLead, playerGengarCounter, playerGengarCounter, playerMachampCounter],
+      [foeMachamp],
+    )
+    patchMon(s.state, 0, 0, { hp: 80 })
+
+    const sub = stateWithReserve(s.state, 0, s.state.sides[0].party[1]!, 1)
+    const probe = cloneSession({ ...s, state: sub }, 0)
+    const shadowBalls = evaluateMoves(probe, null).filter((m) => m.moveId === 'MOVE_SHADOW_BALL')
+    expect(shadowBalls.length).toBeGreaterThan(0)
+    const sbLow = lowestRoll(shadowBalls[0]!.range!)
+    const sbMean = meanRoll(shadowBalls[0]!.range!)
+    expect(sbLow).toBe(88)
+    expect(sbMean).toBe(95.5625)
+
+    const genes: TeamGenes = {
+      ...DEFAULT_TEAM_GENES,
+      switchInSafety: 50,
+      purposeFlags: onlyPurpose('doubleSwitch'),
+    }
+    patchMon(s.state, 1, 0, { hp: 2 * sbLow, maxHp: 2 * sbLow })
+    const view1 = readPredictions(s, DEFAULT_SAFETY_PCT)
+    expect(view1.threatened).toBe(true)
+
+    const layer = createTeamLayer({
+      roles: ['attacker', 'attacker', 'attacker', 'attacker'],
+      genes,
+    })
+    beginTurn(s)
+    const trace: PolicyTraceEntry[] = []
+    const choice = layer.policy(s, 1, trace)
+    expect(choice).not.toBeNull()
+    expect(choice!.action.action).toBe('SWITCH')
+    s.state.battlers[0]!.monToSwitchIntoId = choice!.switchTo ?? PARTY_SIZE
+    stepTurn(s, choice!.action)
+    const activeSlot = s.state.battlers[0]!.partyIndex
+    expect(activeSlot).not.toBe(0)
+
+    beginTurn(s)
+    // A different foe move before turn 2: Tackle (Normal) is immune on Gengar.
+    const pp = s.state.sides[1].party[0]!.pp.map(() => 10)
+    patchMon(s.state, 1, 0, { moves: ['MOVE_TACKLE'], pp, hp: 192, maxHp: 192 })
+    const view2 = readPredictions(s, DEFAULT_SAFETY_PCT)
+    expect(view2.predictedMoveId).toBe('MOVE_TACKLE')
+    expect(view2.threatened).toBe(false)
+
+    // Gate inputs for the new active mon: 2 * 88 = 176 < 192 (no two-hit KO)
+    // and 2 * 95.5625 = 191.125 < 192 (no heavy outspeed); it only outspeeds.
+    const activeProbe = cloneSession(
+      { ...s, state: stateWithReserve(s.state, 0, s.state.sides[0].party[activeSlot]!, activeSlot) },
+      0,
+    )
+    const activeRolls = evaluateMoves(activeProbe, null).filter((m) => m.moveId === 'MOVE_SHADOW_BALL')
+    expect(activeRolls.length).toBeGreaterThan(0)
+    expect(2 * lowestRoll(activeRolls[0]!.range!)).toBeLessThan(s.state.battlers[1]!.mon.hp)
+    expect(2 * meanRoll(activeRolls[0]!.range!)).toBeLessThan(s.state.battlers[1]!.mon.hp)
+    expect(stayTest(s, view2).stay).toBe(false)
+
+    const plan2 = planDoubleSwitch(s, view2, genes)
+    expect(plan2).not.toBeNull()
+    expect(plan2!.secondMoveId).toBe('MOVE_TACKLE')
+    expect(plan2!.secondMoveId).not.toBe('MOVE_BODY_SLAM')
+    expect(plan2!.firstSlot).not.toBe(activeSlot)
+
+    const trace2: PolicyTraceEntry[] = []
+    const choice2 = layer.policy(s, 2, trace2)
+    expect(trace2.some((t) => t.tags.includes('doubleSwitch'))).toBe(true)
+    expect(choice2).not.toBeNull()
+    expect(choice2!.switchTo).toBe(plan2!.firstSlot)
+  })
+
+  it('case E: the gate-false path leaves the live session and RNG unchanged', () => {
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const s1 = session(
+      [playerCelebrateLead, playerGengarCounter, playerGengarCounter],
+      [foeMachamp],
+      {},
+      42,
+    )
+    const s2 = session(
+      [playerCelebrateLead, playerGengarCounter, playerGengarCounter],
+      [foeMachamp],
+      {},
+      42,
+    )
+    patchMon(s1.state, 1, 0, { hp: 50 })
+    patchMon(s2.state, 1, 0, { hp: 50 })
+
+    // Full-HP Celebrate Snorlax cannot KO and is not threatened: gate false.
+    const view = readPredictions(s1, DEFAULT_SAFETY_PCT)
+    expect(view.threatened).toBe(false)
+
+    const genes: TeamGenes = {
+      ...DEFAULT_TEAM_GENES,
+      purposeFlags: onlyPurpose('doubleSwitch'),
+    }
+    const { rng: _r1, ...stateBefore } = s1.state
+    const snapshotBefore = structuredClone(stateBefore)
+
+    expect(planDoubleSwitch(s1, view, genes)).toBeNull()
+
+    const { rng: _r2, ...stateAfter } = s1.state
+    expect(stateAfter).toEqual(snapshotBefore)
+    expect(s1.state.rng.random16()).toBe(s2.state.rng.random16())
+
+    // Control: only the gate input changes (our Snorlax becomes threatened).
+    patchMon(s1.state, 0, 0, { hp: 80 })
+    const controlView = readPredictions(s1, DEFAULT_SAFETY_PCT)
+    expect(controlView.threatened).toBe(true)
+    expect(planDoubleSwitch(s1, controlView, genes)).not.toBeNull()
   })
 })
