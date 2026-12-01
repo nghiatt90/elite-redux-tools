@@ -179,18 +179,15 @@ describe('executeTurn: accuracy check (Cmd_accuracycheck, battle_script_commands
     expect(out.actions[0].missed).toBe(false)
   })
 
-  it('every structural accuracy gap is reported, exactly, for a plain hit with no Pressure/Anticipation/Stockpile', () => {
+  it('every accuracy input is derived, so a plain hit with no Pressure/Anticipation/Stockpile reports none of them as a structural gap', () => {
     const state = battle([{ spe: 200 }, { spe: 50 }], scripted(0))
     const out = executeTurn(state, [useMove(1, TACKLE), null], deps(fixedDamage(10)))
-    // Cycle 103: attackerAccuracyDropBlockedSpecific is no longer a gap -- it is
-    // a derived input (statBuffs.ts's getStatDropBlockType).
-    const remainingStructuralGaps = ['myceliumMightActive']
-    for (const field of remainingStructuralGaps) {
-      expect(out.actions[0].unmodelled.some((u) => u.startsWith(`${field}:`))).toBe(true)
-    }
+    // Cycle s20c2bfc: myceliumMightActive is no longer a gap -- accuracyBridge.ts
+    // derives it from statusEffects.ts's isMyceliumMightActive.
 
-    // Pruned gaps with real writers must never be reported as unmodelled structural gaps
+    // Derived inputs must never be reported as unmodelled structural gaps
     const prunedFields = [
+      'myceliumMightActive',
       'attackerTrepidationNonzero',
       'attackerUsedMicleBerry',
       'attackerAccStage',

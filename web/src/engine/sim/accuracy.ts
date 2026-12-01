@@ -212,10 +212,10 @@ export interface AccuracyInputs {
    * `battlerId == gBattlerAttacker && gHitMarker & HITMARKER_MYCELIUM_MIGHT`.
    * In the real-battle call (Cmd_accuracycheck:1424) battlerAtk IS always
    * gBattlerAttacker, so this collapses to "is the Mycelium Might hit-marker
-   * bit currently set" -- a per-turn engine flag with no sim-state
-   * counterpart (gHitMarker is not modelled), so it is a scenario toggle
-   * supplied directly, the same class of un-derivable per-turn fact as
-   * OffensiveMultiplierContext's `attackerAbilityOn`. */
+   * bit currently set" -- accuracyBridge.ts derives it from
+   * statusEffects.ts's isMyceliumMightActive (the state's
+   * myceliumMightMarker / myceliumMightBattler pair, which turn.ts sets and
+   * clears at the same action boundaries as the C). */
   myceliumMightActive: boolean
   /** Whether the attacker has Mold Breaker active for this hit (battle_util.c:9255,
    * gHitMarker & HITMARKER_MOLD_BREAKER). When not specified, derived via

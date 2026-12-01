@@ -63,7 +63,7 @@ import {
   isBattlerWeatherAffected,
   isSimAbilitySuppressed,
 } from './statBuffs'
-import { isKeenEdgeMove, isStrikerMove } from './statusEffects'
+import { isKeenEdgeMove, isMyceliumMightActive, isStrikerMove } from './statusEffects'
 import { getBattlerBattleMoveTargetFlags, isMegaLauncherBoostedMove } from './moveTargetFlags'
 import { getAbilityStateOf } from './endTurn'
 import { getSingleUseAbilityCounter, setSingleUseAbilityCounter } from './switchInAbility'
@@ -87,17 +87,6 @@ const WEATHER_KIND_FLAGS: Partial<Record<string, number>> = {
   HAIL: WEATHER_HAIL_ANY,
   FOG: WEATHER_FOG_ANY,
   STRONG_WINDS: WEATHER_STRONG_WINDS,
-}
-
-/** Every AccuracyInputs field this bridge cannot honestly derive, because
- * nothing in the turn loop writes the C array it comes from. Declared once,
- * pushed on every call -- same shape as bridge.ts's BATCH1_GAPS, split out
- * per battler role below since attacker/defender fields need different
- * `field` names. */
-function structuralGaps(): BridgeGap[] {
-  return [
-    { field: 'myceliumMightActive', reason: 'NO_SOURCE', detail: 'gHitMarker HITMARKER_MYCELIUM_MIGHT is a per-turn engine flag with no sim-state counterpart' },
-  ]
 }
 
 export interface AccuracyBridgeDeps extends Pick<BridgeDeps, 'grounding' | 'dataContext'> {
@@ -134,7 +123,7 @@ export function buildAccuracyInputs(
   const defender = state.battlers[targetId]
   if (!attacker || !defender) throw new Error(`buildAccuracyInputs: no battler at ${attackerId}/${targetId}`)
 
-  const gaps: BridgeGap[] = [...structuralGaps()]
+  const gaps: BridgeGap[] = []
 
   const move = deps.dataContext.move(moveId)
   if (!move) {
@@ -277,7 +266,11 @@ export function buildAccuracyInputs(
     // Derived: RoundState.usedMicleBerry is written by Micle Berry activation (moveEffects.ts:8837)
     // and cleared by Cmd_accuracycheck (battle_script_commands.c:1383-1384 / turn.ts).
     attackerUsedMicleBerry: attacker.round.usedMicleBerry,
-    myceliumMightActive: false,
+    // IsMyceliumMightActive(battlerAtk) (battle_script_commands.c:1265) ==
+    // `battlerId == gBattlerAttacker && gHitMarker & HITMARKER_MYCELIUM_MIGHT`
+    // (battle_main.c:4249). The sim carries both facts: the marker flag and the
+    // marked attacker (state.myceliumMightMarker / myceliumMightBattler).
+    myceliumMightActive: isMyceliumMightActive(state, attackerId),
     isSuperEffective,
 
     defenderHoldEffect,
