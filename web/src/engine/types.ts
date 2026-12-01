@@ -66,6 +66,10 @@ export interface ConditionBattlerContext {
   hp: number
   maxHp: number
   weight: number // hectograms, ability-adjusted (Heavy Metal etc.) -- v1: raw species weight
+  /** Species base stat total (HP+Atk+Def+SpAtk+SpDef+Spe) of the STAT OWNER --
+   * Rat King's `bst >= 400` gate (abilities.cc:10825). Optional because many
+   * callers build a full literal from facts that don't include base stats. */
+  baseStatTotal?: number
   speed: number // GetBattlerTotalSpeedStat equivalent, post-stage/item/ability
   positiveStatStageCount: number // CountBattlerStatIncreases -- Punishment/Stored Power
   negativeStatStageCount: number // CountBattlerStatDecreases -- Lash Out

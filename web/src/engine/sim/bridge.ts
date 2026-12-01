@@ -479,6 +479,16 @@ export function buildBattlerBattleState(state: BattleState, battlerId: number, r
     hp: mon.hp,
     maxHp: mon.maxHp,
     weight: species?.weight ?? 0,
+    // Rat King's gate (abilities.cc:10825): the STAT OWNER's species BST, same
+    // expression as speedAbilities.ts's own.
+    baseStatTotal: species
+      ? species.baseStats.hp +
+        species.baseStats.atk +
+        species.baseStats.def +
+        species.baseStats.spatk +
+        species.baseStats.spdef +
+        species.baseStats.spe
+      : undefined,
     // Derived, and a real port: turnOrder.ts's GetBattlerTotalSpeedStat.
     speed: getBattlerTotalSpeedStat(state, battlerId, TOTAL_SPEED_FULL, null, deps.turnOrder, deps.statStageRatios),
     positiveStatStageCount: countStages(statStages, true),
