@@ -227,6 +227,7 @@ import type { AbilitySlots } from '../abilities/dispatch'
 import { battlerHasAbility } from '../abilities/dispatch'
 import { isHealingBlocked, isMagicGuardProtected, type EndTurnEffectResult } from './endTurn'
 import { computeBattleOutcome, syncPartyHp } from './outcome'
+import { clearFaintedBattlerCrossLinks } from './statusEffects'
 import { dispatchOnTerrainChange, dispatchOnWeatherChange } from './onWeather'
 import {
   hasFlag,
@@ -487,7 +488,11 @@ function applyWeatherDamage(state: BattleState, battlerId: number, battler: Batt
   battler.mon.hp = next
   syncPartyHp(state, battlerId)
   const fainted = next === 0
-  if (fainted) state.sides[battlerId & 1].faintedCount++
+  if (fainted) {
+    state.sides[battlerId & 1].faintedCount++
+    // FaintClearSetData, battle_main.c:2957-2962 (wrap) and :3009-3017 (Sky Drop).
+    clearFaintedBattlerCrossLinks(state, battlerId)
+  }
   results.push({ battlerId, effect, hpChange: -dmg, fainted })
 }
 
@@ -881,7 +886,11 @@ export function runFieldEndTurnEffects(
       battler.mon.hp = next
       syncPartyHp(state, battlerId)
       const fainted = next === 0
-      if (fainted) state.sides[battlerId & 1].faintedCount++
+      if (fainted) {
+        state.sides[battlerId & 1].faintedCount++
+        // FaintClearSetData, battle_main.c:2957-2962 (wrap) and :3009-3017 (Sky Drop).
+        clearFaintedBattlerCrossLinks(state, battlerId)
+      }
       results.push({ battlerId, effect: 'TOXIC_TERRAIN', hpChange: -dmg, fainted })
       if (outcomeStopsLoop(state)) break
     }

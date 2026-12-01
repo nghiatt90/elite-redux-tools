@@ -35,6 +35,7 @@ import {
   STATUS2_MULTIPLETURNS,
   STATUS2_SUBSTITUTE,
   STATUS2_UPROAR,
+  STATUS2_WRAPPED,
   STATUS3_ON_AIR,
   STATUS3_SEMI_INVULNERABLE,
   STATUS4_FEAR,
@@ -728,6 +729,44 @@ export function releaseSkyDropTargets(state: BattleState, dropperId: number): vo
     target.volatiles.shouldClearSkyDrop = false
     target.statuses3 = clearFlag(target.statuses3, STATUS3_ON_AIR)
   }
+}
+
+/**
+ * The two cross-battler loops FaintClearSetData runs for a battler that faints,
+ * regardless of what dealt the damage (src/battle_main.c, reached from
+ * cleareffectsonfaint in BattleScript_FaintAttacker/FaintTarget):
+ *
+ *   // :2957-2962
+ *   for (i = 0; i < gBattlersCount; i++) {
+ *       if ((gBattleMons[i].status2 & STATUS2_WRAPPED) && *(gBattleStruct->wrappedBy + i) == gActiveBattler)
+ *           gBattleMons[i].status2 &= ~(STATUS2_WRAPPED);
+ *   }
+ *
+ *   // :3009-3017 -- see releaseSkyDropTargets above
+ *   for (i = 0; i < gBattlersCount; i++) {
+ *       if (!gVolatileStructs[i].skyDropped) continue;
+ *       if (gVolatileStructs[i].skyDroppedBy != gActiveBattler) continue;
+ *       gVolatileStructs[i].skyDropped = FALSE;
+ *       gVolatileStructs[i].shouldClearSkyDrop = FALSE;
+ *       gStatuses3[i] &= ~STATUS3_ON_AIR;
+ *   }
+ *
+ * The wrap loop clears only the STATUS2_WRAPPED bit -- wrapTurns/wrapAbility
+ * stay on the wrapped battler -- and the fainting battler's own status2 is not
+ * touched here. Every non-applyDamage faint site must call this, because the C
+ * runs FaintClearSetData for every faint whatever the damage source.
+ */
+export function clearFaintedBattlerCrossLinks(state: BattleState, battlerId: number): void {
+  // battle_main.c:2957-2962.
+  for (let i = 0; i < state.battlersCount; i++) {
+    const wrapped = state.battlers[i]
+    if (!wrapped) continue
+    if (hasFlag(wrapped.mon.status2, STATUS2_WRAPPED) && state.wrappedBy[i] === battlerId) {
+      wrapped.mon.status2 = clearFlag(wrapped.mon.status2, STATUS2_WRAPPED)
+    }
+  }
+  // battle_main.c:3009-3017.
+  releaseSkyDropTargets(state, battlerId)
 }
 
 /**
