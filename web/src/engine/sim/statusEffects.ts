@@ -500,8 +500,8 @@ export function isMyceliumMightActive(
 }
 
 /**
- * Sets the Mycelium Might hit marker and attacker for out-of-turn probe evaluations,
- * mirroring AI move evaluation (src/battle_ai_new.c:79-81).
+ * Player-policy probe: sets the Mycelium Might marker as HandleAction_UseMove would
+ * for this attacker (src/battle_util.c:255), with gBattlerAttacker = attackerId.
  * Returns a shallow copy and does not mutate the input state.
  */
 export function withMyceliumMightMarker(
