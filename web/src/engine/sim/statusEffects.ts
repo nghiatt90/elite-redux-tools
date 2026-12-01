@@ -44,6 +44,19 @@ import {
   STATUS_FIELD_PSYCHIC_TERRAIN,
   STATUS_FIELD_TOXIC_TERRAIN,
   STATUS_FIELD_TERRAIN_ANY,
+  MOVE_EFFECT_SLEEP,
+  MOVE_EFFECT_POISON,
+  MOVE_EFFECT_BURN,
+  MOVE_EFFECT_FREEZE,
+  MOVE_EFFECT_PARALYSIS,
+  MOVE_EFFECT_TOXIC,
+  MOVE_EFFECT_FROSTBITE,
+  MOVE_EFFECT_BLEED,
+  MOVE_EFFECT_CONFUSION,
+  MOVE_EFFECT_FLINCH,
+  MOVE_EFFECT_TRI_ATTACK,
+  MOVE_EFFECT_NIGHTMARE,
+  MOVE_EFFECT_ENRAGE,
   MOVE_EFFECT_WRAP,
   WEATHER_SANDSTORM_ANY,
   clearFlag,
@@ -91,19 +104,13 @@ export const CHECK_REDIRECTION = 1 << 12
 
 export type StatusCheck = number
 
-// MoveEffectEnum, pipeline/.upstream/er-config/MoveEffect.proto
-export const MOVE_EFFECT_NONE = 0
-export const MOVE_EFFECT_SLEEP = 1
-export const MOVE_EFFECT_POISON = 2
-export const MOVE_EFFECT_BURN = 3
-export const MOVE_EFFECT_FREEZE = 4
-export const MOVE_EFFECT_PARALYSIS = 5
-export const MOVE_EFFECT_TOXIC = 6
-export const MOVE_EFFECT_FROSTBITE = 7
-export const MOVE_EFFECT_BLEED = 8
-export const MOVE_EFFECT_CONFUSION = 9
-export const MOVE_EFFECT_FLINCH = 10
-export const MOVE_EFFECT_TRI_ATTACK = 11
+// MoveEffectEnum, pipeline/.upstream/er-config/MoveEffect.proto. The status-effect
+// values (NONE/SLEEP/POISON/BURN/FREEZE/PARALYSIS/TOXIC/FROSTBITE/BLEED/CONFUSION/
+// FLINCH/TRI_ATTACK/NIGHTMARE/ENRAGE) are defined in ./constants -- a leaf module --
+// and re-exported at the bottom of this file: moveEffects.ts, moveEnd.ts and turn.ts
+// build module-load tables from them, and a re-export read during the
+// statusEffects -> statBuffs -> moveEffects -> statusEffects cycle can be undefined,
+// which silently dropped every secondary status.
 export const MOVE_EFFECT_ATK_PLUS_1 = 17
 export const MOVE_EFFECT_DEF_PLUS_1 = 18
 export const MOVE_EFFECT_SPD_PLUS_1 = 19
@@ -119,7 +126,6 @@ export const MOVE_EFFECT_SP_DEF_MINUS_1 = 28
 export const MOVE_EFFECT_ACC_MINUS_1 = 29
 export const MOVE_EFFECT_EVS_MINUS_1 = 30
 export const MOVE_EFFECT_PREVENT_ESCAPE = 34
-export const MOVE_EFFECT_NIGHTMARE = 35
 // pipeline/.upstream/er-config/MoveEffect.proto:47: MOVE_EFFECT_ALL_STATS_UP = 36;
 export const MOVE_EFFECT_ALL_STATS_UP = 36
 export const MOVE_EFFECT_ATK_PLUS_2 = 41
@@ -142,8 +148,27 @@ export const MOVE_EFFECT_DISABLE = 75
 export const MOVE_EFFECT_SALT_CURE = 77
 export const MOVE_EFFECT_SYRUP = 85
 export const MOVE_EFFECT_YAWN = 89
-export const MOVE_EFFECT_ENRAGE = 98
 export const MOVE_EFFECT_DRENCH = 99
+
+// Defined in constants.ts (a leaf module) so moveEffects.ts / moveEnd.ts / turn.ts can
+// build their module-load tables without the cycle leaving them undefined; re-exported
+// here for the existing importers. pipeline/.upstream/er-config/MoveEffect.proto:11-22, 46, 108
+export {
+  MOVE_EFFECT_NONE,
+  MOVE_EFFECT_SLEEP,
+  MOVE_EFFECT_POISON,
+  MOVE_EFFECT_BURN,
+  MOVE_EFFECT_FREEZE,
+  MOVE_EFFECT_PARALYSIS,
+  MOVE_EFFECT_TOXIC,
+  MOVE_EFFECT_FROSTBITE,
+  MOVE_EFFECT_BLEED,
+  MOVE_EFFECT_CONFUSION,
+  MOVE_EFFECT_FLINCH,
+  MOVE_EFFECT_TRI_ATTACK,
+  MOVE_EFFECT_NIGHTMARE,
+  MOVE_EFFECT_ENRAGE,
+} from './constants'
 
 // include/constants/battle.h:456
 export const PRIMARY_STATUS_MOVE_EFFECT = MOVE_EFFECT_BLEED

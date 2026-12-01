@@ -109,6 +109,20 @@ import {
   WEATHER_PRIMAL_ANY,
   WEATHER_SANDSTORM_ANY,
   MOVE_EFFECT_WRAP,
+  // Status MoveEffectEnum values: from the leaf ./constants module, not re-exported
+  // through ./statusEffects, because ON_EITHER_CONTACT_STATUS and ATE_ON_HIT_STATUS
+  // below are built at module load and a re-export read during the import cycle is
+  // undefined. pipeline/.upstream/er-config/MoveEffect.proto:11-22, 46, 108
+  MOVE_EFFECT_SLEEP,
+  MOVE_EFFECT_POISON,
+  MOVE_EFFECT_BURN,
+  MOVE_EFFECT_PARALYSIS,
+  MOVE_EFFECT_TOXIC,
+  MOVE_EFFECT_FROSTBITE,
+  MOVE_EFFECT_BLEED,
+  MOVE_EFFECT_CONFUSION,
+  MOVE_EFFECT_FLINCH,
+  MOVE_EFFECT_ENRAGE,
   STATUS1_ANY,
   STATUS4_FEAR,
   clearFlag,
@@ -139,16 +153,6 @@ import {
   CHECK_POISON,
   CHECK_RESTRICTING,
   CHECK_SLEEP,
-  MOVE_EFFECT_BLEED,
-  MOVE_EFFECT_BURN,
-  MOVE_EFFECT_CONFUSION,
-  MOVE_EFFECT_ENRAGE,
-  MOVE_EFFECT_FLINCH,
-  MOVE_EFFECT_FROSTBITE,
-  MOVE_EFFECT_PARALYSIS,
-  MOVE_EFFECT_POISON,
-  MOVE_EFFECT_SLEEP,
-  MOVE_EFFECT_TOXIC,
   SET_STATE_ON_EFFECT_ABILITIES,
   applyAttractEffect,
   applyDrenchEffect,
@@ -1488,13 +1492,17 @@ const CONTACT_COUNTERATTACKS: Record<string, readonly [string, number]> = {
  * ON_EITHER abilities that run on both sides of a contact hit (abilities.cc ON_EITHER_ABILITY, :54): `can` is the CanX predicate on the victim, `chance` the
  * Random() % 100 bound. Defender and attacker halves share the table; AbilityStatusEffectSafe(effect, battler, opponent) makes the holder the inflicter.
  */
-const ON_EITHER_CONTACT_STATUS: Record<
+export const ON_EITHER_CONTACT_STATUS: Record<
   string,
   { effect: number; can: (state: BattleState, victimId: number, sourceId: number, deps: StatusDeps) => boolean; chance: number }
 > = {
-  ABILITY_SPIKE_ARMOR: { effect: MOVE_EFFECT_BLEED, can: canBleed, chance: 30 }, // src/abilities.cc:6798-6806
-  ABILITY_FRAGRANT_DAZE: { effect: MOVE_EFFECT_CONFUSION, can: canBeConfused, chance: 30 }, // src/abilities.cc:7792-7800
-  ABILITY_HYPNOTIC_TOUCH: { effect: MOVE_EFFECT_SLEEP, can: canSleep, chance: 20 }, // src/abilities.cc:11267-11275
+  // The predicates live in statusEffects.ts, which the import cycle can enter before
+  // this table is built; a bare function reference captured at module load would be
+  // the undefined one, so each entry reads the import at call time. Argument order is
+  // the predicates' own: (state, battlerId, attackerId, deps).
+  ABILITY_SPIKE_ARMOR: { effect: MOVE_EFFECT_BLEED, can: (st, victim, source, deps) => canBleed(st, victim, source, deps), chance: 30 }, // src/abilities.cc:6798-6806
+  ABILITY_FRAGRANT_DAZE: { effect: MOVE_EFFECT_CONFUSION, can: (st, victim, source, deps) => canBeConfused(st, victim, source, deps), chance: 30 }, // src/abilities.cc:7792-7800
+  ABILITY_HYPNOTIC_TOUCH: { effect: MOVE_EFFECT_SLEEP, can: (st, victim, source, deps) => canSleep(st, victim, source, deps), chance: 20 }, // src/abilities.cc:11267-11275
 }
 
 export interface MoveEndAbilitiesContext {
@@ -3527,7 +3535,7 @@ type AteStatusSpec = {
 }
 
 /** abilities.cc "-ate" status abilities: attacker type == move type -> 10% status on the target. */
-const ATE_ON_HIT_STATUS: Record<string, AteStatusSpec> = {
+export const ATE_ON_HIT_STATUS: Record<string, AteStatusSpec> = {
   ABILITY_HYDRATE: { type: 'WATER', effect: 'DRENCH', can: (st, a, t, d) => canBeDrenched(st, t, a, d) },
   ABILITY_PIXILATE: { type: 'FAIRY', effect: 'ATTRACT', can: (st, a, t, d) => canInfatuate(st, a, t, d) },
   ABILITY_STRIKER_PIXILATE: { type: 'FAIRY', effect: 'ATTRACT', can: (st, a, t, d) => canInfatuate(st, a, t, d) },

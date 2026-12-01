@@ -457,6 +457,26 @@ export const BATTLE_EVENTS_MAX_REGISTERABLE = 16
 export const EXEC_BATTLE_EVENTS_ALL_CLEAR = 0
 export const EXEC_BATTLE_EVENTS_NEEDS_SCRIPT_CALL = 1
 
+// pipeline/.upstream/er-config/MoveEffect.proto:11-22, 46, 108. These live here, in
+// the leaf module, because moveEffects/moveEnd/turn build module-load tables from them
+// and ./statusEffects sits inside an import cycle with those files: entering the cycle
+// from statusEffects' side evaluated the tables while statusEffects' own bindings were
+// still unpopulated, so every value came out undefined and no secondary status rolled.
+export const MOVE_EFFECT_NONE = 0
+export const MOVE_EFFECT_SLEEP = 1
+export const MOVE_EFFECT_POISON = 2
+export const MOVE_EFFECT_BURN = 3
+export const MOVE_EFFECT_FREEZE = 4
+export const MOVE_EFFECT_PARALYSIS = 5
+export const MOVE_EFFECT_TOXIC = 6
+export const MOVE_EFFECT_FROSTBITE = 7
+export const MOVE_EFFECT_BLEED = 8
+export const MOVE_EFFECT_CONFUSION = 9
+export const MOVE_EFFECT_FLINCH = 10
+export const MOVE_EFFECT_TRI_ATTACK = 11
+export const MOVE_EFFECT_NIGHTMARE = 35
+export const MOVE_EFFECT_ENRAGE = 98
+
 // pipeline/.upstream/er-config/MoveEffect.proto:28-41, 47, 52-65
 export const MOVE_EFFECT_ATK_PLUS_1 = 17
 export const MOVE_EFFECT_DEF_PLUS_1 = 18

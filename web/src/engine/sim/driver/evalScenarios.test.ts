@@ -51,7 +51,12 @@ const PLAYER = {
   item: 'ITEM_NONE',
 }
 
-const WEAK_MOVES = ['MOVE_PECK', 'MOVE_EMBER', 'MOVE_MUD_SLAP']
+// No secondary effect: Elite Redux's Ember is EFFECT_BURN_HIT at effectChance 100
+// (data/v2.65beta/moves.json), so it was only a "weak attack" while
+// SECONDARY_MOVE_EFFECT_MAP was undefined and the burn never rolled. It is now a
+// 100%-burn move and outscores every status scenario, so the third attack is Tackle
+// (effect null, effectChance 0).
+const WEAK_MOVES = ['MOVE_PECK', 'MOVE_TACKLE', 'MOVE_MUD_SLAP']
 
 function foeMon(species: string, ability: string, moves: string[]): TrainerMonData {
   return {

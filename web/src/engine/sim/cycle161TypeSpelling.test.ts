@@ -161,13 +161,16 @@ describe('cycle 161 - Reverbate reads the loader bare type', () => {
 
   it('a non-Normal move does not get SOUND (negative)', () => {
     // Ember is FIRE (`moves.json` -> loader `type: 'FIRE'`), so the Reverbate CHECK is false and
-    // Loud Bang's `random16() % 2` is never drawn: only the accuracy roll remains.
+    // Loud Bang's `random16() % 2` is never drawn. Ember's own EFFECT_BURN_HIT secondary does
+    // draw: effectChance 100 (moves.json), so Cmd_seteffectwithchance takes one `Random() % 100`
+    // after the accuracy roll. Two draws, not one -- the old count of 1 was measured while
+    // SECONDARY_MOVE_EFFECT_MAP was undefined and the burn never rolled (cycle ce1).
     const rng = scriptedRng([0])
     const state = battle(monFor('SPECIES_MUDKIP', { abilities: reverbateLoudBang }), defender(), rng)
     executeTurn(state, [useMove(1, 'MOVE_EMBER'), null], loopDeps(state, fixedDamage(20)))
 
     expect(hasFlag(state.battlers[1]!.mon.status2, STATUS2_CONFUSION)).toBe(false)
-    expect(rng.calls).toBe(1)
+    expect(rng.calls).toBe(2)
   })
 })
 

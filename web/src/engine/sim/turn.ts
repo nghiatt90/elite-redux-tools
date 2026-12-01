@@ -238,6 +238,18 @@ import {
   WEATHER_RAIN_ANY,
   MOVE_EFFECT_ATK_PLUS_1,
   MOVE_EFFECT_EVS_PLUS_1,
+  // Status MoveEffectEnum values and the minus-1 stat drops: from the leaf ./constants
+  // module, not re-exported through ./statusEffects or ./statBuffs, because
+  // PROTECT_LIKE_MOVE_EFFECTS below is built at module load and a re-export read during
+  // the import cycle is undefined. pipeline/.upstream/er-config/MoveEffect.proto:11-22, 46, 108
+  MOVE_EFFECT_POISON,
+  MOVE_EFFECT_BURN,
+  MOVE_EFFECT_BLEED,
+  MOVE_EFFECT_PARALYSIS,
+  MOVE_EFFECT_ATK_MINUS_1,
+  MOVE_EFFECT_DEF_MINUS_1,
+  MOVE_EFFECT_SPD_MINUS_1,
+  MOVE_EFFECT_SP_DEF_MINUS_1,
   MOVE_UNSET,
 } from './constants'
 import { canBattlerEscape, isAbilityPreventingEscape, type EscapeDeps } from './escape'
@@ -259,10 +271,6 @@ import {
   isBattlerWeatherAffected,
   isSimAbilitySuppressed,
   isUnnerveAbilityOnOpposingSide,
-  MOVE_EFFECT_ATK_MINUS_1,
-  MOVE_EFFECT_DEF_MINUS_1,
-  MOVE_EFFECT_SP_DEF_MINUS_1,
-  MOVE_EFFECT_SPD_MINUS_1,
   STAT_BUFF_UPDATE_MOVE_EFFECT,
   runReactiveAbilityEffects,
 } from './statBuffs'
@@ -274,10 +282,6 @@ import {
   isKeenEdgeMove,
   isPowderImmune,
   isPreventableSecondaryEffect,
-  MOVE_EFFECT_BLEED,
-  MOVE_EFFECT_BURN,
-  MOVE_EFFECT_PARALYSIS,
-  MOVE_EFFECT_POISON,
   PRIMARY_STATUS_MOVE_EFFECT,
   releaseSkyDropTargets,
   testSheerForceFlag,
@@ -1409,7 +1413,7 @@ export function isBattlerProtected(
  * Armor's STAT_BUFF_ALLOW_PTR (:2774) is not applied, as in
  * applySecondaryMoveEffects.
  */
-const PROTECT_LIKE_MOVE_EFFECTS: Record<string, number> = {
+export const PROTECT_LIKE_MOVE_EFFECTS: Record<string, number> = {
   MOVE_BANEFUL_BUNKER: MOVE_EFFECT_POISON,
   MOVE_SILK_TRAP: MOVE_EFFECT_SPD_MINUS_1,
   MOVE_TANGLING_HUSK: MOVE_EFFECT_SPD_MINUS_1,
