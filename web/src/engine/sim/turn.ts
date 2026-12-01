@@ -655,6 +655,8 @@ export interface TurnLoopDeps {
    * Optional for the same reason as `replacement`; a Stealth Rock switch-in
    * without it is gapped rather than guessed. */
   hazardTypes?: HazardTypeDeps
+  /** Look-ahead clone hook: called once at action phase end, before end-of-turn ladders. */
+  onActionsEnd?: () => void
 }
 
 /** Assembles the TurnOrderContext the loop actually runs with: the caller's
@@ -5967,6 +5969,8 @@ export function executeTurn(state: BattleState, actions: (ChosenAction | null)[]
       lastBattler.lastHitByType = null
     }
   }
+
+  deps.onActionsEnd?.()
 
   // BattleTurnPassed, battle_main.c:3465-3481: TurnValuesCleanUp(TRUE), then
   // DoFieldEndTurnEffects (fieldEndTurn.ts) and DoBattlerEndTurnEffects

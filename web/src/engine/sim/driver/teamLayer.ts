@@ -728,6 +728,7 @@ export type FodderHook = 'onDefender' | 'onAbsorb' | 'onDisguise' | 'onRevive'
  * contact / 20% otherwise, abilities.cc:1126-1134) need several rolls; 32 matches
  * the "several seeds" idea of rolePolicy.ts's secondTurnRunSafe seed loop. */
 export const FODDER_ABILITY_SEEDS = 32
+const DEFAULT_FODDER_SEEDS: readonly number[] = Array.from({ length: FODDER_ABILITY_SEEDS }, (_, i) => i)
 
 /** onAbsorb ids, transcribed from data/v2.65beta/abilityHooks.json. Every one is
  * handled by absorb.ts's applyAbsorbEffect (HEAL / STAT / FLASH_FIRE / EVAPORATE),
@@ -1049,26 +1050,45 @@ function evaluateFodderCandidate(
   candidate: FodderCandidate,
   view: PredictionView,
   action: ChosenAction,
+  seeds: readonly number[] = DEFAULT_FODDER_SEEDS,
 ): { usable: boolean; missing: string | null } {
   const withoutReserve = reserveWithoutAbility(reserve, candidate.abilityId)
   const theirIndex = session.state.battlers[1]?.partyIndex ?? 0
   let missing: string | null = null
-  for (let seed = 0; seed < FODDER_ABILITY_SEEDS; seed++) {
+  for (const seed of seeds) {
+    const withSnap: BattleSession[] = []
     const withProbe = fodderProbe(session, slot, reserve, seed)
+    withProbe.turnDeps = {
+      ...withProbe.turnDeps,
+      onActionsEnd: () => {
+        withSnap[0] = cloneSession(withProbe, seed)
+      },
+    }
     const withResult = stepTurn(withProbe, null, structuredClone(action))
     // The WITHOUT run is stepped too, on the same seed with its own action copy:
     // otherwise everything the predicted turn does by itself (the foe's recoil or
     // Life Orb damage, its own self stat drops, end-of-turn status damage, our
     // heals, weather) would read as a gain of the ability under test.
+    const withoutSnap: BattleSession[] = []
     const withoutProbe = fodderProbe(session, slot, withoutReserve, seed)
+    withoutProbe.turnDeps = {
+      ...withoutProbe.turnDeps,
+      onActionsEnd: () => {
+        withoutSnap[0] = cloneSession(withoutProbe, seed)
+      },
+    }
     stepTurn(withoutProbe, null, structuredClone(action))
-    if (hasFodderBenefit(withProbe, withoutProbe, {
-      slot,
-      theirIndex,
-      hook: candidate.hook,
-      abilitySlotIndex: candidate.slotIndex,
-      predictedMoveId: view.predictedMoveId,
-    })) {
+    if (
+      withSnap[0] &&
+      withoutSnap[0] &&
+      hasFodderBenefit(withSnap[0], withoutSnap[0], {
+        slot,
+        theirIndex,
+        hook: candidate.hook,
+        abilitySlotIndex: candidate.slotIndex,
+        predictedMoveId: view.predictedMoveId,
+      })
+    ) {
       return { usable: true, missing: null }
     }
     const note = withResult.unmodelled.find((line) => line.includes(candidate.abilityId))
@@ -1089,6 +1109,7 @@ export function fodderAbilityTriggers(
   session: BattleSession,
   slot: number,
   view: PredictionView,
+  seeds: readonly number[] = DEFAULT_FODDER_SEEDS,
 ): FodderAbilityTriggers {
   const reserve = session.state.sides[0].party[slot]
   if (!reserve || reserve.speciesId === null || reserve.hp <= 0) return { usable: [], gaps: [] }
@@ -1113,7 +1134,7 @@ export function fodderAbilityTriggers(
       continue
     }
     if (!hasPrediction) continue
-    const result = evaluateFodderCandidate(session, slot, reserve, candidate, view, action as ChosenAction)
+    const result = evaluateFodderCandidate(session, slot, reserve, candidate, view, action as ChosenAction, seeds)
     if (result.usable) {
       if (!usable.includes(candidate.abilityId)) usable.push(candidate.abilityId)
     } else if (result.missing) {
@@ -1226,23 +1247,25 @@ export function compareUsefulness(a: MonUsefulness, b: MonUsefulness): number {
   return 0
 }
 
-function rankBenchFodder(
+export function rankBenchFodder(
   session: BattleSession,
   slots: readonly number[],
   view: PredictionView,
 ): number[] {
+  if (slots.length <= 1) return slots.slice()
   // Compute the trigger ONCE per slot, not inside the sort comparator: each one
   // runs the probe over seeds, so a comparator call would multiply the cost.
   const trigger = new Map<number, boolean>()
-  for (const slot of slots) trigger.set(slot, fodderAbilityTrigger(session, slot, view))
+  const usefulness = new Map<number, MonUsefulness>()
+  for (const slot of slots) {
+    trigger.set(slot, fodderAbilityTrigger(session, slot, view))
+    usefulness.set(slot, monUsefulness(session, slot, view))
+  }
   return slots.slice().sort((slotA, slotB) => {
     const trigA = trigger.get(slotA)!
     const trigB = trigger.get(slotB)!
     if (trigA !== trigB) return trigA ? -1 : 1
-    return compareUsefulness(
-      monUsefulness(session, slotA, view),
-      monUsefulness(session, slotB, view),
-    )
+    return compareUsefulness(usefulness.get(slotA)!, usefulness.get(slotB)!)
   })
 }
 
