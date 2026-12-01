@@ -2337,7 +2337,13 @@ function applyLockedMove(state: BattleState, battlerId: number, action: ChosenAc
   // for every battler, and a locked battler then takes the :3653-3655 branch that skips
   // selection, so a SWITCH choice's pending party slot cannot survive into a later forced switch.
   state.battlers[battlerId]!.monToSwitchIntoId = PARTY_SIZE
-  if (action.action === 'USE_MOVE' && action.chosenMove?.id === locked) return { ...action, target }
+  if (action.action === 'USE_MOVE' && action.chosenMove?.id === locked) {
+    // battle_main.c:3653-3655 hands a locked battler B_ACTION_USE_MOVE and skips the menu
+    // altogether; `mega.toEvolve` is set only in the move-chosen branch just after :3916,
+    // which that path never reaches. The choice this replaces may have carried `mega`
+    // (buildMoveAction sets it from canMegaEvolve), so it is dropped here.
+    return { action: 'USE_MOVE', moveToBeUsed: action.moveToBeUsed, chosenMove: action.chosenMove, target }
+  }
   const view = action.chosenMove ? moveViewFor(action.chosenMove, locked, deps, state, battlerId) : buildMoveView(locked, deps, state, battlerId, state.battlers[battlerId]?.mon.itemId ?? null)
   return { action: 'USE_MOVE', chosenMove: view, moveToBeUsed: view, target }
 }
@@ -2753,7 +2759,13 @@ export function executeAction(
     state.chosenMovePositions[battlerId] = encorePos
     performedMove = usedMoveId === action.chosenMove.id ? action.chosenMove : moveViewFor(action.chosenMove, usedMoveId, deps, state, battlerId)
     // :226 / :236 -- gBattlerTarget = gBattleStruct->moveTarget[battler] = GetMoveTarget(...).
+    // Both Encore branches STORE the derived target, so the next turn's locked branch
+    // (:217-219) reads it back. Without the store an encored charge turn would leave the
+    // selection-time target in moveTarget -- a Wish choice (target USER, 0) followed by an
+    // encored Fly would charge and then aim the release at its own user. getMoveTarget can
+    // draw rng in a double (SetRandomTarget, :6334), so the derived id is reused, never called twice.
     targetId = getMoveTarget(state, battlerId, usedMoveId, deps)
+    state.moveTarget[battlerId] = targetId
     targetFromGetMoveTarget = true
   }
   const unmodelled: string[] = []

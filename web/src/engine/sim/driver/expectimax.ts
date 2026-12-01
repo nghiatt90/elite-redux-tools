@@ -1053,7 +1053,19 @@ export function legalChoices(session: BattleSession, battlerId = 0): PlayerChoic
   const locked = lockedMoveOf(state, battlerId)
   if (locked !== null) {
     const action = buildMoveAction(state, data, battlerId, locked, session.turnDeps.damage)
-    return [{ action: { ...action, target: state.moveTarget[battlerId] } }]
+    // The locked path never reaches the move-chosen branch that sets mega.toEvolve
+    // (battle_main.c:3916), so this choice carries no Mega flag even when the mon could
+    // mega evolve: buildMoveAction fills `mega` from canMegaEvolve, and it is dropped here.
+    return [
+      {
+        action: {
+          action: 'USE_MOVE',
+          moveToBeUsed: action.moveToBeUsed,
+          chosenMove: action.chosenMove,
+          target: state.moveTarget[battlerId],
+        },
+      },
+    ]
   }
   const choices: PlayerChoice[] = []
   // An Assault/Tactical Vest holder cannot select a status move (battle_util.c:1571-1578, the player-selection
