@@ -1,0 +1,662 @@
+// A1: bridge a C-engine battle snapshot (tools/c-engine/snap.py's `snapshot`)
+// into the TypeScript simulator's BattleState (web/src/engine/sim/state.ts).
+//
+// TWO functions, ONE converter table. `buildConverters(snapshot)` materialises a
+// concrete `Converter[]` (C leaf path -> TS leaf path + conversion) from a
+// declarative rule list; `applySnapshot` writes every entry and `diffSnapshot`
+// reads every entry. Because both iterate the same materialised table they
+// cannot drift, and the round-trip test (apply then diff) is empty by
+// construction.
+//
+// Nothing here invents a field: every TS path below exists in state.ts, every C
+// path exists in snap.py's `to_dump`, and anything without a counterpart is
+// listed in UNMAPPED_C / UNMAPPED_TS with a reason rather than guessed at.
+
+import type { BattleState } from '../../../web/src/engine/sim/state'
+
+export type PathSeg = string | number
+
+export interface FieldDiff {
+  path: string
+  c: unknown
+  ts: unknown
+}
+
+/** The shape snap.py's `snapshot()` writes. Deliberately loose: the big blocks
+ * are walked structurally, not type-checked field by field. `meta` is not
+ * BattleState (fight/seed/frames) and is never applied. */
+export interface CSnapshot {
+  battlers?: unknown[]
+  sides?: unknown[]
+  field?: Record<string, unknown>
+  battleHistory?: Record<string, unknown>
+  glob?: Record<string, unknown>
+  meta?: Record<string, unknown>
+  [key: string]: unknown
+}
+
+/** One materialised C-leaf -> TS-leaf mapping. */
+export interface Converter {
+  c: PathSeg[]
+  ts: PathSeg[]
+  convert: (c: unknown) => unknown
+}
+
+interface Rule {
+  c: PathSeg[]
+  ts: PathSeg[]
+  convert: (c: unknown) => unknown
+}
+
+export interface UnmappedEntry {
+  path: PathSeg[]
+  reason: string
+}
+
+// ---------------------------------------------------------------------------
+// Conversions
+// ---------------------------------------------------------------------------
+
+/** snap.py's TYPES list: index -> type name as the TS engine spells it (bare,
+ * no `TYPE_` prefix; see buildParty.ts's `.replace('TYPE_', '')`). */
+const TYPES = [
+  'NORMAL', 'FIGHTING', 'FLYING', 'POISON', 'GROUND', 'ROCK', 'BUG', 'GHOST', 'STEEL', 'MYSTERY',
+  'FIRE', 'WATER', 'GRASS', 'ELECTRIC', 'PSYCHIC', 'ICE', 'DRAGON', 'DARK', 'FAIRY', 'STELLAR',
+]
+
+const identity = (v: unknown): unknown => v
+const asNumber = (v: unknown): unknown => v
+const asBool = (v: unknown): unknown => Boolean(v)
+/** The C's 0 sentinel for "none" (`MOVE_NONE`, `ITEM_NONE`, `ABILITY_NONE`,
+ * an unset species id) -> the TS's `null`. Non-zero values pass through; the
+ * snapshot does not carry id->name tables, so a non-zero numeric id would need
+ * one (none of the turn-1 snapshots has one -- see REPORT.md). */
+const zeroToNull = (v: unknown): unknown => (v === 0 || v === null || v === undefined ? null : v)
+/** A raw C type constant -> the TS engine's bare type name. Note C 0 is
+ * TYPE_NORMAL, which is also what a zeroed field holds, so "unset" and
+ * "Normal" are indistinguishable in the C (battle_main.c:213). The sim's
+ * `lastHitByType` is null when unset and `'NORMAL'` after a Normal hit; we map
+ * the C value faithfully and let diffSnapshot report the ambiguity. */
+const typeName = (v: unknown): unknown =>
+  typeof v === 'number' && v >= 0 && v < TYPES.length ? TYPES[v] : null
+/** gBattleOutcome (include/constants/battle.h:91-93): 1 WON, 2 LOST, 3 DREW,
+ * 0 undecided. */
+const battleOutcome = (v: unknown): unknown => (v === 1 ? 'WON' : v === 2 ? 'LOST' : v === 3 ? 'DREW' : null)
+
+// ---------------------------------------------------------------------------
+// Rules -- one entry per C leaf path pattern.
+// `'*'` matches any single path segment (always an array index here); captured
+// values are substituted into the `'*'` positions of the TS pattern in order.
+// ---------------------------------------------------------------------------
+
+function buildRules(): Rule[] {
+  const rules: Rule[] = []
+  const rule = (c: PathSeg[], ts: PathSeg[], convert: (v: unknown) => unknown = identity): void => {
+    rules.push({ c, ts, convert })
+  }
+  /** A same-name field under `battlers.*`. */
+  const sameBattler = (prefix: PathSeg[], names: string[], convert: (v: unknown) => unknown = identity): void => {
+    for (const name of names) {
+      rule(['battlers', '*', ...prefix, name], ['battlers', '*', ...prefix, name], convert)
+    }
+  }
+  /** A same-name field under `sides.*`. */
+  const sameSideTimers = (names: string[], convert: (v: unknown) => unknown): void => {
+    for (const name of names) {
+      rule(['sides', '*', 'timers', name], ['sides', '*', 'timers', name], convert)
+    }
+  }
+  const sameFieldTimers = (names: string[], convert: (v: unknown) => unknown): void => {
+    for (const name of names) {
+      rule(['field', 'timers', name], ['field', 'timers', name], convert)
+    }
+  }
+
+  // ---- battler.mon (SimBattleMon) -----------------------------------------
+  rule(['battlers', '*', 'mon', 'species'], ['battlers', '*', 'mon', 'speciesId'])
+  rule(['battlers', '*', 'mon', 'abilityNum'], ['battlers', '*', 'mon', 'abilityNum'], asNumber)
+  for (const cStat of ['atk', 'def_', 'spe', 'spatk', 'spdef']) {
+    const tsStat = cStat === 'def_' ? 'def' : cStat
+    rule(['battlers', '*', 'mon', 'stats', cStat], ['battlers', '*', 'mon', 'rawStats', tsStat], asNumber)
+  }
+  for (let i = 0; i < 4; i++) {
+    rule(['battlers', '*', 'mon', 'moves', i], ['battlers', '*', 'mon', 'moves', i])
+    rule(['battlers', '*', 'mon', 'pp', i], ['battlers', '*', 'mon', 'pp', i], asNumber)
+  }
+  rule(['battlers', '*', 'mon', 'hp'], ['battlers', '*', 'mon', 'hp'], asNumber)
+  rule(['battlers', '*', 'mon', 'maxHp'], ['battlers', '*', 'mon', 'maxHp'], asNumber)
+  rule(['battlers', '*', 'mon', 'item'], ['battlers', '*', 'mon', 'itemId'])
+  for (let i = 0; i < 8; i++) {
+    rule(['battlers', '*', 'mon', 'statStages', i], ['battlers', '*', 'mon', 'statStages', i], asNumber)
+  }
+  for (let i = 0; i < 3; i++) {
+    rule(['battlers', '*', 'mon', 'types', i], ['battlers', '*', 'mon', 'types', i])
+  }
+  rule(['battlers', '*', 'mon', 'level'], ['battlers', '*', 'mon', 'level'], asNumber)
+  rule(['battlers', '*', 'mon', 'nature'], ['battlers', '*', 'mon', 'nature'])
+  rule(['battlers', '*', 'mon', 'hpType'], ['battlers', '*', 'mon', 'hiddenPowerType'], typeName)
+  rule(['battlers', '*', 'mon', 'speedDown'], ['battlers', '*', 'mon', 'speedDown'], asBool)
+  // abilities[0] is the chosen ability; [1..3] are the innates (AbilitySlots).
+  rule(['battlers', '*', 'mon', 'abilities', 0], ['battlers', '*', 'mon', 'abilities', 'ability'])
+  for (let i = 1; i <= 3; i++) {
+    rule(['battlers', '*', 'mon', 'abilities', i], ['battlers', '*', 'mon', 'abilities', 'innates', i - 1])
+  }
+  rule(['battlers', '*', 'mon', 'status1'], ['battlers', '*', 'mon', 'status1'], asNumber)
+  rule(['battlers', '*', 'mon', 'status2'], ['battlers', '*', 'mon', 'status2'], asNumber)
+  rule(['battlers', '*', 'mon', 'gender'], ['battlers', '*', 'mon', 'gender'])
+
+  // ---- volatiles (VolatileState) ------------------------------------------
+  sameBattler(['volatiles'], ['transformedMonPersonality'], asNumber)
+  for (let i = 0; i < 4; i++) {
+    rule(['battlers', '*', 'volatiles', 'abilityState', i], ['battlers', '*', 'volatiles', 'abilityState', i], asNumber)
+  }
+  // C flattens `struct VolatileBeganThisTurn` into literal "started.<name>" keys
+  // (snap.py's clayout decode; see f0_t1.json); TS nests them under
+  // volatiles.started.<name>.
+  for (const name of [
+    'violentRush', 'rapidResponse', 'readiedAction', 'showdownMode', 'fear', 'onTheProwl', 'dazed',
+    'drenched', 'trepidation',
+  ]) {
+    rule(['battlers', '*', 'volatiles', `started.${name}`], ['battlers', '*', 'volatiles', 'started', name], asBool)
+  }
+  for (const name of ['disabledMove', 'encoredMove', 'wrapAbility']) {
+    rule(['battlers', '*', 'volatiles', name], ['battlers', '*', 'volatiles', name], zeroToNull)
+  }
+  sameBattler(['volatiles'], [
+    'protectUses', 'stockpileCounter', 'stockpileDef', 'stockpileSpDef', 'stockpileBeforeDef',
+    'stockpileBeforeSpDef', 'battlerPreventingEscape', 'battlerWithSureHit', 'isFirstTurn', 'rechargeTimer',
+    'autotomizeCount', 'slowStartTimer', 'embargoTimer', 'magnetRiseTimer', 'telekinesisTimer',
+    'healBlockTimer', 'laserFocusTimer', 'throatChopTimer', 'encoredMovePos', 'furyCutterCounter',
+    'extraAttackLevel', 'extraDefenseLevel', 'extraSpAttackLevel', 'extraSpDefenseLevel', 'extraSpeedLevel',
+    'disableTimer', 'disableTimerStartValue', 'encoreTimer', 'encoreTimerStartValue', 'perishSongTimer',
+    'perishSongTimerStartValue', 'rolloutCounter', 'tauntTimer', 'tauntTimer2', 'mimickedMoves', 'usedMoves',
+    'wrapTurns', 'disciplineCounter', 'ghastlyEchoTimer', 'syrupTimer', 'critBoost', 'skyDroppedBy',
+    'dazed', 'trepidation', 'drenched',
+  ], asNumber)
+  rule(['battlers', '*', 'volatiles', 'substituteHP'], ['battlers', '*', 'volatiles', 'substituteHp'], asNumber)
+  for (let i = 0; i < 7; i++) {
+    rule(
+      ['battlers', '*', 'volatiles', 'switchInAbilityDone', i],
+      ['battlers', '*', 'volatiles', 'switchInAbilityDone', i],
+      asBool,
+    )
+  }
+  sameBattler(['volatiles'], [
+    'noRetreat', 'tarShot', 'octolock', 'hasBeenOnBattle', 'substituteDestroyedThisTurn', 'syrupBombIsShiny',
+    'violentRush', 'rapidResponse', 'readiedAction', 'showdownMode', 'parasiticSpores', 'fear', 'onTheProwl',
+    'trickOrTreat', 'skyDropped', 'shouldClearSkyDrop', 'hazardDamaged', 'iceStatue', 'usedMonotypeEntry',
+  ], asBool)
+
+  // ---- round (RoundState) -------------------------------------------------
+  for (const name of ['physicalDmg', 'specialDmg', 'physicalBattlerId', 'specialBattlerId', 'fleeFlag']) {
+    rule(['battlers', '*', 'round', name], ['battlers', '*', 'round', name], asNumber)
+  }
+  rule(['battlers', '*', 'round', 'protectMove'], ['battlers', '*', 'round', 'protectMove'], zeroToNull)
+  sameBattler(['round'], [
+    'endured', 'noValidMoves', 'helpingHand', 'bounceMove', 'stealMove', 'prlzImmobility', 'targetAffected',
+    'chargingTurn', 'usedImprisonedMove', 'loveImmobility', 'usedDisabledMove', 'usedTauntedMove',
+    'flag2Unknown', 'flinchImmobility', 'notFirstStrike', 'palaceUnableToUseMove', 'usesBouncedMove',
+    'usedHealBlockedMove', 'usedGravityPreventedMove', 'powderSelfDmg', 'usedThroatChopPreventedMove',
+    'statRaised', 'usedMicleBerry', 'usedCustapBerry', 'touchedProtectLike', 'disableEjectPack', 'statFell',
+    'quickDraw', 'glaiveRush', 'attackCancelled', 'afterYou', 'damaged', 'safePassage', 'confusionSelfDmg',
+    'waterlog',
+  ], asBool)
+
+  // ---- turn (TurnState) ---------------------------------------------------
+  for (const name of [
+    'dmg', 'physicalDmg', 'specialDmg', 'savedDmg', 'gemParam', 'physicalBattlerId', 'specialBattlerId',
+    'changedStatsBattlerId', 'multiHitsUsed', 'damagedMons', 'mirrorHerbStat', 'multiHitCounter',
+    'parentalBondOn', 'parentalBondInitialCount',
+  ]) {
+    rule(['battlers', '*', 'turn', name], ['battlers', '*', 'turn', name], asNumber)
+  }
+  for (const name of ['parentalBondTrigger', 'flungItem', 'redirectedAbility', 'sturdyAbility']) {
+    rule(['battlers', '*', 'turn', name], ['battlers', '*', 'turn', name], zeroToNull)
+  }
+  for (let i = 0; i < 4; i++) {
+    rule(
+      ['battlers', '*', 'turn', 'turnAbilityTriggers', i],
+      ['battlers', '*', 'turn', 'turnAbilityTriggers', i],
+      asNumber,
+    )
+  }
+  sameBattler(['turn'], [
+    'statLowered', 'intimidatedMon', 'scaredMon', 'traced', 'flag40', 'focusBanded', 'focusSashed', 'sturdied',
+    'switchInItemDone', 'berryReduced', 'gemBoost', 'rototillerAffected', 'dancerUsedMove',
+    'neutralizingGasRemoved', 'shouldTriggerSwitchItem', 'haloed', 'sleepTalk',
+  ], asBool)
+
+  // ---- battler-level scalars ---------------------------------------------
+  for (const name of ['id', 'partyIndex', 'statuses3', 'statuses4', 'lastHitBy', 'takenDmg', 'takenDmgBy', 'sameMoveTurns']) {
+    rule(['battlers', '*', name], ['battlers', '*', name], asNumber)
+  }
+  // snap.py resolves lastMove/lastResultingMove/lastLandedMove to MOVE_* strings
+  // (mv()) but leaves lastPrintedMove as the raw u16 id, so 0 -> null.
+  for (const name of ['lastMove', 'lastResultingMove', 'lastLandedMove']) {
+    rule(['battlers', '*', name], ['battlers', '*', name], identity)
+  }
+  rule(['battlers', '*', 'lastPrintedMove'], ['battlers', '*', 'lastPrintedMove'], zeroToNull)
+  rule(['battlers', '*', 'lastHitByType'], ['battlers', '*', 'lastHitByType'], typeName)
+  rule(['battlers', '*', 'choicedMove'], ['battlers', '*', 'choicedMove'], zeroToNull)
+  for (const name of ['monToSwitchIntoId', 'aiMonToSwitchIntoId', 'resourceFlags']) {
+    rule(['battlers', '*', name], ['battlers', '*', name], asNumber)
+  }
+  for (const name of ['usedHeldItem', 'changedItem']) {
+    rule(['battlers', '*', name], ['battlers', '*', name], identity)
+  }
+  rule(['battlers', '*', 'ateBerry'], ['battlers', '*', 'ateBerry'], asBool)
+  for (let i = 0; i < 2; i++) {
+    rule(['battlers', '*', 'roostTypes', i], ['battlers', '*', 'roostTypes', i], typeName)
+  }
+  for (const name of ['on', 'set', 'broken', 'partyId']) {
+    rule(['battlers', '*', 'illusion', name], ['battlers', '*', 'illusion', name], name === 'partyId' ? asNumber : asBool)
+  }
+
+  // ---- sides (SideState / SideTimerState) --------------------------------
+  for (const name of ['statuses', 'faintedCount']) {
+    rule(['sides', '*', name], ['sides', '*', name], asNumber)
+  }
+  for (let i = 0; i < 6; i++) {
+    rule(['sides', '*', 'timesDamaged', i], ['sides', '*', 'timesDamaged', i], asNumber)
+  }
+  for (const name of [
+    'reflect', 'lightscreen', 'mist', 'safeguard', 'followme', 'auroraVeil', 'tailwind', 'luckyChant',
+    'spiderWeb', 'swamp', 'fireSea', 'rainbow', 'smokescreen', 'quickGuard',
+  ]) {
+    rule(['sides', '*', 'timers', `started.${name}`], ['sides', '*', 'timers', 'started', name], asBool)
+  }
+  sameSideTimers([
+    'reflectTimer', 'reflectBattlerId', 'lightscreenTimer', 'lightscreenBattlerId', 'mistTimer',
+    'mistBattlerId', 'safeguardTimer', 'safeguardBattlerId', 'followmeTimer', 'spikesAmount',
+    'toxicSpikesAmount', 'stealthRockType', 'auroraVeilTimer', 'auroraVeilBattlerId', 'tailwindTimer',
+    'tailwindBattlerId', 'luckyChantTimer', 'luckyChantBattlerId', 'retaliateTimer', 'stickyWebTimer',
+    'swampTimer', 'fireSeaTimer', 'rainbowTimer', 'smokescreenTimer', 'smokescreenBattler', 'followmeTarget',
+    'quickGuardTimer',
+  ], asNumber)
+  sameSideTimers(['followmePowder', 'hotCoals', 'caltrops', 'foamyWeb'], asBool)
+
+  // ---- side party (SimPartyMon) ------------------------------------------
+  rule(['sides', '*', 'party', '*', 'species'], ['sides', '*', 'party', '*', 'speciesId'])
+  for (const name of ['hp', 'maxHp', 'level', 'abilityNum', 'status1']) {
+    rule(['sides', '*', 'party', '*', name], ['sides', '*', 'party', '*', name], asNumber)
+  }
+  for (let i = 0; i < 4; i++) {
+    rule(['sides', '*', 'party', '*', 'moves', i], ['sides', '*', 'party', '*', 'moves', i])
+    rule(['sides', '*', 'party', '*', 'pp', i], ['sides', '*', 'party', '*', 'pp', i], asNumber)
+  }
+  rule(['sides', '*', 'party', '*', 'item'], ['sides', '*', 'party', '*', 'itemId'])
+  for (const cStat of ['atk', 'def_', 'spe', 'spatk', 'spdef']) {
+    const tsStat = cStat === 'def_' ? 'def' : cStat
+    rule(['sides', '*', 'party', '*', 'stats', cStat], ['sides', '*', 'party', '*', 'rawStats', tsStat], asNumber)
+  }
+  rule(['sides', '*', 'party', '*', 'nature'], ['sides', '*', 'party', '*', 'nature'])
+  rule(['sides', '*', 'party', '*', 'hpType'], ['sides', '*', 'party', '*', 'hiddenPowerType'], typeName)
+  rule(['sides', '*', 'party', '*', 'speedDown'], ['sides', '*', 'party', '*', 'speedDown'], asBool)
+  rule(['sides', '*', 'party', '*', 'gender'], ['sides', '*', 'party', '*', 'gender'])
+  for (const cStat of ['hp', 'atk', 'def_', 'spe', 'spatk', 'spdef']) {
+    const tsStat = cStat === 'def_' ? 'def' : cStat
+    rule(['sides', '*', 'party', '*', 'evs', cStat], ['sides', '*', 'party', '*', 'evs', tsStat], asNumber)
+  }
+
+  // ---- field (FieldState / FieldTimerState) ------------------------------
+  for (const name of ['statuses', 'weather', 'weatherDuration']) {
+    rule(['field', name], ['field', name], asNumber)
+  }
+  for (const name of ['wishCounter', 'wishPartyId', 'futureSightCounter', 'futureSightPower', 'futureSightAttacker']) {
+    for (let i = 0; i < 4; i++) {
+      rule(['field', name, i], ['field', name, i], asNumber)
+    }
+  }
+  // futureSightMove holds move ids snap.py already resolved to MOVE_* strings.
+  for (let i = 0; i < 4; i++) {
+    rule(['field', 'futureSightMove', i], ['field', 'futureSightMove', i], identity)
+  }
+  for (const name of [
+    'mudSport', 'waterSport', 'wonderRoom', 'magicRoom', 'trickRoom', 'terrain', 'gravity', 'fairyLock',
+    'inverseRoom', 'weather', 'quash', 'clearSkiesTimer',
+  ]) {
+    rule(['field', 'timers', `started.${name}`], ['field', 'timers', 'started', name], asBool)
+  }
+  sameFieldTimers([
+    'mudSportTimer', 'waterSportTimer', 'wonderRoomTimer', 'magicRoomTimer', 'trickRoomTimer', 'terrainTimer',
+    'terrainBattlerId', 'gravityTimer', 'fairyLockTimer', 'inverseRoomTimer', 'quashTimer', 'fogReturnTimer',
+    'clearSkiesTimer',
+  ], asNumber)
+  sameFieldTimers(['neutralizingGas'], asBool)
+
+  // ---- battleHistory (BattleHistoryState) --------------------------------
+  for (let i = 0; i < 4; i++) {
+    rule(['battleHistory', 'itemEffects', i], ['battleHistory', 'itemEffects', i], asNumber)
+    rule(['battleHistory', 'moveHistoryIndex', i], ['battleHistory', 'moveHistoryIndex', i], asNumber)
+    rule(['battleHistory', 'trainerItems', i], ['battleHistory', 'trainerItems', i])
+    for (let j = 0; j < 4; j++) {
+      rule(['battleHistory', 'usedMoves', i, j], ['battleHistory', 'usedMoves', i, j])
+    }
+    for (let j = 0; j < 3; j++) {
+      rule(['battleHistory', 'moveHistory', i, j], ['battleHistory', 'moveHistory', i, j])
+    }
+  }
+  rule(['battleHistory', 'itemsNo'], ['battleHistory', 'itemsNo'], asNumber)
+
+  // ---- glob (BattleState's own top-level scalars) ------------------------
+  rule(['glob', 'battleOutcome'], ['battleOutcome'], battleOutcome)
+  for (const name of ['battlersCount', 'absentBattlerFlags', 'field_91', 'battleTypeFlags', 'aiFlags', 'turnCount', 'statStageCheckState', 'stickyWebUser', 'lastMoveFailed', 'currentBattleEvent']) {
+    rule(['glob', name], [name], asNumber)
+  }
+  rule(['glob', 'aiSwitchMon'], ['aiSwitchMon'], asBool)
+  rule(['glob', 'processingExtraAttacks'], ['processingExtraAttacks'], asBool)
+  rule(['glob', 'battleEventsDone'], ['battleEventsDone'], asBool)
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 7; j++) {
+      rule(['glob', 'statChangesToCheck', i, j], ['statChangesToCheck', i, j], asNumber)
+    }
+  }
+  rule(['glob', 'lastUsedMove'], ['lastUsedMove'])
+  for (let i = 0; i < 4; i++) {
+    rule(['glob', 'lastTakenMove', i], ['lastTakenMove', i])
+    rule(['glob', 'wrappedMove', i], ['wrappedMove', i])
+    rule(['glob', 'lockedMoves', i], ['lockedMoves', i])
+    rule(['glob', 'chosenMovePositions', i], ['chosenMovePositions', i], asNumber)
+    rule(['glob', 'moveTarget', i], ['moveTarget', i], asNumber)
+    rule(['glob', 'wrappedBy', i], ['wrappedBy', i], asNumber)
+    for (let j = 0; j < 4; j++) {
+      rule(['glob', 'lastTakenMoveFrom', i, j], ['lastTakenMoveFrom', i, j])
+    }
+  }
+  rule(['glob', 'lastBattleEvent'], ['lastBattleEvent'], zeroToNull)
+
+  // Empty arrays are leaves in the walk; a whole-array identity rule covers
+  // them. Non-empty arrays are walked element-wise by the rules below.
+  rule(['glob', 'queuedExtraAttacks'], ['queuedExtraAttacks'])
+  rule(['glob', 'queuedSwitches'], ['queuedSwitches'])
+  rule(['glob', 'battleEvents'], ['battleEvents'])
+  for (const name of ['ability', 'move', 'movePower', 'attacker', 'target', 'movePos']) {
+    rule(['glob', 'queuedExtraAttacks', '*', name], ['queuedExtraAttacks', '*', name],
+      name === 'ability' || name === 'move' ? identity : asNumber)
+  }
+  for (const name of ['prankster', 'falseSwipe']) {
+    rule(['glob', 'queuedExtraAttacks', '*', name], ['queuedExtraAttacks', '*', name], asBool)
+  }
+  for (const name of ['ability', 'cause', 'script']) {
+    rule(['glob', 'queuedSwitches', '*', name], ['queuedSwitches', '*', name])
+  }
+  for (const name of ['setAbilityState']) {
+    rule(['glob', 'queuedSwitches', '*', name], ['queuedSwitches', '*', name], asBool)
+  }
+  for (const name of ['switchingBattler', 'sourceBattler']) {
+    rule(['glob', 'queuedSwitches', '*', name], ['queuedSwitches', '*', name], asNumber)
+  }
+  for (const name of ['data0', 'data1']) {
+    rule(['glob', 'battleEvents', '*', name], ['battleEvents', '*', name], asNumber)
+  }
+
+  // mega (MegaEvolutionState)
+  for (let i = 0; i < 4; i++) {
+    rule(['glob', 'mega', 'alreadyEvolved', i], ['mega', 'alreadyEvolved', i], asBool)
+    rule(['glob', 'mega', 'evolvedSpecies', i], ['mega', 'evolvedSpecies', i], zeroToNull)
+    rule(['glob', 'mega', 'primalRevertedSpecies', i], ['mega', 'primalRevertedSpecies', i], zeroToNull)
+  }
+  for (let i = 0; i < 2; i++) {
+    rule(['glob', 'mega', 'evolvedPartyIds', i], ['mega', 'evolvedPartyIds', i], asNumber)
+    rule(['glob', 'mega', 'primalRevertedPartyIds', i], ['mega', 'primalRevertedPartyIds', i], asNumber)
+  }
+  for (let i = 0; i < 6; i++) {
+    rule(['glob', 'mega', 'playerBaseSpecies', i], ['mega', 'playerBaseSpecies', i], zeroToNull)
+  }
+  for (const name of ['battlerId', 'toEvolve', 'triggerSpriteId']) {
+    rule(['glob', 'mega', name], ['mega', name], asNumber)
+  }
+  for (const name of ['isPrimalReversion', 'isWishMegaEvo', 'playerSelect']) {
+    rule(['glob', 'mega', name], ['mega', name], asBool)
+  }
+  for (const name of ['playerEvolvedSpecies', 'playerPrimalRevertedSpecies']) {
+    rule(['glob', 'mega', name], ['mega', name], zeroToNull)
+  }
+  for (let i = 0; i < 6; i++) {
+    for (let j = 0; j < 4; j++) {
+      for (let k = 0; k < 2; k++) {
+        rule(['glob', 'singleUseAbility', i, j, k], ['singleUseAbility', i, j, k], asNumber)
+      }
+    }
+  }
+
+  return rules
+}
+
+// ---------------------------------------------------------------------------
+// Path helpers
+// ---------------------------------------------------------------------------
+
+function matchPattern(pattern: PathSeg[], path: PathSeg[]): PathSeg[] | null {
+  if (pattern.length !== path.length) return null
+  const captures: PathSeg[] = []
+  for (let i = 0; i < pattern.length; i++) {
+    if (pattern[i] === '*') captures.push(path[i])
+    else if (pattern[i] !== path[i]) return null
+  }
+  return captures
+}
+
+function substitute(pattern: PathSeg[], captures: PathSeg[]): PathSeg[] {
+  let next = 0
+  return pattern.map((seg) => {
+    if (seg !== '*') return seg
+    if (next >= captures.length) throw new Error('bridge: TS path pattern has more wildcards than C path')
+    return captures[next++]
+  })
+}
+
+export function formatPath(path: PathSeg[]): string {
+  let out = ''
+  for (const seg of path) {
+    if (typeof seg === 'number') out += `[${seg}]`
+    else out += out ? `.${seg}` : seg
+  }
+  return out
+}
+
+export function normalizePath(path: PathSeg[]): PathSeg[] {
+  return path.map((seg) => (typeof seg === 'number' ? '*' : seg))
+}
+
+/** True when `path` matches any normalised pattern (`'*'` matches any single
+ * segment, whether an array index or an object key). */
+function matchesAny(path: PathSeg[], patterns: PathSeg[][]): boolean {
+  return patterns.some((pattern) => matchPattern(pattern, path) !== null)
+}
+
+/** Every leaf of a JSON-like value. An empty array/object is itself a leaf
+ * (there is nothing below it to map element-wise). */
+export function walkLeaves(value: unknown, base: PathSeg[] = [], out: PathSeg[][] = []): PathSeg[][] {
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      out.push(base.slice())
+      return out
+    }
+    for (let i = 0; i < value.length; i++) walkLeaves(value[i], base.concat([i]), out)
+    return out
+  }
+  if (value && typeof value === 'object') {
+    const keys = Object.keys(value as object)
+    if (keys.length === 0) {
+      out.push(base.slice())
+      return out
+    }
+    for (const key of keys) walkLeaves((value as Record<string, unknown>)[key], base.concat([key]), out)
+    return out
+  }
+  out.push(base.slice())
+  return out
+}
+
+function getPath(root: unknown, path: PathSeg[]): unknown {
+  let cur: unknown = root
+  for (const seg of path) {
+    if (cur === null || cur === undefined) return undefined
+    cur = (cur as Record<PathSeg, unknown>)[seg]
+  }
+  return cur
+}
+
+function setPath(root: unknown, path: PathSeg[], value: unknown): void {
+  let cur = root as Record<PathSeg, unknown>
+  for (let i = 0; i < path.length - 1; i++) {
+    const seg = path[i]
+    const next = path[i + 1]
+    const existing = cur[seg]
+    if (existing === null || existing === undefined || typeof existing !== 'object') {
+      cur[seg] = typeof next === 'number' ? [] : {}
+    }
+    cur = cur[seg] as Record<PathSeg, unknown>
+  }
+  cur[path[path.length - 1]] = value
+}
+
+function cloneValue<T>(value: T): T {
+  if (Array.isArray(value)) return value.map((v) => cloneValue(v)) as unknown as T
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(value as object)) {
+      out[key] = cloneValue((value as Record<string, unknown>)[key])
+    }
+    return out as T
+  }
+  return value
+}
+
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) if (!deepEqual(a[i], b[i])) return false
+    return true
+  }
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const ak = Object.keys(a as object)
+    const bk = Object.keys(b as object)
+    if (ak.length !== bk.length) return false
+    for (const key of ak) {
+      if (!deepEqual((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false
+    }
+    return true
+  }
+  return false
+}
+
+// ---------------------------------------------------------------------------
+// The converter table
+// ---------------------------------------------------------------------------
+
+/** Materialises this snapshot's C-leaf -> TS-leaf table. Both public functions
+ * call it, so they cannot disagree about a mapping. */
+export function buildConverters(snap: CSnapshot): Converter[] {
+  const rules = buildRules()
+  const converters: Converter[] = []
+  for (const cPath of walkLeaves(snap)) {
+    for (const rule of rules) {
+      const captures = matchPattern(rule.c, cPath)
+      if (!captures) continue
+      converters.push({ c: cPath, ts: substitute(rule.ts, captures), convert: rule.convert })
+      break
+    }
+  }
+  return converters
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+/** Returns a deep copy of `state` with every field the snapshot carries
+ * overwritten from it. Fields the snapshot does not carry (rng, tier, aiFlags
+ * when absent, ...) keep the caller's value, and the input is not mutated. */
+export function applySnapshot(state: BattleState, snap: CSnapshot): BattleState {
+  const out = cloneValue(state)
+  for (const converter of buildConverters(snap)) {
+    const cValue = getPath(snap, converter.c)
+    setPath(out, converter.ts, cloneValue(converter.convert(cValue)))
+  }
+  return out
+}
+
+/** One entry per mapped leaf whose converted C value differs from `state`'s.
+ * Paths are formatted like `battlers[0].mon.hp`. */
+export function diffSnapshot(state: BattleState, snap: CSnapshot): FieldDiff[] {
+  const diffs: FieldDiff[] = []
+  for (const converter of buildConverters(snap)) {
+    const cValue = converter.convert(getPath(snap, converter.c))
+    const tsValue = getPath(state, converter.ts)
+    if (!deepEqual(cValue, tsValue)) {
+      diffs.push({ path: formatPath(converter.ts), c: cValue, ts: tsValue })
+    }
+  }
+  return diffs
+}
+
+// ---------------------------------------------------------------------------
+// Explicitly unmapped fields
+// ---------------------------------------------------------------------------
+
+/** Snapshot leaves with no TS counterpart. Paths are normalised (array indices
+ * -> '*'). A snapshot leaf left out of both this list and the converter table
+ * fails bridge.test.ts. */
+export const UNMAPPED_C: UnmappedEntry[] = [
+  { path: ['battlers', '*', 'mon', 'speciesNum'], reason: 'numeric species id; SimBattleMon keys species by SPECIES_* string only' },
+  { path: ['battlers', '*', 'mon', 'personality'], reason: 'not modelled (state.ts SimBattleMon doc: gender is carried instead)' },
+  { path: ['battlers', '*', 'mon', 'extraAbilities', '*'], reason: 'Hell-mode extra ability slots; state.ts omits them (backlog)' },
+  { path: ['battlers', '*', 'transformedPersonality'], reason: 'duplicate of volatiles.transformedMonPersonality, the modelled home' },
+  { path: ['battlers', '*', 'turn', 'restoredBattlerSprite'], reason: 'graphics only; TurnState omits it' },
+  { path: ['battlers', '*', 'roostTypes', 2], reason: 'TS roostTypes carries only the two types ENDTURN_ROOST restores' },
+  { path: ['sides', '*', 'party', '*', 'speciesNum'], reason: 'numeric species id; no TS counterpart' },
+  { path: ['sides', '*', 'party', '*', 'personality'], reason: 'not modelled; SimPartyMon carries gender instead' },
+  { path: ['glob', 'difficulty'], reason: 'save difficulty nibble; TS carries `tier` (ace|elite|hell), a different vocabulary' },
+  { path: ['glob', 'hitMarker'], reason: 'gHitMarker bitmask; TS derives only myceliumMightMarker from it' },
+  { path: ['glob', 'rng'], reason: 'gRngValue; the sim uses its own RandomSource (state.rng), bit-exactness given up' },
+  { path: ['glob', 'mainFunc'], reason: 'debug/control-flow symbol, not battle state' },
+  { path: ['glob', 'battleCommunication', '*'], reason: 'gBattleCommunication scratch bytes, not modelled' },
+  { path: ['glob', 'aiScoreLast', '*'], reason: 'AI_ThinkingStruct scratch scores, not carried' },
+  { path: ['glob', 'aiMoveOrAction', '*'], reason: 'AI scratch, not carried' },
+  { path: ['glob', 'battleEvents', '*', 'id'], reason: 'numeric C event id; TS BattleEventEntry.id is a string and the snapshot has no id->name table (empty at t1)' },
+  { path: ['meta', 'fight'], reason: 'snapshot metadata, not BattleState' },
+  { path: ['meta', 'trainer'], reason: 'snapshot metadata, not BattleState' },
+  { path: ['meta', 'seed'], reason: 'snapshot metadata, not BattleState' },
+  { path: ['meta', 'code'], reason: 'snapshot metadata, not BattleState' },
+  { path: ['meta', 'frames'], reason: 'snapshot metadata, not BattleState' },
+  { path: ['meta', 'turn'], reason: 'snapshot metadata, not BattleState' },
+  { path: ['meta', 'partyOrder', '*'], reason: 'snapshot metadata, not BattleState' },
+]
+
+/** TS leaves (BattlerState / SideState / FieldState) with no snapshot
+ * counterpart. Paths are normalised. Checked by bridge.test.ts. */
+export const UNMAPPED_TS: UnmappedEntry[] = [
+  { path: ['battlers', '*', 'mon', 'evs', '*'], reason: 'snap.py battle_mon() omits EVs; SimBattleMon.evs is optional and not in struct BattlePokemon' },
+  { path: ['battlers', '*', 'volatiles', 'mimicryState'], reason: 'the C keeps this in AbilityStates (include/battle_util.h), which snap.py does not dump' },
+  { path: ['battlers', '*', 'volatiles', 'flashFire'], reason: 'RESOURCE_FLAG_FLASH_FIRE lives in gBattleResources->flags; the dumped VolatileStruct has no such field' },
+  { path: ['sides', '*', 'party', '*', 'abilities', 'ability'], reason: 'snap.py party_mon() does not emit abilities (not among the struct fields it dumps)' },
+  { path: ['sides', '*', 'party', '*', 'abilities', 'innates', '*'], reason: 'snap.py party_mon() does not emit abilities (not among the struct fields it dumps)' },
+  { path: ['sides', '*', 'party', '*', 'types', '*'], reason: 'party_mon() does not emit types; the sim recomputes them at switch-in' },
+]
+
+/** Snapshot leaves neither mapped by `buildConverters(snap)` nor listed in
+ * UNMAPPED_C. Empty means the table is complete for this snapshot. */
+export function unconvertedSnapshotPaths(snap: CSnapshot): PathSeg[][] {
+  const mapped = buildConverters(snap).map((c) => normalizePath(c.c))
+  const listed = UNMAPPED_C.map((entry) => normalizePath(entry.path))
+  return walkLeaves(snap).filter((path) => !matchesAny(path, mapped) && !matchesAny(path, listed))
+}
+
+/** TS BattlerState/SideState/FieldState leaves neither mapped by
+ * `buildConverters(snap)` nor listed in UNMAPPED_TS. */
+export function unconvertedTsPaths(state: BattleState, snap: CSnapshot): PathSeg[][] {
+  const mapped = buildConverters(snap).map((c) => normalizePath(c.ts))
+  const listed = UNMAPPED_TS.map((entry) => normalizePath(entry.path))
+  const roots: Array<[PathSeg[], unknown]> = []
+  state.battlers.forEach((battler, index) => {
+    if (battler) roots.push([['battlers', index], battler])
+  })
+  state.sides.forEach((side, index) => roots.push([['sides', index], side]))
+  roots.push([['field'], state.field])
+  const leaves: PathSeg[][] = []
+  for (const [base, value] of roots) walkLeaves(value, base, leaves)
+  return leaves.filter((path) => !matchesAny(path, mapped) && !matchesAny(path, listed))
+}
