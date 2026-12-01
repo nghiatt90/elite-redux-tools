@@ -451,8 +451,14 @@ describe('cycles20i: team layer voluntary switching', () => {
 
   // Case 10
   it('case 10: accuracy factor: move with raw KO prob >= 0.5 but product < 0.5 does not pass stay test', () => {
-    // Zap Cannon (50% accuracy).
-    // Set target HP so raw KO prob is ~0.80 (>= 0.5), product 0.80 * 0.50 = 0.40 < 0.50.
+    // Zap Cannon's moves.json accuracy is 50, but the sim now ranks on the
+    // ported GetTotalAccuracy: Jolteon's innate ABILITY_ILLUMINATE is an
+    // onAccuracy hook multiplying by 1.2 (battle_script_commands.c:1354-1362),
+    // so 50 -> 60 at the neutral stage ratio (:1373-1376). The old fixture used
+    // Machamp, whose innate No Guard makes every move a guaranteed hit
+    // (:1354-1362, ACCURACY_ALWAYS_HITS -> 101), which would leave no accuracy
+    // factor to test; a neutral target keeps the path below 100.
+    // Set target HP so raw KO prob is ~0.75 (>= 0.5); product 0.75 * 0.60 < 0.50.
     const playerLead: PlayerMonSpec = {
       species: 'SPECIES_JOLTEON',
       level: 50,
@@ -463,11 +469,11 @@ describe('cycles20i: team layer voluntary switching', () => {
       level: 50,
       moves: ['MOVE_BODY_SLAM'],
     }
-    const foeMon = mon('SPECIES_MACHAMP', ['MOVE_WATER_PULSE'])
+    const foeMon = mon('SPECIES_SNORLAX', ['MOVE_WATER_PULSE'])
     const s = session([playerLead, playerBench], [foeMon])
 
-    const acc = data.dataContext.move('MOVE_ZAP_CANNON')?.accuracy ?? 50
-    expect(acc).toBe(50)
+    const acc = evaluateMoves(s, null).find((info) => info.moveId === 'MOVE_ZAP_CANNON')!.accuracy
+    expect(acc).toBe(60)
 
     const zcRange = aiDamageRolls(s.state, 'MOVE_ZAP_CANNON', 0, 1, aiDamageDepsFor(data, s.state, false))!
     const low = lowestRoll(zcRange)

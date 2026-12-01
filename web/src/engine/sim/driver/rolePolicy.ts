@@ -70,7 +70,13 @@ import {
   isPowderImmune,
   withMyceliumMightMarker,
 } from '../statusEffects'
-import { blocksStatusMove, buildTurnOrderContext, getStatusMoveAbsorbingAbility } from '../turn'
+import {
+  blocksStatusMove,
+  buildAccuracyInputs,
+  buildTurnOrderContext,
+  getStatusMoveAbsorbingAbility,
+  getTotalAccuracy,
+} from '../turn'
 import type { ChosenAction } from '../turnOrder'
 import { getMovePriority, getWhoStrikesFirst } from '../turnOrder'
 import type { PlayerChoice } from './expectimax'
@@ -174,11 +180,35 @@ function dealsDamage(range: AiDamageRolls | null): range is AiDamageRolls {
   return hasDamage(range) && lowestRoll(range) > 0
 }
 
-/** moves.json's accuracy, where 0 means "no accuracy check" (dataContext.ts's
- * SimMoveData.accuracy doc; ACCURACY_HITS_IF_POSSIBLE). */
-function accuracyPct(session: BattleSession, moveId: string): number {
-  const accuracy = session.data.dataContext.move(moveId)?.accuracy ?? 0
-  return accuracy > 0 ? accuracy : 100
+/** The hit chance the sim actually rolls for `moveId`: the ported
+ * GetTotalAccuracy (battle_script_commands.c:1251-1396, accuracy.ts), so the
+ * weather exceptions (Thunder/Hurricane in rain, Blizzard in hail, :1286-1331),
+ * No Guard / Compound Eyes, the accuracy/evasion stages (:1333-1347) and the
+ * target's evasion abilities (:1354-1362) all count. The port returns 101 for
+ * its "cannot miss" sentinel; a ranking accuracy caps that at 100, while a
+ * genuine formula 0 (e.g. -6 accuracy) is kept so `accuracyWeightedDamage` and
+ * `bestGuaranteedKo` stay defined. `moveId === ''` (no move) is 100.
+ *
+ * Cycle 20n made the KO pick rank by `info.accuracy`, so this is the number
+ * that decides between two otherwise equal guaranteed KOs. */
+function accuracyPct(session: BattleSession, moveId: string, targetSlot: number | null): number {
+  if (moveId === '') return 100
+  // Rank against the predicted switch-in with the same substitution the damage
+  // range uses (rangeAgainstTheirReserve); a missing or fainted reserve falls
+  // back to the active battler 1 rather than throwing.
+  let state = session.state
+  if (targetSlot !== null) {
+    const reserve = session.state.sides[1].party[targetSlot]
+    if (reserve && reserve.speciesId !== null && reserve.hp > 0) {
+      state = stateWithReserve(session.state, 1, reserve, targetSlot)
+    }
+  }
+  // MODEL CHOICE: at planning time the turn order is not known yet, so model
+  // the attacker as acting before the defender (Zoom Lens' turn-order bonus is
+  // deliberately not applied).
+  const { inputs } = buildAccuracyInputs(state, 0, 1, moveId, false, session.turnDeps)
+  const accuracy = getTotalAccuracy(inputs).accuracy
+  return accuracy >= 101 ? 100 : Math.min(accuracy, 100)
 }
 
 export function moveIdOf(choice: PlayerChoice): string | null {
@@ -393,7 +423,7 @@ export function evaluateMoves(session: BattleSession, targetSlot: number | null)
       moveId,
       range,
       priority: moveId === '' ? 0 : (session.data.dataContext.move(moveId)?.priority ?? 0),
-      accuracy: moveId === '' ? 100 : accuracyPct(session, moveId),
+      accuracy: moveId === '' ? 100 : accuracyPct(session, moveId, targetSlot),
     }
   })
 }
