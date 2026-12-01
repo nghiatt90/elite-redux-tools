@@ -12,7 +12,7 @@
 // path exists in snap.py's `to_dump`, and anything without a counterpart is
 // listed in UNMAPPED_C / UNMAPPED_TS with a reason rather than guessed at.
 
-import type { BattleState } from '../../../web/src/engine/sim/state'
+import type { BattleState, SideState } from '../../../web/src/engine/sim/state'
 
 export type PathSeg = string | number
 
@@ -544,6 +544,175 @@ function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// Party order
+//
+// The C harness puts the lead at party slot 0 (`gBattlerPartyIndexes` is
+// filled from the lead-first party order), while the TS fixture keeps its own
+// team order. `sides[*].party` therefore has to be permuted into C order before
+// any leaf is written or compared, and every TS field that stores a party
+// slot has to ride the same permutation. The permutation is derived by
+// matching species names, not by trusting the two arrays to be aligned.
+// ---------------------------------------------------------------------------
+
+/** The three snapshot arrays whose length is data, not a fixed struct size. */
+const VARIABLE_ARRAYS = ['queuedExtraAttacks', 'queuedSwitches', 'battleEvents'] as const
+type VariableArrayName = (typeof VARIABLE_ARRAYS)[number]
+
+interface PartyOrder {
+  /** C (new) party index -> TS (old) party index. */
+  newToOld: number[]
+  /** TS (old) party index -> C (new) party index. */
+  oldToNew: Map<number, number>
+}
+
+function speciesIdOfPartyMon(mon: unknown): string | null {
+  if (!mon || typeof mon !== 'object') return null
+  const value = (mon as Record<string, unknown>).speciesId
+  return typeof value === 'string' ? value : null
+}
+
+function speciesOfCSidePartyMon(mon: unknown): string | null {
+  if (!mon || typeof mon !== 'object') return null
+  const value = (mon as Record<string, unknown>).species
+  return typeof value === 'string' ? value : null
+}
+
+/** Permutation from TS party order to C party order, by species. Duplicate
+ * species are matched in order of appearance. A C mon with no TS match is a
+ * hard error: guessing a slot would silently mix two different mons. */
+function computeSidePartyOrder(stateSide: SideState | undefined, cSide: unknown, side: number): PartyOrder {
+  const tsParty = stateSide?.party ?? []
+  const cParty = cSide && typeof cSide === 'object' ? (cSide as Record<string, unknown>).party : undefined
+  const cMons = Array.isArray(cParty) ? cParty : []
+
+  const queues = new Map<string, number[]>()
+  tsParty.forEach((mon, index) => {
+    const species = speciesIdOfPartyMon(mon)
+    if (species === null) return
+    const queue = queues.get(species)
+    if (queue) queue.push(index)
+    else queues.set(species, [index])
+  })
+
+  const newToOld: number[] = []
+  const used = new Set<number>()
+  for (let index = 0; index < cMons.length; index++) {
+    const species = speciesOfCSidePartyMon(cMons[index])
+    const queue = species === null ? undefined : queues.get(species)
+    const oldIndex = queue?.shift()
+    if (oldIndex === undefined) {
+      throw new Error(`bridge: side ${side} C party[${index}] species ${String(species)} has no TS party match`)
+    }
+    newToOld.push(oldIndex)
+    used.add(oldIndex)
+  }
+  // TS mons the snapshot does not name keep their relative order after the C
+  // ones; the C snapshot will simply not overwrite them.
+  for (let index = 0; index < tsParty.length; index++) {
+    if (!used.has(index)) newToOld.push(index)
+  }
+
+  const oldToNew = new Map<number, number>()
+  newToOld.forEach((oldIndex, newIndex) => oldToNew.set(oldIndex, newIndex))
+  return { newToOld, oldToNew }
+}
+
+/** A stored party index -> its index in C order. Values outside the party
+ * (the PARTY_SIZE "none" sentinel, 0xFF, ...) pass through unchanged. */
+function remapPartyIndex(value: number, order: PartyOrder): number {
+  return order.oldToNew.get(value) ?? value
+}
+
+/** A per-side party bitmask (evolvedPartyIds / primalRevertedPartyIds). Bits
+ * above the party length are preserved rather than dropped. */
+function remapPartyBitmask(mask: number, order: PartyOrder): number {
+  let out = mask & ~((1 << order.newToOld.length) - 1)
+  order.newToOld.forEach((oldIndex, newIndex) => {
+    if (mask & (1 << oldIndex)) out |= 1 << newIndex
+  })
+  return out
+}
+
+function reorderPartyArray<T>(array: T[], order: PartyOrder): T[] {
+  return order.newToOld.map((oldIndex) => array[oldIndex])
+}
+
+/** Same reorder for a fixed-length array that may be shorter than the party,
+ * filling missing slots with the struct's zero value. */
+function reorderPartyArrayWithDefault<T>(array: T[], order: PartyOrder, fallback: T): T[] {
+  return order.newToOld.map((oldIndex) => array[oldIndex] ?? fallback)
+}
+
+function partyOrders(state: BattleState, snap: CSnapshot): [PartyOrder, PartyOrder] {
+  const cSides = Array.isArray(snap.sides) ? snap.sides : []
+  return [
+    computeSidePartyOrder(state.sides[0], cSides[0], 0),
+    computeSidePartyOrder(state.sides[1], cSides[1], 1),
+  ]
+}
+
+/** Deep copy of `state` with both parties in C order and every party-indexed
+ * field remapped through the same permutation. */
+function reorderPartyIndices(state: BattleState, snap: CSnapshot): BattleState {
+  const out = cloneValue(state)
+  const orders = partyOrders(state, snap)
+
+  for (const side of [0, 1] as const) {
+    const order = orders[side]
+    out.sides[side].party = reorderPartyArray(out.sides[side].party, order)
+    out.sides[side].timesDamaged = reorderPartyArrayWithDefault(out.sides[side].timesDamaged, order, 0)
+  }
+
+  for (const battler of out.battlers) {
+    if (!battler) continue
+    const order = orders[battler.id & 1]
+    battler.partyIndex = remapPartyIndex(battler.partyIndex, order)
+    battler.monToSwitchIntoId = remapPartyIndex(battler.monToSwitchIntoId, order)
+    battler.aiMonToSwitchIntoId = remapPartyIndex(battler.aiMonToSwitchIntoId, order)
+    battler.illusion.partyId = remapPartyIndex(battler.illusion.partyId, order)
+  }
+
+  for (let battlerId = 0; battlerId < out.field.wishPartyId.length; battlerId++) {
+    out.field.wishPartyId[battlerId] = remapPartyIndex(out.field.wishPartyId[battlerId], orders[battlerId & 1])
+  }
+
+  for (const side of [0, 1] as const) {
+    out.mega.evolvedPartyIds[side] = remapPartyBitmask(out.mega.evolvedPartyIds[side], orders[side])
+    out.mega.primalRevertedPartyIds[side] = remapPartyBitmask(
+      out.mega.primalRevertedPartyIds[side],
+      orders[side],
+    )
+  }
+  // playerBaseSpecies is player-side-only (`u16 playerBaseSpecies[PARTY_SIZE]`).
+  out.mega.playerBaseSpecies = reorderPartyArrayWithDefault(out.mega.playerBaseSpecies, orders[0], null)
+
+  // `singleUseAbility[partyIndex][abilitySlot][side]`: reorder the first
+  // dimension independently per side, because both parties share the array.
+  const source = cloneValue(state.singleUseAbility)
+  for (const side of [0, 1] as const) {
+    const order = orders[side]
+    order.newToOld.forEach((oldIndex, newIndex) => {
+      const newRow = out.singleUseAbility[newIndex]
+      const oldRow = source[oldIndex]
+      if (!newRow || !oldRow) return
+      for (let slot = 0; slot < newRow.length; slot++) {
+        if (!Array.isArray(newRow[slot])) continue
+        newRow[slot][side] = Array.isArray(oldRow[slot]) ? (oldRow[slot][side] ?? 0) : 0
+      }
+    })
+  }
+
+  return out
+}
+
+/** The C length of one of the variable-length glob arrays, or null when the
+ * snapshot does not carry it as an array. */
+function variableArrayLength(snap: CSnapshot, name: VariableArrayName): number | null {
+  const value = getPath(snap, ['glob', name])
+  return Array.isArray(value) ? value.length : null
+}
+
+// ---------------------------------------------------------------------------
 // The converter table
 // ---------------------------------------------------------------------------
 
@@ -569,9 +738,21 @@ export function buildConverters(snap: CSnapshot): Converter[] {
 
 /** Returns a deep copy of `state` with every field the snapshot carries
  * overwritten from it. Fields the snapshot does not carry (rng, tier, aiFlags
- * when absent, ...) keep the caller's value, and the input is not mutated. */
+ * when absent, ...) keep the caller's value, and the input is not mutated.
+ *
+ * The returned state's `sides[*].party` is in C order; every party index the
+ * snapshot does not overwrite has been remapped to match. */
 export function applySnapshot(state: BattleState, snap: CSnapshot): BattleState {
-  const out = cloneValue(state)
+  const out = reorderPartyIndices(state, snap)
+  // A non-empty C array is walked element-wise, so the element converters
+  // never touch a stale tail. Truncate to the C length first; a longer C array
+  // grows back as its leaves are written.
+  for (const name of VARIABLE_ARRAYS) {
+    const length = variableArrayLength(snap, name)
+    if (length === null) continue
+    const current = getPath(out, [name])
+    if (Array.isArray(current)) setPath(out, [name], current.slice(0, length))
+  }
   for (const converter of buildConverters(snap)) {
     const cValue = getPath(snap, converter.c)
     setPath(out, converter.ts, cloneValue(converter.convert(cValue)))
@@ -580,12 +761,28 @@ export function applySnapshot(state: BattleState, snap: CSnapshot): BattleState 
 }
 
 /** One entry per mapped leaf whose converted C value differs from `state`'s.
- * Paths are formatted like `battlers[0].mon.hp`. */
+ * Paths are formatted like `battlers[0].mon.hp`. The comparison runs against a
+ * party-reordered copy, so a fresh state that differs only in team order
+ * produces no party diffs. A variable-length glob array whose length differs
+ * is reported once, as `<name>.length`, instead of as N stale element diffs. */
 export function diffSnapshot(state: BattleState, snap: CSnapshot): FieldDiff[] {
+  const reordered = reorderPartyIndices(state, snap)
   const diffs: FieldDiff[] = []
+  const lengthMismatches = new Set<VariableArrayName>()
+  for (const name of VARIABLE_ARRAYS) {
+    const cValue = getPath(snap, ['glob', name])
+    if (!Array.isArray(cValue)) continue
+    const tsValue = getPath(reordered, [name])
+    const tsLength = Array.isArray(tsValue) ? tsValue.length : 0
+    if (cValue.length !== tsLength) {
+      diffs.push({ path: `${name}.length`, c: cValue.length, ts: tsLength })
+      lengthMismatches.add(name)
+    }
+  }
   for (const converter of buildConverters(snap)) {
+    if (lengthMismatches.has(converter.ts[0] as VariableArrayName)) continue
     const cValue = converter.convert(getPath(snap, converter.c))
-    const tsValue = getPath(state, converter.ts)
+    const tsValue = getPath(reordered, converter.ts)
     if (!deepEqual(cValue, tsValue)) {
       diffs.push({ path: formatPath(converter.ts), c: cValue, ts: tsValue })
     }
@@ -638,17 +835,23 @@ export const UNMAPPED_TS: UnmappedEntry[] = [
 ]
 
 /** Snapshot leaves neither mapped by `buildConverters(snap)` nor listed in
- * UNMAPPED_C. Empty means the table is complete for this snapshot. */
+ * UNMAPPED_C. Empty means the table is complete for this snapshot.
+ *
+ * Mapped paths are compared CONCRETELY (a Set of `formatPath`), not normalised:
+ * a C leaf at an index no rule covers (`statStages[8]`, `abilities[4]`, ...)
+ * must not be excused just because another index of the same array is
+ * mapped. `'*'` matching survives only for the UNMAPPED lists. */
 export function unconvertedSnapshotPaths(snap: CSnapshot): PathSeg[][] {
-  const mapped = buildConverters(snap).map((c) => normalizePath(c.c))
+  const mapped = new Set(buildConverters(snap).map((c) => formatPath(c.c)))
   const listed = UNMAPPED_C.map((entry) => normalizePath(entry.path))
-  return walkLeaves(snap).filter((path) => !matchesAny(path, mapped) && !matchesAny(path, listed))
+  return walkLeaves(snap).filter((path) => !mapped.has(formatPath(path)) && !matchesAny(path, listed))
 }
 
 /** TS BattlerState/SideState/FieldState leaves neither mapped by
- * `buildConverters(snap)` nor listed in UNMAPPED_TS. */
+ * `buildConverters(snap)` nor listed in UNMAPPED_TS. Mapped paths are compared
+ * concretely, same as unconvertedSnapshotPaths. */
 export function unconvertedTsPaths(state: BattleState, snap: CSnapshot): PathSeg[][] {
-  const mapped = buildConverters(snap).map((c) => normalizePath(c.ts))
+  const mapped = new Set(buildConverters(snap).map((c) => formatPath(c.ts)))
   const listed = UNMAPPED_TS.map((entry) => normalizePath(entry.path))
   const roots: Array<[PathSeg[], unknown]> = []
   state.battlers.forEach((battler, index) => {
@@ -658,5 +861,5 @@ export function unconvertedTsPaths(state: BattleState, snap: CSnapshot): PathSeg
   roots.push([['field'], state.field])
   const leaves: PathSeg[][] = []
   for (const [base, value] of roots) walkLeaves(value, base, leaves)
-  return leaves.filter((path) => !matchesAny(path, mapped) && !matchesAny(path, listed))
+  return leaves.filter((path) => !mapped.has(formatPath(path)) && !matchesAny(path, listed))
 }
