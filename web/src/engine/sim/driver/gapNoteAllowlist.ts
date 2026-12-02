@@ -10,20 +10,15 @@
 
 import type { GapAllowance } from './auditGate'
 
-const DOC = 'open gap, tracked in docs/battle-sim/unattributed-gap-notes.md'
-const C = 'pipeline/.upstream/eliteredux-source/src'
-
 // Cycle 155d removed the seven `MulByTypeEffectiveness (battle_util.c:7843):`
 // allowances: those notes are AI admissions (`isAiAdmissionNote` in
 // abilityAuditNotes.ts) and no longer reach the unattributed list, so the
-// allowances were stale. One id-less note remains genuinely unattributed.
-export const ABILITY_GAP_ALLOWLIST: GapAllowance[] = [
-  {
-    note: 'Minion Control: party-based hit count not modelled (caller supplied no minionControlCount)',
-    citation: `${C}/battle_script_commands.c:1021`,
-    reason: DOC,
-  },
-]
+// allowances were stale.
+// Cycle ce11b removed the Minion Control allowance too, but that gap is still
+// open: the note is still emitted by `web/src/engine/multiHit.ts:122` when a
+// caller omits `minionControlCount`; the audit no longer reaches it because
+// ce11b's `canTargetFaintAi` OOB model stopped calling `aiCalcDamage` on every move.
+export const ABILITY_GAP_ALLOWLIST: GapAllowance[] = []
 
 // Notes the move audit drops before per-effect attribution because more than 20
 // effects raise them (end-of-turn / AI noise). A shared note is only acceptable

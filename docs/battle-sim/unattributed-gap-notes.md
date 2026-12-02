@@ -271,11 +271,12 @@ and all seven losses are `UNATTRIBUTED` rows, so no attributed row changed.
 
 | ability | note |
 |---|---|
-| ABILITY_MINION_CONTROL | Minion Control: party-based hit count not modelled (caller supplied no minionControlCount) |
+| ABILITY_MINION_CONTROL | Minion Control: party-based hit count not modelled (caller supplied no minionControlCount) — open gap, not currently raised by the audit (cycle ce11b) |
 
 The surviving row is a genuine id-less gap raised by `web/src/engine/multiHit.ts`
-(C `battle_script_commands.c:1021-1040`), not an AI admission, so it stays
-allowlisted.
+(C `battle_script_commands.c:1021-1040`), not an AI admission. It remains an open
+gap, but is not currently raised by the audit (cycle ce11b): its allowance was
+removed because audit coverage dropped, not because the gap closed.
 
 ## Gate (cycle 150f)
 
@@ -317,7 +318,8 @@ Before: `ability_gaps` 9 lines (validate.sh regex), `move_notes` 0. After: `abil
 9, `move_notes` 0 — unchanged, nothing hidden. The widened shared regex made one gap
 newly visible and it is now allowlisted: `ABILITY_MINION_CONTROL` raises
 `Minion Control: party-based hit count not modelled (caller supplied no minionControlCount)`
-(`web/src/engine/multiHit.ts`, C `battle_script_commands.c:1021-1040`). It does not match
+(`web/src/engine/multiHit.ts`, C `battle_script_commands.c:1021-1040`) — open gap,
+not currently raised by the audit (cycle ce11b). It does not match
 the validate.sh regex (no `is not modelled`), so the counted figure stays 9 while the
 `UNATTRIBUTED: ` rows grow by one. The eight distinct notes are the authoritative result
 of the run; the `ABILITY_BERSERK_DNA`, `ABILITY_EJECT_PACK_ABILITY` and
