@@ -4144,7 +4144,7 @@ export function executeAction(
     // data/battle_scripts_1.s:3492-3499; BattleScript_EffectMindBlown, :3536-3548), so a miss or a Protect still costs it.
     const preFainted: number[] = []
     let preAttackerDamage = 0
-    if (moveEffect === 'EFFECT_EXPLOSION' && !state.processingExtraAttacks) {
+    if (moveEffect === 'EFFECT_EXPLOSION' && !state.processingExtraAttacks && spreadPassSerial <= 1) {
       // Cmd_faintifabilitynotdamp / Cmd_setatkhptozero (battle_script_commands.c:9217-9238):
       // sets hp = 0 before accuracycheck, while FaintClearSetData only runs later in tryfaintmon
       // BS_ATTACKER after the target loop / on miss (data/battle_scripts_1.s:3526, :3535), so
@@ -4153,11 +4153,15 @@ export function executeAction(
       const preLen = preFainted.length
       applyDamage(state, battlerId, attackerBattler.mon.hp, preFainted, deps, undefined, false, true)
       if (preFainted.length > preLen) deferredPreFaintClear = true
-    } else if (moveEffect === 'EFFECT_MIND_BLOWN') {
-      // jumpifabilityflag ROCK_HEAD / jumpifmagicguard skip dmg_1_2_attackerhp (maxHP / 2)
+    } else if (moveEffect === 'EFFECT_MIND_BLOWN' && spreadPassSerial <= 1) {
+      // jumpifabilityflag ROCK_HEAD / jumpifmagicguard skip dmg_1_2_attackerhp (maxHP / 2);
+      // shares BattleScript_ExplosionLoop (data/battle_scripts_1.s:3552), so FaintClearSetData
+      // defers to tryfaintmon BS_ATTACKER (:3526, :3535).
       if (!attackerIsRecoilImmune(state, attackerBattler, battlerId, deps)) {
         preAttackerDamage = Math.floor(attackerBattler.mon.maxHp / 2)
-        applyDamage(state, battlerId, preAttackerDamage, preFainted, deps)
+        const preLen = preFainted.length
+        applyDamage(state, battlerId, preAttackerDamage, preFainted, deps, undefined, false, true)
+        if (preFainted.length > preLen) deferredPreFaintClear = true
       }
     } else if (moveEffect === 'EFFECT_HYPERSPACE_FURY') {
       // BattleScript_EffectHyperspaceFury (data/battle_scripts_1.s:364-386)
@@ -5333,7 +5337,11 @@ export function executeAction(
     // jumps to MoveEnd (setting UNABLE_TO_USE_MOVE, which ends this loop next iteration),
     // EXCEPT when HITMARKER_NO_ATTACKSTRING is set: that is BOTH's second pass, which the
     // game still runs after a recoil/Life-Orb faint.
-    if (!noAttackString && !isBattlerAlive(state, battlerId)) break
+    // BattleScript_EffectExplosion / _EffectMindBlown (data/battle_scripts_1.s:3525, :3534, :3552)
+    // jumpifnexttargetvalid directly to BattleScript_ExplosionLoop (:3507), bypassing attackcanceler.
+    const performedMoveEffect = deps.dataContext.move(performedMove.id)?.effect
+    const isExplosionLoop = performedMoveEffect === 'EFFECT_EXPLOSION' || performedMoveEffect === 'EFFECT_MIND_BLOWN'
+    if (!noAttackString && !isBattlerAlive(state, battlerId) && !isExplosionLoop) break
 
     const notesBefore = unmodelled.length
     currentTargetId = nextTargetId
