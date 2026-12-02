@@ -293,6 +293,7 @@ import type { SimDataContext } from './dataContext'
 import { CONFUSE_BERRY_FLAVORS, flavorRelationByNature } from './dataContext'
 import type { MoveBehaviors } from '../basePower'
 import { CHLOROPLAST_ABILITIES } from '../multiHit'
+import { undoFormChange } from './formChange'
 import type { StatusCheck } from './statusEffects'
 import {
   CHECK_CONFUSION,
@@ -13175,6 +13176,7 @@ export function applySecondaryMoveEffects(
             state.sides[partnerId & 1].faintedCount++
             // FaintClearSetData, battle_main.c:2957-2962 (wrap) and :3009-3017 (Sky Drop).
             clearFaintedBattlerCrossLinks(state, partnerId, deps.dataContext)
+            undoFormChange(state, partnerId & 1, partner.partyIndex, false, deps.dataContext)
           }
         }
       }

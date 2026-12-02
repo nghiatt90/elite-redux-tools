@@ -220,6 +220,7 @@ import {
   hungerSwitchHandler,
   powerConstructHandler,
   tryTransformAttacker,
+  undoFormChange,
   undoMegaEvolution,
 } from './formChange'
 import { isHailImmune, weatherHasEffect } from './fieldEndTurn'
@@ -516,8 +517,11 @@ function applyEndTurnHp(
     // and Toxic Terrain ticks and moveEffects.ts's Flame Burst splash are the others);
     // each calls the shared helper because the C runs FaintClearSetData for every faint.
     clearFaintedBattlerCrossLinks(state, battlerId, dataContext)
-    if ((battlerId & 1) === B_SIDE_PLAYER && dataContext) {
-      undoMegaEvolution(state, B_SIDE_PLAYER, battler.partyIndex, dataContext)
+    if (dataContext) {
+      undoFormChange(state, battlerId & 1, battler.partyIndex, false, dataContext)
+      if ((battlerId & 1) === B_SIDE_PLAYER) {
+        undoMegaEvolution(state, B_SIDE_PLAYER, battler.partyIndex, dataContext)
+      }
     }
     return true
   }

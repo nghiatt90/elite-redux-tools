@@ -56,7 +56,7 @@ import type { TurnLoopDeps } from './turn'
 import { buildTurnOrderContext, isBattlerAlive } from './turn'
 import type { ChosenAction, TurnOrder } from './turnOrder'
 import { recalculateMoveOrder } from './turnOrder'
-import type { BattleState, BattlerState } from './state'
+import type { BattleState, BattlerState, SimPartyMon } from './state'
 import { ABILITY_SLOT_COUNT, SWITCH_IN_ABILITY_DONE_COUNT } from './state'
 import {
   applySwitchInAbilities,
@@ -74,6 +74,7 @@ import {
 } from './statBuffs'
 import { findAbilitySlot, isTerrainActive } from './statusEffects'
 import { gateInnates } from './innateGate'
+import { UNDO_FORM_CHANGE_TABLE } from './undoFormChangeTable'
 
 export interface FormChangeDeps extends SwitchInAbilityDeps {}
 
@@ -860,6 +861,63 @@ export function tryPrimalReversion(
   return true
 }
 
+function revertPartyMonToSpecies(
+  partyMon: SimPartyMon,
+  baseSpecies: string,
+  tier: BattleState['tier'],
+  dataContext: SimDataContext,
+): void {
+  const baseData = dataContext.species(baseSpecies)
+  if (!baseData) return
+  partyMon.speciesId = baseSpecies
+  partyMon.types = [
+    baseData.types[0] ?? 'MYSTERY',
+    baseData.types[1] ?? baseData.types[0] ?? 'MYSTERY',
+    baseData.types[2] ?? 'MYSTERY',
+  ]
+  // The revert re-fetches the base species' innates; the player-side gate
+  // applies with the party mon's own level (GetInnateInSlot, :8799-8802).
+  // Slot 0 is GetAbilityBySpecies(baseSpecies, partyMon.abilityNum).
+  partyMon.abilities = {
+    ability: abilityForSpeciesSlot(baseData, partyMon.abilityNum),
+    innates: gateInnates(
+      [baseData.innates[0] ?? null, baseData.innates[1] ?? null, baseData.innates[2] ?? null],
+      partyMon.level,
+      tier,
+    ),
+  }
+  const stats = formStats(partyMon, baseData.baseStats, baseSpecies)
+  partyMon.rawStats = stats.rawStats
+  // CalculateMonStats HP rule (src/pokemon.c:1036-1042): fainted mon (hp === 0) stays 0.
+  if (partyMon.hp !== 0) partyMon.hp = Math.max(1, partyMon.hp + stats.maxHp - partyMon.maxHp)
+  partyMon.maxHp = stats.maxHp
+}
+
+/**
+ * UndoFormChange (src/battle_util.c:8219-8233):
+ * Reverts a party mon (either side) from a battle form back to its base species.
+ * Called on faint (battle_main.c:3006, isSwitchingOut = false).
+ */
+export function undoFormChange(
+  state: BattleState,
+  side: number,
+  partyIndex: number,
+  isSwitchingOut: boolean,
+  dataContext: SimDataContext,
+): void {
+  const partyMon = state.sides[side]?.party?.[partyIndex]
+  if (!partyMon || !partyMon.speciesId) return
+
+  const currSpecies = partyMon.speciesId
+  for (const [fromSpecies, baseSpecies, keepOnSwitch] of UNDO_FORM_CHANGE_TABLE) {
+    // battle_util.c:8227: gUndoFormChangeTable[i][2] == TRUE means !keepOnSwitch.
+    if (currSpecies === fromSpecies && (!isSwitchingOut || !keepOnSwitch)) {
+      revertPartyMonToSpecies(partyMon, baseSpecies, state.tier, dataContext)
+      break
+    }
+  }
+}
+
 /**
  * UndoMegaEvolution (src/battle_util.c:8187-8215):
  * Reverts player party mons from Mega / Primal form back to base species.
@@ -878,30 +936,7 @@ export function undoMegaEvolution(
   if (side === B_SIDE_PLAYER) {
     const baseSpecies = state.mega.playerBaseSpecies[partyIndex]
     if (baseSpecies && partyMon.speciesId !== baseSpecies) {
-      partyMon.speciesId = baseSpecies
-      const baseData = dataContext.species(baseSpecies)
-      if (baseData) {
-        partyMon.types = [
-          baseData.types[0] ?? 'MYSTERY',
-          baseData.types[1] ?? baseData.types[0] ?? 'MYSTERY',
-          baseData.types[2] ?? 'MYSTERY',
-        ]
-        // The revert re-fetches the base species' innates; the player-side gate
-        // applies with the party mon's own level (GetInnateInSlot, :8799-8802).
-        // Slot 0 is GetAbilityBySpecies(baseSpecies, partyMon.abilityNum).
-        partyMon.abilities = {
-          ability: abilityForSpeciesSlot(baseData, partyMon.abilityNum),
-          innates: gateInnates(
-            [baseData.innates[0] ?? null, baseData.innates[1] ?? null, baseData.innates[2] ?? null],
-            partyMon.level,
-            state.tier,
-          ),
-        }
-        const stats = formStats(partyMon, baseData.baseStats, baseSpecies)
-        partyMon.rawStats = stats.rawStats
-        if (partyMon.hp !== 0) partyMon.hp = Math.max(1, partyMon.hp + stats.maxHp - partyMon.maxHp)
-        partyMon.maxHp = stats.maxHp
-      }
+      revertPartyMonToSpecies(partyMon, baseSpecies, state.tier, dataContext)
     }
     state.mega.evolvedPartyIds[side] &= ~(1 << partyIndex)
     state.mega.primalRevertedPartyIds[side] &= ~(1 << partyIndex)

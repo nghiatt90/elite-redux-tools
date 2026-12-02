@@ -228,7 +228,7 @@ import { battlerHasAbility } from '../abilities/dispatch'
 import { isHealingBlocked, isMagicGuardProtected, type EndTurnEffectResult } from './endTurn'
 import { computeBattleOutcome, syncPartyHp } from './outcome'
 import { clearFaintedBattlerCrossLinks } from './statusEffects'
-import { undoMegaEvolution } from './formChange'
+import { undoFormChange, undoMegaEvolution } from './formChange'
 import { dispatchOnTerrainChange, dispatchOnWeatherChange } from './onWeather'
 import {
   hasFlag,
@@ -500,6 +500,7 @@ function applyWeatherDamage(
     state.sides[battlerId & 1].faintedCount++
     // FaintClearSetData, battle_main.c:2957-2962 (wrap) and :3009-3017 (Sky Drop).
     clearFaintedBattlerCrossLinks(state, battlerId, dataContext)
+    undoFormChange(state, battlerId & 1, battler.partyIndex, false, dataContext)
     if ((battlerId & 1) === B_SIDE_PLAYER) {
       undoMegaEvolution(state, B_SIDE_PLAYER, battler.partyIndex, dataContext)
     }
@@ -901,6 +902,7 @@ export function runFieldEndTurnEffects(
         state.sides[battlerId & 1].faintedCount++
         // FaintClearSetData, battle_main.c:2957-2962 (wrap) and :3009-3017 (Sky Drop).
         clearFaintedBattlerCrossLinks(state, battlerId, dataContext)
+        undoFormChange(state, battlerId & 1, battler.partyIndex, false, dataContext)
         if ((battlerId & 1) === B_SIDE_PLAYER) {
           undoMegaEvolution(state, B_SIDE_PLAYER, battler.partyIndex, dataContext)
         }

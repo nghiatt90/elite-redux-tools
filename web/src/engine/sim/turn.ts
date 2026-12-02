@@ -173,7 +173,7 @@ import {
 } from './moveEnd'
 import { applyAbsorbEffect } from './absorb'
 import { tryPreemptiveActions } from './preempt'
-import { checkMegaEvolutionBeforeTurn, undoMegaEvolution } from './formChange'
+import { checkMegaEvolutionBeforeTurn, undoFormChange, undoMegaEvolution } from './formChange'
 import { setSingleUseAbilityCounter } from './switchInAbility'
 import {
   BATTLE_TYPE_ARENA,
@@ -1712,8 +1712,11 @@ export function applyDamage(
     // Grudge, Spectral Thief) before the faint script runs pass deferFaintClear.
     if (!deferFaintClear) {
       clearFaintedBattlerCrossLinks(state, battlerId, deps?.dataContext)
-      if ((battlerId & 1) === B_SIDE_PLAYER && deps?.dataContext) {
-        undoMegaEvolution(state, B_SIDE_PLAYER, battler.partyIndex, deps.dataContext)
+      if (deps?.dataContext) {
+        undoFormChange(state, battlerId & 1, battler.partyIndex, false, deps.dataContext)
+        if ((battlerId & 1) === B_SIDE_PLAYER) {
+          undoMegaEvolution(state, B_SIDE_PLAYER, battler.partyIndex, deps.dataContext)
+        }
       }
     }
     // gFaintedMonCount[side], battle.h:1002 -- the count Soul Harvest and
@@ -2591,6 +2594,7 @@ function runPursuitPreSwitchHit(
   }
   if (switcherHpBefore > 0 && switcher?.mon.hp === 0) {
     clearFaintedBattlerCrossLinks(state, switcherId, deps.dataContext)
+    undoFormChange(state, switcherId & 1, switcher.partyIndex, false, deps.dataContext)
     if ((switcherId & 1) === B_SIDE_PLAYER) {
       undoMegaEvolution(state, B_SIDE_PLAYER, switcher.partyIndex, deps.dataContext)
     }
@@ -3093,8 +3097,11 @@ export function executeAction(
     deferredPreFaintClear = false
     clearFaintedBattlerCrossLinks(state, battlerId, deps.dataContext)
     const atk = state.battlers[battlerId]
-    if ((battlerId & 1) === B_SIDE_PLAYER && atk) {
-      undoMegaEvolution(state, B_SIDE_PLAYER, atk.partyIndex, deps.dataContext)
+    if (atk) {
+      undoFormChange(state, battlerId & 1, atk.partyIndex, false, deps.dataContext)
+      if ((battlerId & 1) === B_SIDE_PLAYER) {
+        undoMegaEvolution(state, B_SIDE_PLAYER, atk.partyIndex, deps.dataContext)
+      }
     }
   }
 
@@ -4933,6 +4940,7 @@ export function executeAction(
     // before BattleScript_MoveEnd / post-hit scripts (e.g. Eerie Spell, :4815-4816).
     if (targetHpBefore > 0 && targetBattler?.mon.hp === 0) {
       clearFaintedBattlerCrossLinks(state, currentTargetId, deps.dataContext)
+      undoFormChange(state, currentTargetId & 1, targetBattler.partyIndex, false, deps.dataContext)
       if ((currentTargetId & 1) === B_SIDE_PLAYER) {
         undoMegaEvolution(state, B_SIDE_PLAYER, targetBattler.partyIndex, deps.dataContext)
       }

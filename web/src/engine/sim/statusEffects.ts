@@ -770,10 +770,10 @@ export function releaseSkyDropTargets(state: BattleState, dropperId: number): vo
  */
 /**
  * FaintClearSetData's own-battler clears (battle_main.c:2951-2955, :2967-2970,
- * :2972-2986, :2990, :2992-2996, :3000-3005). Does NOT touch `status1` (cleared
+ * :2972-2986, :2990, :2992-2996, :2998, :3000-3005). Does NOT touch `status1` (cleared
  * separately by Cmd_cleareffectsonfaint, battle_script_commands.c:3283-3288),
- * `gBattleResources->flags`, `UndoFormChange`, or `UndoMegaEvolution` (called by
- * player-side faint sites that have `formChange` without an import cycle).
+ * `UndoFormChange`, or `UndoMegaEvolution` (called by faint sites that have
+ * `formChange` without an import cycle).
  */
 export function clearFaintedBattlerOwnState(
   state: BattleState,
@@ -802,6 +802,8 @@ export function clearFaintedBattlerOwnState(
   clearBattlerLastTakenMove(state, battlerId)
   // battle_main.c:2990
   if (state.stickyWebUser === battlerId) state.stickyWebUser = 0xff
+  // battle_main.c:2998
+  battler.resourceFlags = 0
   // battle_main.c:3000-3002
   const speciesData = dataContext?.species(battler.mon.speciesId)
   if (speciesData) {
