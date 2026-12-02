@@ -3769,6 +3769,7 @@ function handleAttackerMoveEndAbility(
    * call is cited at its branch below. */
   resolvedMoveType?: string | null,
   storedBattleMoveDamage?: number,
+  pendingMoveEffect?: { effect: Parameters<typeof applyAbilityOnHitStatus>[1] | null },
 ): { attackerDamage: number; statusApplied: StatusAppliedOutcome | null; statChanges: StatChangeOutcome[] } {
   const result: { attackerDamage: number; statusApplied: StatusAppliedOutcome | null; statChanges: StatChangeOutcome[] } = {
     attackerDamage: 0,
@@ -3843,7 +3844,12 @@ function handleAttackerMoveEndAbility(
     }
   }
 
-  // Resonance (src/abilities.cc:7871-7880): sound move bleeds target 50%
+  // Resonance (src/abilities.cc:7871-7880): sound move bleeds target 50%.
+  // Deferral (with Beautiful Music below): in C, AbilityStatusEffect (abilities.cc:263-268) writes the
+  // single global gBattleScripting.moveEffect and BattleScriptCall(BattleScript_AbilityStatusEffect)
+  // (battle_util.c:1322-1325, data/battle_scripts_1.s:10596-10598). HandleAttackerAbility runs slots
+  // high to low (battle_util.c:4491-4494, :9011-9042), so both hooks run and draw RNG in slot order,
+  // but only the LAST hook that passed all its checks decides the queued moveEffect.
   if (abilityId === 'ABILITY_RESONANCE') {
     if (
       target.mon.hp > 0 &&
@@ -3853,7 +3859,11 @@ function handleAttackerMoveEndAbility(
       isSoundMove(state, attackerId, moveId, statusDeps, unmodelled) &&
       state.rng.random16() % 100 < 50
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_BLEED, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      if (pendingMoveEffect) {
+        pendingMoveEffect.effect = MOVE_EFFECT_BLEED
+      } else {
+        applyAbilityOnHitStatus(state, MOVE_EFFECT_BLEED, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      }
     }
   }
 
@@ -4093,6 +4103,7 @@ function handleAttackerMoveEndAbility(
 
   // Beautiful Music (src/abilities.cc:7838-7846): the 50% roll comes BEFORE IsSoundMove in the C, so it is drawn for every hit by the holder.
   // MOVE_EFFECT_ATTRACT runs CanInfatuate inside SetMoveEffect (battle_script_commands.c:2727-2732), i.e. in applyAttractEffect.
+  // Queues into pendingMoveEffect like Resonance above (abilities.cc:263-268).
   if (abilityId === 'ABILITY_BEAUTIFUL_MUSIC') {
     if (
       target.mon.hp > 0 &&
@@ -4101,7 +4112,11 @@ function handleAttackerMoveEndAbility(
       state.rng.random16() % 2 !== 0 &&
       isSoundMove(state, attackerId, moveId, statusDeps, unmodelled)
     ) {
-      applyAbilityOnHitStatus(state, 'ATTRACT', attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      if (pendingMoveEffect) {
+        pendingMoveEffect.effect = 'ATTRACT'
+      } else {
+        applyAbilityOnHitStatus(state, 'ATTRACT', attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      }
     }
   }
 
@@ -6106,6 +6121,7 @@ export function dispatchMoveEndAttackerAbilities(ctx: MoveEndAbilitiesContext): 
   const statusDeps: StatusDeps = { dataContext: deps.dataContext, grounding: deps.grounding }
   const attackerHoldEffect = deps.grounding.holdEffectOf(attackerId)
   const slots = getBattlerAbilitySlotsReverse(attacker.mon.abilities)
+  const pendingMoveEffect: { effect: Parameters<typeof applyAbilityOnHitStatus>[1] | null } = { effect: null }
 
   for (const { abilityId } of slots) {
     if (ctx.onlyFollowupAbilities && !ATTACKER_FOLLOWUP_ABILITIES.has(abilityId)) {
@@ -6134,6 +6150,7 @@ export function dispatchMoveEndAttackerAbilities(ctx: MoveEndAbilitiesContext): 
         ctx.fainted,
         ctx.resolvedMoveType,
         ctx.storedBattleMoveDamage,
+        pendingMoveEffect,
       )
       if (abRes.attackerDamage > 0) {
         result.attackerDamage += abRes.attackerDamage
@@ -6150,6 +6167,10 @@ export function dispatchMoveEndAttackerAbilities(ctx: MoveEndAbilitiesContext): 
         unmodelled.push(msg)
       }
     }
+  }
+
+  if (pendingMoveEffect.effect !== null) {
+    applyAbilityOnHitStatus(state, pendingMoveEffect.effect, attackerId, targetId, moveId, statusDeps, unmodelled, result)
   }
 
   return result
