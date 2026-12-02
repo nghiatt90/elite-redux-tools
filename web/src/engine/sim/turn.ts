@@ -5510,18 +5510,33 @@ export function drainQueuedExtraAttacks(
   order: TurnOrder,
   deps: TurnLoopDeps,
   outcomes: ActionOutcome[],
-): void {
+): number | undefined {
+  // gBattlerAttacker after the drain is the attacker of the LAST executed extra attack: each popped
+  // entry runs HandleAction_UseMove, which sets gBattlerAttacker (src/battle_util.c:180). Entries the
+  // FILTER drops never reach UseMove, so they leave it unchanged (:776-778).
+  let lastAttacker: number | undefined
   while (state.queuedExtraAttacks.length > 0) {
-    runPoppedExtraAttack(state, state.queuedExtraAttacks.pop()!, index, order, deps, outcomes)
+    const extraAttack = state.queuedExtraAttacks.pop()!
+    if (runPoppedExtraAttack(state, extraAttack, index, order, deps, outcomes)) {
+      lastAttacker = extraAttack.attacker
+    }
   }
   state.processingExtraAttacks = false
   state.currentExtraAttack = null
+  return lastAttacker
 }
 
 export interface QueuedAttackDrainContext {
   index: number
   order: TurnOrder
   outcomes: ActionOutcome[]
+  /**
+   * The extra attack's attacker when the caller drained gQueuedAttackCount immediately before this
+   * drain (TryPerformExtraAction runs that half and returns BEFORE the switch half,
+   * src/battle_util.c:775-787). That last HandleAction_UseMove left gBattlerAttacker on it, so it
+   * seeds drainQueuedSwitches's UndoFormChange (:380) ahead of the turn-order battler.
+   */
+  lastExtraAttacker?: number
 }
 
 /**
@@ -5544,9 +5559,13 @@ export interface QueuedAttackDrainContext {
  *       if (setAbilityState) { if (GetAbilityState(source, ability)) continue;
  *                              SetAbilityState(source, ability, TRUE); } (:803-809)
  *   FILTER(CanBattlerSwitch(switching))                              (:812)
- *   HandleAction_Switch (:383-391): gBattlerAttacker = sourceBattler,
- *       gBattlerTarget = switchingBattler -- so forceRandomSwitch takes the
- *       SOURCE first and the battler being switched second.
+ *   HandleAction_Switch (:383-391): gBattlerTarget = switchingBattler -- so
+ *       forceRandomSwitch takes the SOURCE first and the battler being switched
+ *       second. gBattlerAttacker becomes sourceBattler only for the duration of
+ *       the script: every success path's Cmd_switchineffects BS_TARGET
+ *       (battle_script_commands.c:5476-5479) reassigns it to the switched-in
+ *       battler, so after a completed switch the local is switchingBattler. A
+ *       blocked script's restoreattackerandtargetfrom34 puts sourceBattler back.
  *
  * `canProcessSwitches` (battle_util.c:785) is ported as always-true. The C gates the
  * switch half on it, and TryDoEventsBeforeFirstTurn is the one site that sets it
@@ -5570,12 +5589,18 @@ export function drainQueuedSwitches(
   unmodelled: string[],
   redrain?: QueuedAttackDrainContext,
 ): void {
-  // HandleAction_Switch (battle_util.c:380, :383): UndoFormChange runs on gBattlerAttacker
-  // before gBattlerAttacker is reassigned to gQueuedSwitchData[0].sourceBattler.
-  let gBattlerAttacker: number | undefined = redrain ? redrain.order.battlerByTurnOrder[redrain.index] : undefined
+  // HandleAction_Switch (battle_util.c:378-383): UndoFormChange runs on gBattlerAttacker before
+  // gQueuedSwitchData[0] is read. Every caller drains gQueuedAttackCount first, and each executed
+  // extra attack left gBattlerAttacker on that attack's attacker (:771-787), so the caller's
+  // lastExtraAttacker seeds the variable; absent any extra attack it falls back to the battler
+  // whose action triggered the drain.
+  let gBattlerAttacker: number | undefined = redrain
+    ? (redrain.lastExtraAttacker ?? redrain.order.battlerByTurnOrder[redrain.index])
+    : undefined
   while (state.queuedSwitches.length > 0) {
     if (redrain && state.queuedExtraAttacks.length > 0) {
-      drainQueuedExtraAttacks(state, redrain.index, redrain.order, deps, redrain.outcomes)
+      const lastExtra = drainQueuedExtraAttacks(state, redrain.index, redrain.order, deps, redrain.outcomes)
+      if (lastExtra !== undefined) gBattlerAttacker = lastExtra
     }
     const entry = state.queuedSwitches.pop()!
     const switchingBattler = entry.switchingBattler
@@ -5644,7 +5669,9 @@ export function drainQueuedSwitches(
         undoFormChangeOf: undoBattlerId,
       })
       unmodelled.push(...switchUnmodelled)
-      gBattlerAttacker = sourceBattler
+      // BattleScript_EjectButtonActivates ends `switchineffects BS_TARGET` (:11375), and
+      // Cmd_switchineffects sets gBattlerAttacker = the switched-in battler (:5476-5479).
+      gBattlerAttacker = switchingBattler
       continue
     }
 
@@ -5676,7 +5703,9 @@ export function drainQueuedSwitches(
         undoFormChangeOf: undoBattlerId,
       })
       unmodelled.push(...switchUnmodelled)
-      gBattlerAttacker = sourceBattler
+      // BattleScript_EmergencyExit ends `switchineffects BS_TARGET` (:9500); Cmd_switchineffects
+      // sets gBattlerAttacker = the switched-in battler (battle_script_commands.c:5476-5479).
+      gBattlerAttacker = switchingBattler
       continue
     }
 
@@ -5690,14 +5719,20 @@ export function drainQueuedSwitches(
       continue
     }
 
-    forceRandomSwitch(state, sourceBattler, switchingBattler, deps, unmodelled, undoBattlerId)
-    gBattlerAttacker = sourceBattler
+    // forceRandomSwitch returns after the script (BattleScript_RoarSuccessSwitch ends
+    // `switchineffects BS_TARGET`, :7558): a completed switch leaves gBattlerAttacker on the
+    // switched-in battler (:5476-5479), while 'BLOCKED'/'ARENA' leaves the script at
+    // restoreattackerandtargetfrom34 / BattleScript_ButItFailed, i.e. the sourceBattler saved at
+    // HandleAction_Switch :383.
+    const phased = forceRandomSwitch(state, sourceBattler, switchingBattler, deps, unmodelled, undoBattlerId)
+    gBattlerAttacker = phased === 'SWITCHED' ? switchingBattler : sourceBattler
   }
   // The last switch's own switch-in abilities may have queued an entry move; the C
   // checks the attack queue on the next HandleAction_TryFinish re-entry before
   // anything else (battle_util.c:775-783).
   if (redrain && state.queuedExtraAttacks.length > 0) {
-    drainQueuedExtraAttacks(state, redrain.index, redrain.order, deps, redrain.outcomes)
+    const lastExtra = drainQueuedExtraAttacks(state, redrain.index, redrain.order, deps, redrain.outcomes)
+    if (lastExtra !== undefined) gBattlerAttacker = lastExtra
   }
 }
 
@@ -6056,8 +6091,8 @@ export function executeTurn(state: BattleState, actions: (ChosenAction | null)[]
   // TryDoEventsBeforeFirstTurn's `else if (gQueuedAttackCount) { ... = B_ACTION_TRY_FINISH; }` routes
   // through TryPerformExtraAction, whose switch half then also runs before the first action.
   if (state.queuedExtraAttacks.length > 0 || state.queuedSwitches.length > 0) {
-    drainQueuedExtraAttacks(state, 0, order, deps, outcomes)
-    drainQueuedSwitches(state, deps, switchUnmodelled, { index: 0, order, outcomes })
+    const lastExtraAttacker = drainQueuedExtraAttacks(state, 0, order, deps, outcomes)
+    drainQueuedSwitches(state, deps, switchUnmodelled, { index: 0, order, outcomes, lastExtraAttacker })
   }
 
   for (let index = 0; index < order.battlerByTurnOrder.length; index++) {
@@ -6103,8 +6138,8 @@ export function executeTurn(state: BattleState, actions: (ChosenAction | null)[]
     // what drainQueuedExtraAttacks does, its first pop being :831-833's.
     tryPreemptiveActions(state, index, order, actions, deps)
     if (state.queuedExtraAttacks.length > 0 || state.queuedSwitches.length > 0) {
-      drainQueuedExtraAttacks(state, index, order, deps, outcomes)
-      drainQueuedSwitches(state, deps, switchUnmodelled, { index, order, outcomes })
+      const lastExtraAttacker = drainQueuedExtraAttacks(state, index, order, deps, outcomes)
+      drainQueuedSwitches(state, deps, switchUnmodelled, { index, order, outcomes, lastExtraAttacker })
     }
 
     // B_ACTION_FINISHED (include/battle.h:37): UseTurnAttackAsPursuit overwrote
@@ -6128,8 +6163,8 @@ export function executeTurn(state: BattleState, actions: (ChosenAction | null)[]
     }
     // Drain queued extra attacks, then queued switches, immediately after the action finishes,
     // matching HandleAction_TryFinish -> TryPerformExtraAction (battle_util.c:751-816).
-    drainQueuedExtraAttacks(state, index, order, deps, outcomes)
-    drainQueuedSwitches(state, deps, switchUnmodelled, { index, order, outcomes })
+    const lastExtraAttacker = drainQueuedExtraAttacks(state, index, order, deps, outcomes)
+    drainQueuedSwitches(state, deps, switchUnmodelled, { index, order, outcomes, lastExtraAttacker })
   }
   turnStructsClear(state)
   // ClearMiscTurnFlags (battle_util.c:859).
@@ -6201,8 +6236,13 @@ export function executeTurn(state: BattleState, actions: (ChosenAction | null)[]
   // BattleTurnPassed, battle_main.c:3483: if (gQueuedAttackCount || gQueuedSwitchCount) return;
   // Extra attacks and switches queued during end-turn run before replacements and wish/perish song.
   if (!state.battleOutcome && (state.queuedExtraAttacks.length > 0 || state.queuedSwitches.length > 0)) {
-    drainQueuedExtraAttacks(state, order.battlerByTurnOrder.length - 1, order, deps, outcomes)
-    drainQueuedSwitches(state, deps, switchUnmodelled, { index: order.battlerByTurnOrder.length - 1, order, outcomes })
+    const lastExtraAttacker = drainQueuedExtraAttacks(state, order.battlerByTurnOrder.length - 1, order, deps, outcomes)
+    drainQueuedSwitches(state, deps, switchUnmodelled, {
+      index: order.battlerByTurnOrder.length - 1,
+      order,
+      outcomes,
+      lastExtraAttacker,
+    })
   }
 
   // HandleFaintedMonActions's state-3 gate is exactly "the whole turn (both
@@ -6216,11 +6256,12 @@ export function executeTurn(state: BattleState, actions: (ChosenAction | null)[]
   // BattleTurnPassed, battle_main.c:3474-3477, 3485: extra attacks and switches queued by replacement
   // switch-in abilities run before wish/perish song and continue-battle cleanup.
   if (!state.battleOutcome && (state.queuedExtraAttacks.length > 0 || state.queuedSwitches.length > 0)) {
-    drainQueuedExtraAttacks(state, Math.max(0, order.battlerByTurnOrder.length - 1), order, deps, outcomes)
+    const lastExtraAttacker = drainQueuedExtraAttacks(state, Math.max(0, order.battlerByTurnOrder.length - 1), order, deps, outcomes)
     drainQueuedSwitches(state, deps, switchUnmodelled, {
       index: Math.max(0, order.battlerByTurnOrder.length - 1),
       order,
       outcomes,
+      lastExtraAttacker,
     })
   }
 
@@ -6235,11 +6276,12 @@ export function executeTurn(state: BattleState, actions: (ChosenAction | null)[]
       if (deps.replacement) {
         applyEndOfTurnReplacements(state, deps.replacement, deps, replacementUnmodelled)
         if (!state.battleOutcome && (state.queuedExtraAttacks.length > 0 || state.queuedSwitches.length > 0)) {
-          drainQueuedExtraAttacks(state, Math.max(0, order.battlerByTurnOrder.length - 1), order, deps, outcomes)
+          const lastExtraAttacker = drainQueuedExtraAttacks(state, Math.max(0, order.battlerByTurnOrder.length - 1), order, deps, outcomes)
           drainQueuedSwitches(state, deps, switchUnmodelled, {
             index: Math.max(0, order.battlerByTurnOrder.length - 1),
             order,
             outcomes,
+            lastExtraAttacker,
           })
         }
       }
@@ -6266,11 +6308,12 @@ export function executeTurn(state: BattleState, actions: (ChosenAction | null)[]
     if (perishFainted && deps.replacement) {
       applyEndOfTurnReplacements(state, deps.replacement, deps, replacementUnmodelled)
       if (!state.battleOutcome && (state.queuedExtraAttacks.length > 0 || state.queuedSwitches.length > 0)) {
-        drainQueuedExtraAttacks(state, Math.max(0, order.battlerByTurnOrder.length - 1), order, deps, outcomes)
+        const lastExtraAttacker = drainQueuedExtraAttacks(state, Math.max(0, order.battlerByTurnOrder.length - 1), order, deps, outcomes)
         drainQueuedSwitches(state, deps, switchUnmodelled, {
           index: Math.max(0, order.battlerByTurnOrder.length - 1),
           order,
           outcomes,
+          lastExtraAttacker,
         })
       }
     }
