@@ -81,7 +81,15 @@ import {
   supportEffectPending,
 } from './rolePolicy'
 import type { BattleSession } from './session'
-import { aiDamageDepsFor, beginTurn, cloneSession, firstLiveReplacement, stepTurn, turnOrderFor } from './session'
+import {
+  aiDamageDepsFor,
+  beginTurn,
+  buildMoveAction,
+  cloneSession,
+  firstLiveReplacement,
+  stepTurn,
+  turnOrderFor,
+} from './session'
 
 /** The seven voluntary-switching purposes of decision 14, all implemented. */
 export type TeamPurpose =
@@ -262,6 +270,35 @@ function benchFastHeavy(
   )
 }
 
+/** Whether the bench candidate has at least one damaging, non-immune move that
+ * acts before EVERY predicted opponent move. MODEL CHOICE (policy, not a game
+ * fact): the switch-in counter turn cares about the order the predicted moves
+ * really produce, so each predicted move becomes a real ChosenAction
+ * (`buildMoveAction`, battler 1) and `outspeeds` reads the sim's own
+ * getWhoStrikesFirst -- priority and its ability bonuses included
+ * (battle_main.c:4257-4292, :4386-4398), unlike a raw-Speed comparison. The
+ * substitute state puts the reserve in as battler 0. With no predicted move,
+ * `scoreBench` keeps `benchOutspeedsTheirActive`'s raw-speed answer. */
+function benchOutspeedsPredicted(
+  session: BattleSession,
+  slot: number,
+  predictedMoveIds: readonly string[],
+): boolean {
+  const reserve = session.state.sides[0].party[slot]
+  if (!reserve || reserve.speciesId === null) return false
+  const substituted = stateWithReserve(session.state, 0, reserve, slot)
+  const probe = cloneSession({ ...session, state: substituted }, SPEED_PROBE_SEED)
+  const theirActions = predictedMoveIds.map((moveId) =>
+    buildMoveAction(probe.state, probe.data, 1, moveId, probe.turnDeps.damage),
+  )
+  const moves = evaluateMoves(probe, null).filter(
+    (info) => info.range !== null && !info.range.isImmune,
+  )
+  return moves.some((info) =>
+    theirActions.every((theirAction) => outspeeds(probe, info.choice.action, theirAction)),
+  )
+}
+
 /** The predicted AI moves of a 3-sample `predictAi`, in sample order, deduped.
  * The replacement makes one prediction PER CANDIDATE, with the candidate sent
  * in as battler 0 (`stateWithReserve`), because the AI picks its move for its
@@ -324,7 +361,10 @@ export function scoreBench(
     incomingFraction,
     lowestRoll: offense?.lowest ?? 0,
     meanRoll: offense?.mean ?? 0,
-    outspeeds: benchOutspeedsTheirActive(session, slot),
+    outspeeds:
+      predictedMoveIds.length > 0
+        ? benchOutspeedsPredicted(session, slot, predictedMoveIds)
+        : benchOutspeedsTheirActive(session, slot),
     acceptable: predictedMoveIds.length === 0 || incomingFraction * 100 <= switchInSafety,
     score: offenseFraction - incomingFraction,
   }

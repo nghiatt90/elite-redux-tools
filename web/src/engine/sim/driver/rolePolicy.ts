@@ -1003,20 +1003,50 @@ function chooseAttacker(
   // jumpifnotfirstturn, data/battle_scripts_1.s:5930-5934), so it is not a KO
   // move -- the same gate teamLayer.ts's isKoMove applies.
   const firstTurn = session.state.battlers[0]?.volatiles.isFirstTurn
+  const canUseMove = (info: MoveChoiceInfo): boolean => {
+    const effect = session.data.dataContext.move(info.moveId)?.effect
+    return effect !== 'EFFECT_FAKE_OUT' || !!firstTurn
+  }
   const kos = moves.filter((info) => {
     if (!info.range || info.range.isImmune) return false
-    const effect = session.data.dataContext.move(info.moveId)?.effect
-    if (effect === 'EFFECT_FAKE_OUT' && !firstTurn) return false
+    if (!canUseMove(info)) return false
     return guaranteedKo(info.range, hp)
   })
+
+  // MODEL CHOICE (policy, not a game fact): when an incoming move can KO us and
+  // no bench slot is predicted, a move that acts after it is worth nothing --
+  // the mon faints before using it. So if a guaranteed KO is itself preempted
+  // by the predicted action's real turn order (`outspeeds`, i.e.
+  // getWhoStrikesFirst with priority), prefer a damaging move that DOES strike
+  // first, even when it cannot KO. Turn order here is the sim's own:
+  // getMovePriority applies move priority and the ability bonuses
+  // (battle_main.c:4257-4292), not raw Speed.
+  const preempted = view.koThreat && view.switchSlot === null
+  const fasterDamaging = (): MoveChoiceInfo[] =>
+    moves.filter(
+      (info) =>
+        hasDamage(info.range) &&
+        canUseMove(info) &&
+        outspeeds(session, info.choice.action, view.predictedAction),
+    )
   if (kos.length > 0) {
     const faster = kos.filter((info) => outspeeds(session, info.choice.action, view.predictedAction))
-    const pool = faster.length > 0 ? faster : kos
-    return { choice: bestGuaranteedKo(pool).choice, tag: 'ko' }
+    if (faster.length > 0) return { choice: bestGuaranteedKo(faster).choice, tag: 'ko' }
+    if (preempted) {
+      const striking = fasterDamaging()
+      if (striking.length > 0) return { choice: bestByDamage(striking).choice, tag: 'damage' }
+    }
+    return { choice: bestGuaranteedKo(kos).choice, tag: 'ko' }
   }
 
   const damaging = moves.filter((info) => hasDamage(info.range))
-  if (damaging.length > 0) return { choice: bestByDamage(damaging).choice, tag: 'damage' }
+  if (damaging.length > 0) {
+    if (preempted) {
+      const striking = fasterDamaging()
+      if (striking.length > 0) return { choice: bestByDamage(striking).choice, tag: 'damage' }
+    }
+    return { choice: bestByDamage(damaging).choice, tag: 'damage' }
+  }
 
   const fallback = moves[0]?.choice ?? legalChoices(session)[0]
   if (!fallback) throw new Error('chooseRoleAction: no legal choice for battler 0')
