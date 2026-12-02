@@ -705,7 +705,7 @@ function isAbilityOnField(state: BattleState, abilityId: string, deps: { dataCon
  * (data/battle_scripts_1.s:80-82, 3540-3542): the noRecoil ability flag, or Magic Guard. */
 function attackerIsRecoilImmune(state: BattleState, attacker: BattlerState, battlerId: number, deps: { dataContext: SimDataContext }): boolean {
   return (
-    battlerHasSimAbility(state, attacker, 'ABILITY_MAGIC_GUARD', false, battlerId, false, deps.dataContext) ||
+    isMagicGuardProtected(state, attacker) ||
     [...NO_RECOIL_ABILITIES].some((ab) => battlerHasSimAbility(state, attacker, ab, false, battlerId, false, deps.dataContext))
   )
 }
@@ -4375,7 +4375,7 @@ export function executeAction(
       if (moveEffect === 'EFFECT_RECOIL_IF_MISS') {
         // BattleScript_MoveMissedDoDamage / _RecoilIfMissCrashed (data/battle_scripts_1.s:4148-4165):
         // Magic Guard skips it; manipulatedamage DMG_RECOIL_FROM_MISS = maxHP / 2, halved by halfRecoil (battle_script_commands.c:9358-9362)
-        if (!battlerHasSimAbility(state, attackerBattler, 'ABILITY_MAGIC_GUARD', false, battlerId, false, deps.dataContext)) {
+        if (!isMagicGuardProtected(state, attackerBattler)) {
           let crashDamage = Math.floor(attackerBattler.mon.maxHp / 2)
           if (hasHalfRecoilAbility(state, attackerBattler, battlerId, deps)) crashDamage = Math.floor(crashDamage / 2)
           applyDamage(state, battlerId, crashDamage, missedFainted, deps)
