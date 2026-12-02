@@ -1642,6 +1642,7 @@ function handleDefenderMoveEndAbility(
   unmodelled: string[],
   fainted: number[],
   storedBattleMoveDamage?: number,
+  pendingMoveEffect?: { apply: (() => StatusAppliedOutcome | null) | null },
 ): { attackerDamage: number; statusApplied: StatusAppliedOutcome | null; statChanges: StatChangeOutcome[] } {
   const result: { attackerDamage: number; statusApplied: StatusAppliedOutcome | null; statChanges: StatChangeOutcome[] } = {
     attackerDamage: 0,
@@ -1652,6 +1653,19 @@ function handleDefenderMoveEndAbility(
   const attacker = state.battlers[attackerId]
   const target = state.battlers[targetId]
   if (!attacker || !target) return result
+
+  // AbilityStatusEffect / AbilityStatusEffectSafe defer to the dispatcher's post-loop flush
+  // (abilities.cc:263-284; battle_util.c:4485-4489; battle_scripts_1.s:10588-10598). Each closure
+  // re-runs the same applyPrimaryStatusEffect call and reports the StatusAppliedOutcome; a later
+  // writer overwrites the earlier one.
+  const queueOrApplyStatus = (apply: () => StatusAppliedOutcome | null): void => {
+    if (pendingMoveEffect) {
+      pendingMoveEffect.apply = apply
+    } else {
+      const outcome = apply()
+      if (outcome) result.statusApplied = outcome
+    }
+  }
 
   // Soul Linker (src/abilities.cc:4273-4285, ON_EITHER_ABILITY at :4282-4285). This is the defender
   // half: holder = target, opponent = attacker. BattleScript_AttackerSoulLinker
@@ -1747,10 +1761,10 @@ function handleDefenderMoveEndAbility(
     if (targetDamage > 0 && targetTurnDamaged(state, targetId, hpDealt) && attacker.mon.hp > 0 && canBePoisoned(state, targetId, attackerId, 'MOVE_NONE', statusDeps)) {
       if (isMoveMakingContact(moveData, attacker, attackerHoldEffect)) {
         if (state.rng.random16() % 100 < 30) {
-          const res = applyPrimaryStatusEffect(state, targetId, attackerId, MOVE_EFFECT_POISON, moveId, statusDeps, unmodelled, false, false, true)
-          if (res.applied && res.status) {
-            result.statusApplied = { battlerId: attackerId, status: res.status }
-          }
+          queueOrApplyStatus(() => {
+            const res = applyPrimaryStatusEffect(state, targetId, attackerId, MOVE_EFFECT_POISON, moveId, statusDeps, unmodelled, false, false, true)
+            return res.applied && res.status ? { battlerId: attackerId, status: res.status } : null
+          })
         }
       }
     }
@@ -1762,10 +1776,10 @@ function handleDefenderMoveEndAbility(
     if (targetDamage > 0 && targetTurnDamaged(state, targetId, hpDealt) && attacker.mon.hp > 0 && canBeParalyzed(state, targetId, attackerId, statusDeps)) {
       const chance = isMoveMakingContact(moveData, attacker, attackerHoldEffect) ? 30 : 10
       if (state.rng.random16() % 100 < chance) {
-        const res = applyPrimaryStatusEffect(state, targetId, attackerId, MOVE_EFFECT_PARALYSIS, moveId, statusDeps, unmodelled, false, false, true)
-        if (res.applied && res.status) {
-          result.statusApplied = { battlerId: attackerId, status: res.status }
-        }
+        queueOrApplyStatus(() => {
+          const res = applyPrimaryStatusEffect(state, targetId, attackerId, MOVE_EFFECT_PARALYSIS, moveId, statusDeps, unmodelled, false, false, true)
+          return res.applied && res.status ? { battlerId: attackerId, status: res.status } : null
+        })
       }
     }
   }
@@ -1776,10 +1790,10 @@ function handleDefenderMoveEndAbility(
     if (targetDamage > 0 && targetTurnDamaged(state, targetId, hpDealt) && attacker.mon.hp > 0 && canBeBurned(state, attackerId, targetId, statusDeps)) {
       const chance = isMoveMakingContact(moveData, attacker, attackerHoldEffect) ? 30 : 20
       if (state.rng.random16() % 100 < chance) {
-        const res = applyPrimaryStatusEffect(state, targetId, attackerId, MOVE_EFFECT_BURN, moveId, statusDeps, unmodelled, false, false, true)
-        if (res.applied && res.status) {
-          result.statusApplied = { battlerId: attackerId, status: res.status }
-        }
+        queueOrApplyStatus(() => {
+          const res = applyPrimaryStatusEffect(state, targetId, attackerId, MOVE_EFFECT_BURN, moveId, statusDeps, unmodelled, false, false, true)
+          return res.applied && res.status ? { battlerId: attackerId, status: res.status } : null
+        })
       }
     }
   }
@@ -1798,24 +1812,24 @@ function handleDefenderMoveEndAbility(
         const roll = state.rng.random16() % 3
         if (roll === 0) {
           if (canBePoisoned(state, targetId, attackerId, 'MOVE_NONE', statusDeps)) {
-            const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_POISON | MOVE_EFFECT_AFFECTS_USER, moveId, statusDeps, unmodelled, false, false, true)
-            if (res.applied && res.status) {
-              result.statusApplied = { battlerId: attackerId, status: res.status }
-            }
+            queueOrApplyStatus(() => {
+              const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_POISON | MOVE_EFFECT_AFFECTS_USER, moveId, statusDeps, unmodelled, false, false, true)
+              return res.applied && res.status ? { battlerId: attackerId, status: res.status } : null
+            })
           }
         } else if (roll === 1) {
           if (canBeParalyzed(state, targetId, attackerId, statusDeps)) {
-            const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_PARALYSIS | MOVE_EFFECT_AFFECTS_USER, moveId, statusDeps, unmodelled, false, false, true)
-            if (res.applied && res.status) {
-              result.statusApplied = { battlerId: attackerId, status: res.status }
-            }
+            queueOrApplyStatus(() => {
+              const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_PARALYSIS | MOVE_EFFECT_AFFECTS_USER, moveId, statusDeps, unmodelled, false, false, true)
+              return res.applied && res.status ? { battlerId: attackerId, status: res.status } : null
+            })
           }
         } else if (roll === 2) {
           if (canSleep(state, attackerId, targetId, statusDeps)) {
-            const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_SLEEP | MOVE_EFFECT_AFFECTS_USER, moveId, statusDeps, unmodelled, false, false, true)
-            if (res.applied && res.status) {
-              result.statusApplied = { battlerId: attackerId, status: res.status }
-            }
+            queueOrApplyStatus(() => {
+              const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_SLEEP | MOVE_EFFECT_AFFECTS_USER, moveId, statusDeps, unmodelled, false, false, true)
+              return res.applied && res.status ? { battlerId: attackerId, status: res.status } : null
+            })
           }
         }
       }
@@ -2332,7 +2346,12 @@ function handleDefenderMoveEndAbility(
       canInfatuate(state, targetId, attackerId, statusDeps)
     ) {
       if (state.rng.random16() % 100 < 50) {
-        attacker.mon.status2 = setFlag(attacker.mon.status2, statusInfatuatedWith(targetId))
+        // CuteCharm (abilities.cc:1207-1215) ends in AbilityStatusEffectSafe(MOVE_EFFECT_ATTRACT,
+        // battler, opponent): holder inflicts, the move's attacker receives, so it queues.
+        queueOrApplyStatus(() => {
+          attacker.mon.status2 = setFlag(attacker.mon.status2, statusInfatuatedWith(targetId))
+          return { battlerId: attackerId, status: 'INFATUATION' }
+        })
       }
     }
   }
@@ -2866,10 +2885,10 @@ function handleDefenderMoveEndAbility(
       canBleed(state, attackerId, attackerId, statusDeps) &&
       state.rng.random16() % 100 < 30
     ) {
-      const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_BLEED | MOVE_EFFECT_AFFECTS_USER, moveId, statusDeps, unmodelled, false, false, true)
-      if (res.applied && res.status) {
-        result.statusApplied = { battlerId: attackerId, status: res.status }
-      }
+      queueOrApplyStatus(() => {
+        const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_BLEED | MOVE_EFFECT_AFFECTS_USER, moveId, statusDeps, unmodelled, false, false, true)
+        return res.applied && res.status ? { battlerId: attackerId, status: res.status } : null
+      })
     }
   }
 
@@ -2947,17 +2966,17 @@ function handleDefenderMoveEndAbility(
       if (flameBody) {
         // Flame Body (abilities.cc:1126-1134): contact 30, otherwise 20
         if (canBeBurned(state, attackerId, targetId, statusDeps) && state.rng.random16() % 100 < (contact ? 30 : 20)) {
-          const res = applyPrimaryStatusEffect(state, targetId, attackerId, MOVE_EFFECT_BURN, moveId, statusDeps, unmodelled, false, false, true)
-          if (res.applied && res.status) {
-            result.statusApplied = { battlerId: attackerId, status: res.status }
-          }
+          queueOrApplyStatus(() => {
+            const res = applyPrimaryStatusEffect(state, targetId, attackerId, MOVE_EFFECT_BURN, moveId, statusDeps, unmodelled, false, false, true)
+            return res.applied && res.status ? { battlerId: attackerId, status: res.status } : null
+          })
         }
       } else if (canGetFrostbite(state, attackerId, targetId, statusDeps) && state.rng.random16() % 100 < (contact ? 20 : 30)) {
         // Freezing Point (abilities.cc:6360-6367): contact 20, otherwise 30
-        const res = applyPrimaryStatusEffect(state, targetId, attackerId, MOVE_EFFECT_FROSTBITE, moveId, statusDeps, unmodelled, false, false, true)
-        if (res.applied && res.status) {
-          result.statusApplied = { battlerId: attackerId, status: res.status }
-        }
+        queueOrApplyStatus(() => {
+          const res = applyPrimaryStatusEffect(state, targetId, attackerId, MOVE_EFFECT_FROSTBITE, moveId, statusDeps, unmodelled, false, false, true)
+          return res.applied && res.status ? { battlerId: attackerId, status: res.status } : null
+        })
       }
     }
   }
@@ -3042,10 +3061,10 @@ function handleDefenderMoveEndAbility(
     ) {
       const chance = isMoveMakingContact(moveData, attacker, attackerHoldEffect) ? 20 : 30
       if (state.rng.random16() % 100 < chance) {
-        const res = applyPrimaryStatusEffect(state, targetId, attackerId, MOVE_EFFECT_FROSTBITE, moveId, statusDeps, unmodelled, false, false, true)
-        if (res.applied && res.status) {
-          result.statusApplied = { battlerId: attackerId, status: res.status }
-        }
+        queueOrApplyStatus(() => {
+          const res = applyPrimaryStatusEffect(state, targetId, attackerId, MOVE_EFFECT_FROSTBITE, moveId, statusDeps, unmodelled, false, false, true)
+          return res.applied && res.status ? { battlerId: attackerId, status: res.status } : null
+        })
       }
     }
   }
@@ -3078,10 +3097,10 @@ function handleDefenderMoveEndAbility(
       isMoveMakingContact(moveData, attacker, attackerHoldEffect) &&
       state.rng.random16() % 100 < contactStatus.chance
     ) {
-      const res = applyPrimaryStatusEffect(state, targetId, attackerId, contactStatus.effect, moveId, statusDeps, unmodelled, false, false, true)
-      if (res.applied && res.status) {
-        result.statusApplied = { battlerId: attackerId, status: res.status }
-      }
+      queueOrApplyStatus(() => {
+        const res = applyPrimaryStatusEffect(state, targetId, attackerId, contactStatus.effect, moveId, statusDeps, unmodelled, false, false, true)
+        return res.applied && res.status ? { battlerId: attackerId, status: res.status } : null
+      })
     }
   }
 
@@ -3354,21 +3373,21 @@ function handleDefenderMoveEndAbility(
       canBeBurned(state, attackerId, targetId, statusDeps) &&
       state.rng.random16() % 2 !== 0
     ) {
-      const res = applyPrimaryStatusEffect(
-        state,
-        attackerId,
-        targetId,
-        MOVE_EFFECT_BURN | MOVE_EFFECT_AFFECTS_USER,
-        moveId,
-        statusDeps,
-        unmodelled,
-        false,
-        false,
-        true,
-      )
-      if (res.applied && res.status) {
-        result.statusApplied = { battlerId: attackerId, status: res.status }
-      }
+      queueOrApplyStatus(() => {
+        const res = applyPrimaryStatusEffect(
+          state,
+          attackerId,
+          targetId,
+          MOVE_EFFECT_BURN | MOVE_EFFECT_AFFECTS_USER,
+          moveId,
+          statusDeps,
+          unmodelled,
+          false,
+          false,
+          true,
+        )
+        return res.applied && res.status ? { battlerId: attackerId, status: res.status } : null
+      })
     }
   }
 
@@ -3410,10 +3429,10 @@ function handleDefenderMoveEndAbility(
       canBeBurned(state, attackerId, targetId, statusDeps) &&
       isMoveMakingContact(moveData, attacker, attackerHoldEffect)
     ) {
-      const res = applyPrimaryStatusEffect(state, targetId, attackerId, MOVE_EFFECT_BURN, moveId, statusDeps, unmodelled, false, false, true)
-      if (res.applied && res.status) {
-        result.statusApplied = { battlerId: attackerId, status: res.status }
-      }
+      queueOrApplyStatus(() => {
+        const res = applyPrimaryStatusEffect(state, targetId, attackerId, MOVE_EFFECT_BURN, moveId, statusDeps, unmodelled, false, false, true)
+        return res.applied && res.status ? { battlerId: attackerId, status: res.status } : null
+      })
     }
   }
 
@@ -3514,8 +3533,12 @@ function handleDefenderMoveEndAbility(
         !hasFlag(attacker.mon.status2, STATUS2_CURSED) &&
         !testSheerForceFlag(state, attackerId, moveId, statusDeps)
       ) {
-        attacker.mon.status2 = setFlag(attacker.mon.status2, STATUS2_CURSED)
-        if (!result.statusApplied) result.statusApplied = { battlerId: attackerId, status: 'CURSE' }
+        // The hook ends in AbilityStatusEffect(MOVE_EFFECT_CURSE | MOVE_EFFECT_AFFECTS_USER)
+        // (abilities.cc:8653), so the curse is queued like every other AbilityStatusEffect.
+        queueOrApplyStatus(() => {
+          attacker.mon.status2 = setFlag(attacker.mon.status2, STATUS2_CURSED)
+          return { battlerId: attackerId, status: 'CURSE' }
+        })
       }
     }
   }
@@ -6060,6 +6083,13 @@ export function dispatchMoveEndDefenderAbilities(ctx: MoveEndAbilitiesContext): 
   const statusDeps: StatusDeps = { dataContext: deps.dataContext, grounding: deps.grounding }
   const attackerHoldEffect = deps.grounding.holdEffectOf(attackerId)
   const slots = getBattlerAbilitySlotsReverse(target.mon.abilities)
+  // Queues AbilityStatusEffect / AbilityStatusEffectSafe effects. Each only writes the single global
+  // gBattleScripting.moveEffect (plus gStackBattler1/2 for Safe) and BattleScriptCalls a script
+  // (abilities.cc:263-284); ABILITYEFFECT_MOVE_END's loop finishes first (battle_util.c:4485-4489) and
+  // the scripts run after it (battle_scripts_1.s:10588-10598), so only the last writer's effect -- the
+  // lowest-index firing slot, since HandleDefenderAbility runs high-to-low (:9050-9084) -- lands. The
+  // thunk defers the actual application and returns the StatusAppliedOutcome to report.
+  const pendingMoveEffect: { apply: (() => StatusAppliedOutcome | null) | null } = { apply: null }
 
   for (const { abilityId, slotIndex } of slots) {
     if (isSimAbilitySuppressed(state, target, abilityId, false, attackerId, false, deps.dataContext)) {
@@ -6084,6 +6114,7 @@ export function dispatchMoveEndDefenderAbilities(ctx: MoveEndAbilitiesContext): 
         unmodelled,
         fainted,
         ctx.storedBattleMoveDamage,
+        pendingMoveEffect,
       )
       if (abRes.attackerDamage > 0) {
         result.attackerDamage += abRes.attackerDamage
@@ -6100,6 +6131,13 @@ export function dispatchMoveEndDefenderAbilities(ctx: MoveEndAbilitiesContext): 
         unmodelled.push(msg)
       }
     }
+  }
+
+  // The scripts run after the loop, so apply the last writer's queued effect now. applyPrimaryStatusEffect
+  // already re-checks the target (fainted, immunity, Sheer Force), matching SetMoveEffect's own gates.
+  if (pendingMoveEffect.apply) {
+    const outcome = pendingMoveEffect.apply()
+    if (outcome) result.statusApplied = outcome
   }
 
   return result
