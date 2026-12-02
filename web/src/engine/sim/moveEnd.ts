@@ -3952,7 +3952,7 @@ function handleAttackerMoveEndAbility(
     ) {
       const chance = isMoveMakingContact(moveData, attacker, attackerHoldEffect) ? 20 : 30
       if (state.rng.random16() % 100 < chance) {
-        applyAbilityOnHitStatus(state, MOVE_EFFECT_FROSTBITE, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+        queueOrApplyStatus(MOVE_EFFECT_FROSTBITE)
       }
     }
   }
@@ -3969,7 +3969,7 @@ function handleAttackerMoveEndAbility(
       isMoveMakingContact(moveData, attacker, attackerHoldEffect) &&
       state.rng.random16() % 100 < contactStatus.chance
     ) {
-      applyAbilityOnHitStatus(state, contactStatus.effect, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(contactStatus.effect)
     }
   }
 
@@ -4100,7 +4100,7 @@ function handleAttackerMoveEndAbility(
       canBeBurned(state, targetId, attackerId, statusDeps) &&
       state.rng.random16() % 2 !== 0
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_BURN, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_BURN)
     }
   }
 
@@ -4488,8 +4488,9 @@ function handleAttackerMoveEndAbility(
     }
   }
 
-  // Fire Aspect (src/abilities.cc:10500-10514): Fire move burns the target, no roll. AbilityStatusEffectSafe(MOVE_EFFECT_BURN, battler, target) re-points
-  // gBattlerAttacker / gBattlerTarget at the holder and the hit target around the same BattleScript_AbilityStatusEffect, so the gates are the same.
+  // Fire Aspect (src/abilities.cc:10500-10514): Fire move burns the target, no roll. AbilityStatusEffectSafe(MOVE_EFFECT_BURN, battler, target)
+  // (abilities.cc:277-284) writes gBattleScripting.moveEffect and BattleScriptCall()s BattleScript_AbilityStatusEffectSafe, which re-points
+  // gBattlerAttacker / gBattlerTarget at the holder and the hit target around the same seteffectsecondary -- so queue it like the plain hook.
   if (abilityId === 'ABILITY_FIRE_ASPECT') {
     if (
       target.mon.hp > 0 &&
@@ -4498,7 +4499,7 @@ function handleAttackerMoveEndAbility(
       moveTypeName() === 'FIRE' &&
       canBeBurned(state, targetId, attackerId, statusDeps)
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_BURN, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_BURN)
     }
   }
 
@@ -4796,10 +4797,10 @@ function handleAttackerMoveEndAbility(
     if (target.mon.hp > 0 && targetDamage > 0 && canBePoisoned(state, attackerId, targetId, 'MOVE_NONE', statusDeps)) {
       if (isMoveMakingContact(moveData, attacker, attackerHoldEffect)) {
         if (state.rng.random16() % 100 < 30) {
-          const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_POISON, moveId, statusDeps, unmodelled, false, false, true)
-          if (res.applied && res.status) {
-            result.statusApplied = { battlerId: targetId, status: res.status }
-          }
+          // AbilityStatusEffectSafe(MOVE_EFFECT_POISON, battler, opponent) (abilities.cc:987-995, :277-284): the
+          // effect runs at the post-loop script, and applyAbilityOnHitStatus's numeric branch forwards the same
+          // (false, false, true) arguments to applyPrimaryStatusEffect.
+          queueOrApplyStatus(MOVE_EFFECT_POISON)
         }
       }
     }
@@ -4895,7 +4896,9 @@ function handleAttackerMoveEndAbility(
       canInfatuate(state, attackerId, targetId, statusDeps)
     ) {
       if (state.rng.random16() % 100 < 50) {
-        target.mon.status2 = setFlag(target.mon.status2, statusInfatuatedWith(attackerId))
+        // AbilityStatusEffectSafe(MOVE_EFFECT_ATTRACT, battler, opponent) (abilities.cc:1207-1215, :277-284) queues
+        // like the plain hook; applyAttractEffect re-checks CanInfatuate with the holder as the source.
+        queueOrApplyStatus('ATTRACT')
       }
     }
   }
@@ -5245,9 +5248,9 @@ function handleAttackerMoveEndAbility(
 
   // Daybreak (src/abilities.cc:9193-9205; ON_EITHER(Daybreak), :9206-9208): ShouldApplyOnHitEffect(opponent),
   // CanBeBurned(opponent), IsMoveMakingContact, then AbilityStatusEffectSafe(MOVE_EFFECT_BURN, battler, opponent) --
-  // no roll. AbilityStatusEffectSafe (:277-283) only re-points gBattlerAttacker/gBattlerTarget at (attacker, target)
-  // around the same seteffectsecondary script, and on the onAttacker path those already ARE the holder and the hit
-  // target, so applyAbilityOnHitStatus is the same call here.
+  // no roll. AbilityStatusEffectSafe (:277-284) only writes gBattleScripting.moveEffect and BattleScriptCalls the
+  // safe script, and on the onAttacker path gStackBattler1/2 are the holder and the hit target, so it queues like the
+  // plain hook.
   if (abilityId === 'ABILITY_DAYBREAK') {
     if (
       target.mon.hp > 0 &&
@@ -5256,7 +5259,7 @@ function handleAttackerMoveEndAbility(
       canBeBurned(state, targetId, attackerId, statusDeps) &&
       isMoveMakingContact(moveData, attacker, attackerHoldEffect)
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_BURN, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_BURN)
     }
   }
 
