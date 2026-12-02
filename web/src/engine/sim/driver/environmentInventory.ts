@@ -1011,8 +1011,12 @@ export function classifyToken(
     source: stripComments(file.source),
   }))
   const productionSource = productionFiles.map((file) => file.source).join('\n')
-  // Raw name presence, unscoped by evidence: it decides `registeredUntested`.
+  // Raw name presence, scoped by `alsoRequires`: the same token names different
+  // C sites, so a bare match only registers a unit when its own site pattern
+  // also matches production.
   const productionNamesToken = tokenAppears(productionSource, tokenToCheck)
+  const siteMatches =
+    !evidence.alsoRequires || checkAlsoRequires(productionFiles, evidence.alsoRequires)
 
   const requiredFiles = evidence.productionFiles
     ? new Set(evidence.productionFiles)
@@ -1087,7 +1091,7 @@ export function classifyToken(
       productionEvidence,
     }
   }
-  if ((productionQualifies || productionNamesToken) && !tested) {
+  if ((productionQualifies || (productionNamesToken && siteMatches)) && !tested) {
     return {
       status: 'unported',
       registeredUntested: true,

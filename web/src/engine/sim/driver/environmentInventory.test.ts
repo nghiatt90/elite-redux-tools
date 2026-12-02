@@ -147,9 +147,26 @@ export const UNPORTED_UNIT_COUNT = 118
  * its own Trick Room test in cycle154dMonochampSites.test.ts, so it stays
  * tested; the other tested conditional ports keep their cited test files.
  *
+ * Cycle 154e moves this 17 -> 1. `classifyToken` now scopes raw token presence
+ * by `alsoRequires`, so a unit whose own site pattern does not match production
+ * is plain unported instead of registered. All 16 units that left (status stays
+ * `unported`) are Monotype Champion sites whose `alsoRequires` production
+ * pattern does not match -- each lost its registered status for that reason
+ * alone: `abilities.cc:5201` (Toxic Spill onEntry), `:5246` (onExit),
+ * `battle_main.c:5824` (HandleMonoChampSpecialEffects), `battle_script_commands.c:979`
+ * (SetMoldBreaker), `:8985` (Intimidate data), `battle_util.c:1431`/`:1632`
+ * (CheckMoveLimitations FIGHTING), `:2488` (ENDTURN_TOXIC_WASTE_DAMAGE),
+ * `:2635` (ENDTURN_SALT_CURE), `:2649` (ENDTURN_WRAP), `:4971` (IsSleepDisabled),
+ * `:7235` (CalcAttackStat), `:7717` (post-formula damage switch), `:8674`
+ * (Trick Room NORMAL-odd), `:8907` (IsBattlerCursed) and `:9132`
+ * (AbilityOnEntryHandler DRAGON). The remaining unit is `speedDown`, which has
+ * no `alsoRequires` and keeps the old rule; no `AI_FLAG_*`/
+ * `battleEventEvidence` unit flips (`trainer-flag` and `battle-type`
+ * registered counts stay 0). `unported` stays at 118.
+ *
  * Pinned today -- this number should only go DOWN.
  */
-export const REGISTERED_UNTESTED_UNIT_COUNT = 17
+export const REGISTERED_UNTESTED_UNIT_COUNT = 1
 
 /** Pinned today -- this number should only go DOWN. */
 export const UNCLASSIFIED_UNIT_COUNT = 0
