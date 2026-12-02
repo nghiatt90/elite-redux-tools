@@ -385,6 +385,7 @@ export function createBattlerState(id: number, mon: SimBattleMon, partyIndex: nu
     // battle-start state is the same ZERO (gBattleStruct is AllocZeroed).
     illusion: { set: false, on: false, broken: false, partyId: 0 },
     lastMove: null,
+    lastChosenMove: null,
     lastResultingMove: null,
     lastLandedMove: null,
     // gBattleStruct->choicedMove: AllocZeroed at battle start (the C's 0 sentinel), and SwitchInClearSetData

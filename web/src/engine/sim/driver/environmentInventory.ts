@@ -2061,7 +2061,7 @@ export const MONOCHAMP_RULE_SPECS: ReadonlyArray<StaticUnitSpec> = [
     token: 'monotypeChampType',
     site: 'IsSleepDisabled',
     scope:
-      "[DARK] the AI sleep clause is disabled for the player's side: `asleepmons != 0 && !(getMonotypeChampType() == TYPE_DARK && GetBattlerSide(battlerId) == B_SIDE_PLAYER)`. Unmodelled (web/src/engine/sim/ai/aiMoveLimitations.ts:89 notes the Dark exemption).",
+      "[DARK] the AI sleep clause is disabled for the player's side: `asleepmons != 0 && !(getMonotypeChampType() == TYPE_DARK && GetBattlerSide(battlerId) == B_SIDE_PLAYER)`. Conditional port at web/src/engine/sim/ai/aiMoveLimitations.ts; only the driver feed is missing.",
     citation: cite(`${UPSTREAM_SRC}/battle_util.c`, 4971),
     evidence: monochampEvidence(
       /monotypeChampType\s*:\s*['\"]DARK['\"]/,

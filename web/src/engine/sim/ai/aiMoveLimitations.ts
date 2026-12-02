@@ -10,15 +10,19 @@
 // FILTER_NOT / FILTER line falls through (:1663), so a set bit means "at least
 // one limitation fired".
 //
-// Lines whose input the sim does not hold are named one-by-one below, each only
-// when this battler could actually be affected by that line. They contribute no
-// bit (that would be inventing a state the sim does not have) and no note is
+// Lines whose input the sim does not hold are named below only when this
+// battler could actually be affected by that line. They contribute no bit
+// (that would be inventing a state the sim does not have) and no note is
 // silenced by an ability/name list.
 
 import type { BattleState } from '../state'
-import { CHOICE_HOLD_EFFECTS, STATUS2_TORMENT, STATUS3_EMBARGO, STATUS3_HEAL_BLOCK, hasFlag } from '../constants'
+import { BATTLE_TYPE_DOUBLE, CHOICE_HOLD_EFFECTS, STATUS1_SLEEP, STATUS2_TORMENT, STATUS3_EMBARGO, STATUS3_HEAL_BLOCK, hasFlag } from '../constants'
 import { getImprisonedMovesCount, isGravityPreventingMove, isHealingMoveEffect } from '../attackCanceller'
+import { getAbilityStateOf } from '../endTurn'
+import { isUnnerveAbilityOnOpposingSide } from '../statBuffs'
 import { isSoundMove } from '../statusEffects'
+import { isBattlerAlive } from '../turn'
+import type { MoveData } from '../../calculate'
 import { defAbility, getBattlerHoldEffect, selfAbility } from './aiAbilityHelpers'
 import type { AiDamageDeps } from './aiCalcDamage'
 
@@ -40,12 +44,99 @@ export interface MoveLimitationsResult {
 }
 
 /**
+ * IsBelchPreventingMove, battle_util.c:1406-1412. Reads raw `battler.mon.itemId`
+ * (ItemId_GetPocket(gBattleMons[battler].item), NOT GetBattlerHoldEffect so
+ * Klutz/Embargo do not bypass it).
+ */
+function isBelchPreventingMove(
+  state: BattleState,
+  battlerId: number,
+  moveDataEntry: MoveData | undefined,
+  deps: AiDamageDeps,
+): boolean {
+  if (moveDataEntry?.effect !== 'EFFECT_BELCH') return false
+  if (state.battlers[battlerId]?.ateBerry) return false
+  const itemId = state.battlers[battlerId]?.mon.itemId ?? null
+  const pocket = itemId ? deps.dataContext.item(itemId)?.grouping ?? null : null
+  return pocket !== 'POCKET_BERRIES' || isUnnerveAbilityOnOpposingSide(state, battlerId, deps.dataContext)
+}
+
+/**
+ * IsSleepDisabled, battle_util.c:4954-4975. Counts party mons on `target`'s
+ * side with STATUS1_SLEEP (skipping empty slots; active slots read their live
+ * `mon.status1` rather than the reserve copy so active sleep is neither missed
+ * nor double-counted). Exempts player side under Monotype Champion Dark (:4971).
+ */
+function isSleepDisabled(state: BattleState, targetId: number, deps: AiDamageDeps): boolean {
+  const targetSide = targetId & 1
+  const activePartyIndices = new Set<number>()
+  let asleepMons = 0
+  for (let id = targetSide; id < state.battlersCount; id += 2) {
+    const active = state.battlers[id]
+    if (!active) continue
+    activePartyIndices.add(active.partyIndex)
+    if (active.mon.speciesId !== null && hasFlag(active.mon.status1, STATUS1_SLEEP)) {
+      asleepMons++
+    }
+  }
+  const party = state.sides[targetSide]?.party ?? []
+  for (let i = 0; i < party.length; i++) {
+    if (activePartyIndices.has(i)) continue
+    const pm = party[i]
+    if (pm && pm.speciesId !== null && hasFlag(pm.status1, STATUS1_SLEEP)) {
+      asleepMons++
+    }
+  }
+  return asleepMons !== 0 && !(deps.grounding.monotypeChampType === 'DARK' && targetSide === 0)
+}
+
+/**
+ * IsSleepClauseDisablingMove, battle_util.c:4977-5018.
+ * `DIFFICULTY_EASY` (:4985) returns FALSE in C, but `BattleState.tier` is
+ * `'ace' | 'elite' | 'hell'` with no easy value, so only non-EASY saves are
+ * modelled here.
+ */
+function isSleepClauseDisablingMove(
+  state: BattleState,
+  battlerId: number,
+  moveDataEntry: MoveData | undefined,
+  deps: AiDamageDeps,
+  chosenMoveByBattler?: readonly (string | null)[],
+): boolean {
+  const effect = moveDataEntry?.effect
+  if (effect !== 'EFFECT_SLEEP' && effect !== 'EFFECT_YAWN') return false
+
+  const isDoubleBattle = hasFlag(state.battleTypeFlags, BATTLE_TYPE_DOUBLE)
+  if (isDoubleBattle) {
+    const partnerId = battlerId ^ 2
+    if (isBattlerAlive(state, partnerId)) {
+      const partnerMove = chosenMoveByBattler?.[partnerId] ?? null
+      const partnerEffect = partnerMove ? deps.moveData(partnerMove)?.effect : undefined
+      if (partnerEffect === 'EFFECT_SLEEP' || partnerEffect === 'EFFECT_YAWN') return true
+    }
+  }
+
+  return isSleepDisabled(state, battlerId ^ 1, deps)
+}
+
+/**
  * Ports CheckMoveLimitations(battlerId, 0, 0xFF) for one battler. `AI_DATA->
  * moveLimitations[battlerId]` is filled only for live battlers
  * (battle_ai_main.c:214-218) on a freshly memset AI_DATA (:219), so it is
  * computed on demand here rather than stored.
+ *
+ * `activeBattlerId` defaults to `battlerId` (matching `AreAllMovesUnusable` at
+ * battle_util.c:1670); at `GetAiLogicData` (battle_main.c:3434, :3526) C's
+ * global `gActiveBattler` is left over from prior battle phases and is not
+ * tracked on `BattleState`.
  */
-export function computeMoveLimitations(state: BattleState, battlerId: number, deps: AiDamageDeps): MoveLimitationsResult {
+export function computeMoveLimitations(
+  state: BattleState,
+  battlerId: number,
+  deps: AiDamageDeps,
+  activeBattlerId: number = battlerId,
+  chosenMoveByBattler?: readonly (string | null)[],
+): MoveLimitationsResult {
   const battler = state.battlers[battlerId]
   const unmodelled: string[] = []
   if (!battler) return { mask: 0, unmodelled }
@@ -71,23 +162,6 @@ export function computeMoveLimitations(state: BattleState, battlerId: number, de
   // (the per-slot bit is set in the loop below, where the move's split is known).
   // :1654-1655 -- Discipline and :1660-1661 Gorilla Tactics / Sage Power read the
   // same choicedMove array; both are filters in the loop below, where moves[i] is known.
-  // :1651 -- IsBelchPreventingMove (:1406-1412) reads gBattleStruct->ateBerry
-  // and the item pocket; neither is modelled.
-  if (moves.includes('MOVE_BELCH')) {
-    note("CheckMoveLimitations' Belch check (battle_util.c:1651, IsBelchPreventingMove :1406-1412) is not modelled: ateBerry has no state in the sim and items.json carries no pocket")
-  }
-  // :1653 -- ItemId_GetPocket(gBattleMons[gActiveBattler].item) != POCKET_BERRIES.
-  if (moves.includes('MOVE_STUFF_CHEEKS')) {
-    note("CheckMoveLimitations' Stuff Cheeks berry check (battle_util.c:1653) is not modelled: items.json carries no POCKET_BERRIES grouping")
-  }
-  // :1656-1658 -- gLastChosenMove and the four ability-state exemptions.
-  if (moves.some((m) => m !== null && moveData(m)?.flags?.everyOtherTurn)) {
-    note("CheckMoveLimitations' every-other-turn check (battle_util.c:1656-1658) is not modelled: gLastChosenMove and the Rampage/Master Hand/Raging Goddess/Berserker Rage ability states are not tracked by the sim")
-  }
-  // :1659 -- IsSleepClauseDisablingMove (:4977-5018).
-  if (moves.some((m) => { const e = moveData(m)?.effect; return e === 'EFFECT_SLEEP' || e === 'EFFECT_YAWN' })) {
-    note("CheckMoveLimitations' sleep-clause check (battle_util.c:1659, IsSleepClauseDisablingMove :4977-5018) is not modelled: gameDifficulty, the monotype-champ Dark exemption and the doubles partner-chosen-move half have no state in the sim")
-  }
   // :1632-1633 -- the monotype-champion line: every status move is unusable on
   // the player's side under a Fighting monotype champion.
   if (deps.grounding.monotypeChampType === 'FIGHTING' && (battlerId & 1) === 0 && moves.some((m) => m !== null && moveData(m)?.split === 'STATUS')) {
@@ -160,10 +234,16 @@ export function computeMoveLimitations(state: BattleState, battlerId: number, de
       const md = moveData(moveId)
       if (isHealingMoveEffect(md?.effect ?? null) && md?.split === 'STATUS') continue
     }
-    // :1651 Belch / :1653 Stuff Cheeks / :1656-1658 every-other-turn / :1659
-    // sleep clause -- all noted above, each with no state to test.
+    // :1651 -- Belch (IsBelchPreventingMove, battle_util.c:1406-1412).
+    if (moveId !== null && isBelchPreventingMove(state, battlerId, moveData(moveId), deps)) continue
     // :1652 -- Throat Chop vs sound moves.
     if (battler.volatiles.throatChopTimer && moveId !== null && isSoundMove(state, battlerId, moveId, statusDeps, unmodelled)) continue
+    // :1653 -- Stuff Cheeks reads gBattleMons[gActiveBattler].item (C bug: uses gActiveBattler, not battlerId).
+    if (moveId === 'MOVE_STUFF_CHEEKS') {
+      const activeItemId = state.battlers[activeBattlerId]?.mon.itemId ?? null
+      const activePocket = activeItemId ? deps.dataContext.item(activeItemId)?.grouping ?? null : null
+      if (activePocket !== 'POCKET_BERRIES') continue
+    }
     // :1654-1655 -- Discipline reads the same choicedMove array. The C passes FALSE for mold breaker
     // (BattlerHasAbility(b, ..., FALSE)), so selfAbility; the lock is written by MOVEEND_CHOICE_MOVE's
     // Discipline-rampage branch (moveEnd.ts applyMoveEndChoiceMove).
@@ -173,6 +253,19 @@ export function computeMoveLimitations(state: BattleState, battlerId: number, de
       battler.choicedMove !== moveId
     )
       continue
+    // :1656-1658 -- every-other-turn moves (Hyper Beam etc.) vs gLastChosenMove and the four ability-state exemptions.
+    if (
+      moveId !== null &&
+      moveId === (battler.lastChosenMove ?? null) &&
+      moveData(moveId)?.flags?.everyOtherTurn &&
+      !getAbilityStateOf(battler, 'ABILITY_RAMPAGE') &&
+      !getAbilityStateOf(battler, 'ABILITY_MASTER_HAND') &&
+      !getAbilityStateOf(battler, 'ABILITY_RAGING_GODDESS') &&
+      !getAbilityStateOf(battler, 'ABILITY_BERSERKER_RAGE')
+    )
+      continue
+    // :1659 -- Sleep Clause (IsSleepClauseDisablingMove, battle_util.c:4977-5018).
+    if (moveId !== null && isSleepClauseDisablingMove(state, battlerId, moveData(moveId), deps, chosenMoveByBattler)) continue
     // :1660-1661 -- Gorilla Tactics / Sage Power, the same choicedMove lock. BATTLER_HAS_ABILITY is the
     // checkMoldBreaker=TRUE form, so defAbility (the same helper the old note used).
     if (

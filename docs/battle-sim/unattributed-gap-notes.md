@@ -185,10 +185,6 @@ These run for every opponent trainer decision regardless of the player mon's abi
 
 | line | note (abridged) | `ABILITY_` id in text? | raised by / reachable via |
 |---:|---|---|---|
-| 77 | CheckMoveLimitations' Belch check (battle_util.c:1651, IsBelchPreventingMove :1406-1412) is not modelled: ateBerry has no state in the sim and item... | **no** | reachable via: unknown |
-| 81 | CheckMoveLimitations' Stuff Cheeks berry check (battle_util.c:1653) is not modelled: items.json carries no POCKET_BERRIES grouping | **no** | reachable via: unknown |
-| 85 | CheckMoveLimitations' every-other-turn check (battle_util.c:1656-1658) is not modelled: gLastChosenMove and the Rampage/Master Hand/Raging Goddess/... | **no** | reachable via: unknown |
-| 89 | CheckMoveLimitations' sleep-clause check (battle_util.c:1659, IsSleepClauseDisablingMove :4977-5018) is not modelled: gameDifficulty, the monotype-... | **no** | reachable via: unknown |
 | 94 | CheckMoveLimitations' monotype-champion status-move lock (battle_util.c:1632-1633) is not modelled | **no** | reachable via: unknown |
 
 ### `web/src/engine/sim/ai/aiCalcDamage.ts`

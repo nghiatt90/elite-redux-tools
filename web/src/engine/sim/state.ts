@@ -349,6 +349,12 @@ export interface BattlerState {
   /** `gLastMoves[MAX_BATTLERS_COUNT]` (include/battle.h:988, battle_script_commands.c:4750,4754).
    * Piece 8 of the research note's list, alongside BattleHistory.usedMoves. */
   lastMove: string | null
+  /** `gLastChosenMove[MAX_BATTLERS_COUNT]` (battle_main.c:211) -- written at
+   * ENDTURN_BATTLER_COUNT (`battle_util.c:2982`) from `gChosenMoveByBattler`,
+   * and zeroed at `battle_main.c:2690`, SwitchInClearSetData (`:2906`), and
+   * FaintClearSetData (`:2978`). Read by CheckMoveLimitations' every-other-turn
+   * filter (`battle_util.c:1656`). Optional so existing constructions stay valid. */
+  lastChosenMove?: string | null
   /** `gLastResultingMoves[MAX_BATTLERS_COUNT]` (include/battle.h:991, battle_script_commands.c:4751,4755). */
   lastResultingMove: string | null
   /** `gLastLandedMoves[MAX_BATTLERS_COUNT]` (include/battle.h:989, battle_script_commands.c:4764,4768). */

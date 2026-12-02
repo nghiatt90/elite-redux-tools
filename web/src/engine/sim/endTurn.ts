@@ -2393,6 +2393,10 @@ export function runEndTurnEffects(
       battler.volatiles.drenched--
     }
 
+    // ENDTURN_BATTLER_COUNT, battle_util.c:2981-2985: record this turn's chosen
+    // move into gLastChosenMove before the next turn clears gChosenMoveByBattler.
+    battler.lastChosenMove = deps?.chosenMoveByBattler?.[battlerId] ?? null
+
     // battle-over short-circuit (faint-replacement batch). The C does NOT
     // finish this battler's case list first: DoBattlerEndTurnEffects returns
     // the moment any case fires an effect, and the next BattleTurnPassed call
