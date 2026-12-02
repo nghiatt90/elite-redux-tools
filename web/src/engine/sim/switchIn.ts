@@ -57,7 +57,6 @@
 
 import { clearBattlerLastTakenMove, createBattlerState } from './create'
 import {
-  B_SIDE_PLAYER,
   clearFlag,
   hasFlag,
   REPLACEMENT_ORDER_DOUBLES,
@@ -78,7 +77,7 @@ import type { BattlerState, BattleState, SimBattleMon, SimPartyMon } from './sta
 import { syncPartyHp } from './outcome'
 import { getBattlerAbilitySlotsReverse } from './moveEnd'
 import { isSimAbilitySuppressed } from './statBuffs'
-import { tryPrimalReversion, undoMegaEvolution } from './formChange'
+import { tryPrimalReversion } from './formChange'
 import {
   applyBattleStartPass,
   applySwitchInAbilities,
@@ -237,12 +236,6 @@ export function switchIn(
   const incoming = party[partyIndex]
   if (!incoming || incoming.speciesId === null || incoming.hp <= 0 || partyIndex === battler.partyIndex) {
     throw new Error(`switchIn: invalid replacement party slot ${partyIndex} for battler ${battlerId}`)
-  }
-
-  const outgoingPartyIndex = battler.partyIndex
-  if (side === B_SIDE_PLAYER) {
-    // UndoMegaEvolution on switch-out for player side (battle_main.c:3007)
-    undoMegaEvolution(state, side, outgoingPartyIndex, deps.dataContext)
   }
 
   const mon = buildSwitchedInMon(incoming)

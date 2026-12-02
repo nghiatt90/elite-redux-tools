@@ -536,7 +536,7 @@ describe('Primal Reversion: tryPrimalReversion and permanent weather', () => {
 })
 
 describe('UndoMegaEvolution and party record (battle_util.c:8187-8215)', () => {
-  it('reverts player mon to base species on switch-out', () => {
+  it('keeps player Mega mon in Mega form on non-faint switch-out', () => {
     const rng = countingRng()
 
     const venusaurParty = partyMon({
@@ -566,12 +566,13 @@ describe('UndoMegaEvolution and party record (battle_util.c:8187-8215)', () => {
     expect(state.sides[0].party[0].speciesId).toBe('SPECIES_VENUSAUR_MEGA')
     expect(state.mega.playerBaseSpecies[0]).toBe('SPECIES_VENUSAUR')
 
-    // Player switches out slot 0 for slot 1 (battle_main.c:3007 calls undoMegaEvolution)
+    // Player switches out slot 0 for slot 1: battle_main.c:3006-3007 is faint-only (battle_script_commands.c:3290),
+    // so non-faint switch-out leaves the party mon in Mega form and keeps evolvedPartyIds bit 0 set.
     const unmodelled: string[] = []
     switchIn(state, 0, 1, testDeps(), unmodelled)
 
-    // Party mon slot 0 has reverted back to SPECIES_VENUSAUR!
-    expect(state.sides[0].party[0].speciesId).toBe('SPECIES_VENUSAUR')
+    expect(state.sides[0].party[0].speciesId).toBe('SPECIES_VENUSAUR_MEGA')
+    expect(state.mega.evolvedPartyIds[0]! & 1).toBe(1)
     // Active battler is now Blastoise
     expect(state.battlers[0]!.mon.speciesId).toBe('SPECIES_BLASTOISE')
   })

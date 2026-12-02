@@ -921,7 +921,7 @@ export function undoFormChange(
 /**
  * UndoMegaEvolution (src/battle_util.c:8187-8215):
  * Reverts player party mons from Mega / Primal form back to base species.
- * Called on player switch-out (battle_main.c:3007) and at battle end (battle_main.c:4830).
+ * Called on player faint (battle_main.c:3007) and at battle end (battle_main.c:4830), not on switch-out.
  */
 export function undoMegaEvolution(
   state: BattleState,
