@@ -4811,10 +4811,10 @@ function handleAttackerMoveEndAbility(
     if (target.mon.hp > 0 && targetDamage > 0 && canBeParalyzed(state, attackerId, targetId, statusDeps)) {
       const chance = isMoveMakingContact(moveData, attacker, attackerHoldEffect) ? 30 : 10
       if (state.rng.random16() % 100 < chance) {
-        const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_PARALYSIS, moveId, statusDeps, unmodelled, false, false, true)
-        if (res.applied && res.status) {
-          result.statusApplied = { battlerId: targetId, status: res.status }
-        }
+        // AbilityStatusEffectSafe(MOVE_EFFECT_PARALYSIS, battler, opponent) (abilities.cc:610-618, :277-284):
+        // the effect runs at the post-loop script, and applyAbilityOnHitStatus's numeric branch forwards the
+        // same (false, false, true) arguments to applyPrimaryStatusEffect.
+        queueOrApplyStatus(MOVE_EFFECT_PARALYSIS)
       }
     }
   }
@@ -4824,10 +4824,10 @@ function handleAttackerMoveEndAbility(
     if (target.mon.hp > 0 && targetDamage > 0 && canBeBurned(state, targetId, attackerId, statusDeps)) {
       const chance = isMoveMakingContact(moveData, attacker, attackerHoldEffect) ? 30 : 20
       if (state.rng.random16() % 100 < chance) {
-        const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_BURN, moveId, statusDeps, unmodelled, false, false, true)
-        if (res.applied && res.status) {
-          result.statusApplied = { battlerId: targetId, status: res.status }
-        }
+        // AbilityStatusEffectSafe(MOVE_EFFECT_BURN, battler, opponent) (abilities.cc:1126-1134, :277-284):
+        // the effect runs at the post-loop script, and applyAbilityOnHitStatus's numeric branch forwards the
+        // same (false, false, true) arguments to applyPrimaryStatusEffect.
+        queueOrApplyStatus(MOVE_EFFECT_BURN)
       }
     }
   }
