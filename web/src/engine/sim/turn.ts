@@ -2030,7 +2030,9 @@ export interface SwitchActionOptions {
    * HandleAction_Switch (src/battle_util.c:380): `UndoFormChange(gBattlerPartyIndexes[gBattlerAttacker],
    * GetBattlerSide(gBattlerAttacker), TRUE)` runs on `gBattlerAttacker`, which can differ from
    * `battlerId` (the switching battler) on queued switches (Roar, Dragon Tail, Eject Button,
-   * Emergency Exit). Defaults to `battlerId` when omitted; `null` skips the undo.
+   * Emergency Exit) and on chosen switches (where `gBattlerAttacker` still holds the previous
+   * action's attacker, or `gBattlersCount - 1` at action 0). Defaults to `battlerId` when omitted;
+   * `null` skips the undo.
    */
   undoFormChangeOf?: number | null
 }
@@ -2635,6 +2637,8 @@ export function executeAction(
    * the RIGHT foe first, then the LEFT foe in doubles; just the LEFT foe in singles
    * (data/battle_scripts_1.s:7197-7209, src/battle_script_commands.c:11295-11307). */
   pursuit?: PursuitSwitchHit[] | null,
+  /** HandleAction_Switch (battle_util.c:380): stale gBattlerAttacker from before this action. */
+  staleAttackerId?: number,
 ): ActionOutcome {
   // ClearMiscTurnFlags (battle_util.c:727-731, :759, :779, :844, :859).
   state.myceliumMightMarker = false
@@ -2712,7 +2716,9 @@ export function executeAction(
       if (result.damage !== null) pursuitDamage = (pursuitDamage ?? 0) + result.damage
       pursuitFainted.push(...result.fainted)
     }
-    const switchUnmodelled = performSwitchAction(state, battlerId, deps)
+    const switchUnmodelled = performSwitchAction(state, battlerId, deps, {
+      undoFormChangeOf: staleAttackerId,
+    })
     return {
       ...blank,
       skippedBecauseFainted: false,
@@ -6037,9 +6043,14 @@ export function executeTurn(state: BattleState, actions: (ChosenAction | null)[]
   // Kept apart from every ActionOutcome's `unmodelled` because a queued switch is not an action.
   const switchUnmodelled: string[] = []
 
-  // CheckMegaEvolutionBeforeTurn (battle_main.c:4513-4541) and TryChangeTurnOrder (:4545-4549)
+  // CheckMegaEvolutionBeforeTurn (battle_main.c:4513-4541) and TryChangeTurnOrder (:4545-4549).
+  // Both CheckMegaEvolutionBeforeTurn (:4515-4517), CheckFocusPunch_ClearVarsBeforeTurnStarts
+  // (:4571-4573), and CheckQuickClaw_CustapBerryActivation (:4605-4607) loop `battlerId < gBattlersCount`
+  // assigning `gBattlerAttacker = battlerId`, leaving `gBattlerAttacker = gBattlersCount - 1` before
+  // action 0 runs.
   const megaEvolved = checkMegaEvolutionBeforeTurn(state, actions, order, deps)
   const megaEvolutions = megaEvolved.length
+  let lastAttackerId = state.battlersCount - 1
 
   // RunTurnActionsFunctions, battle_main.c:3320 -- drain any attacks queued before first action.
   // TryDoEventsBeforeFirstTurn's `else if (gQueuedAttackCount) { ... = B_ACTION_TRY_FINISH; }` routes
@@ -6107,8 +6118,14 @@ export function executeTurn(state: BattleState, actions: (ChosenAction | null)[]
     // foes in doubles, RIGHT pass then LEFT), which this battler's own `action` cannot supply, so
     // resolve them here where the whole actions array is in scope.
     const pursuit = actionKind === 'SWITCH' ? findPursuitAttacker(state, battlerId, actions) : null
-    const outcome = executeAction(state, battlerId, action, actionKind, index, order, deps, pursuit)
+    const outcome = executeAction(state, battlerId, action, actionKind, index, order, deps, pursuit, lastAttackerId)
     outcomes.push(outcome)
+    if (!outcome.battleOver) {
+      // HandleAction_UseMove (battle_util.c:180) and HandleAction_Switch (:406) both leave
+      // gBattlerAttacker = battlerId (BattleScript_ActionSwitch's swapattackerwithtarget pairs
+      // around Pursuit restore it, and Cmd_switchineffects BS_ATTACKER keeps it on battlerId).
+      lastAttackerId = battlerId
+    }
     // Drain queued extra attacks, then queued switches, immediately after the action finishes,
     // matching HandleAction_TryFinish -> TryPerformExtraAction (battle_util.c:751-816).
     drainQueuedExtraAttacks(state, index, order, deps, outcomes)

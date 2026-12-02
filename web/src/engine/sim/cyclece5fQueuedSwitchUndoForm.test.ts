@@ -162,7 +162,7 @@ describe('cyclece5f: UndoFormChange in HandleAction_Switch runs on gBattlerAttac
     expect(s.state.sides[B_SIDE_PLAYER].party[0]!.speciesId).toBe('SPECIES_AEGISLASH')
   })
 
-  it('5. chosen switch still reverts (ce5e regression check)', () => {
+  it('5. chosen switch at action 0 reverts stale gBattlerAttacker (battler 1), not switcher (battle_util.c:380, :406; battle_main.c:4515-4517)', () => {
     const s = createSession({
       data,
       playerParty: makeParty([
@@ -170,7 +170,7 @@ describe('cyclece5f: UndoFormChange in HandleAction_Switch runs on gBattlerAttac
         { species: 'SPECIES_RHYDON', moves: ['MOVE_SPLASH'] },
       ]),
       opponentTrainer: trainer([
-        foeMon('SPECIES_MUDKIP', 'ABILITY_NONE', ['MOVE_SPLASH']),
+        foeMon('SPECIES_AEGISLASH_BLADE', 'ABILITY_NONE', ['MOVE_SPLASH']),
       ]),
       rng: onesRng(),
     })
@@ -178,6 +178,7 @@ describe('cyclece5f: UndoFormChange in HandleAction_Switch runs on gBattlerAttac
     stepTurn(s, SWITCH_ACTION, buildMoveAction(s.state, data, 1, 'MOVE_SPLASH'))
 
     expect(s.state.battlers[0]!.partyIndex).toBe(1)
-    expect(s.state.sides[B_SIDE_PLAYER].party[0]!.speciesId).toBe('SPECIES_AEGISLASH')
+    expect(s.state.sides[B_SIDE_PLAYER].party[0]!.speciesId).toBe('SPECIES_AEGISLASH_BLADE')
+    expect(s.state.sides[B_SIDE_OPPONENT].party[0]!.speciesId).toBe('SPECIES_AEGISLASH')
   })
 })

@@ -83,34 +83,36 @@ function expectedStatsFor(speciesId: string, level: number, nature: string) {
 }
 
 describe('cyclece5e: UndoFormChange on switch-out & Flame Burst partner undoMegaEvolution', () => {
-  it('1. chosen switch-out reverts non-keepOnSwitch battle form (Aegislash-Blade -> Aegislash) and updates stats on re-entry', () => {
+  it('1. chosen switch-out at action 0 reverts gBattlerAttacker (battler 1 = gBattlersCount - 1) and updates stats on re-entry (battle_util.c:380; battle_main.c:4515-4517)', () => {
     const s = createSession({
       data,
       playerParty: makeParty([
-        { species: 'SPECIES_AEGISLASH_BLADE', moves: ['MOVE_SPLASH'] },
-        { species: 'SPECIES_RHYDON', moves: ['MOVE_SPLASH'] },
+        { species: 'SPECIES_MUDKIP', moves: ['MOVE_SPLASH'] },
       ]),
-      opponentTrainer: trainer([foeMon('SPECIES_MUDKIP', 'ABILITY_NONE', ['MOVE_SPLASH'])]),
+      opponentTrainer: trainer([
+        foeMon('SPECIES_AEGISLASH_BLADE', 'ABILITY_NONE', ['MOVE_SPLASH']),
+        foeMon('SPECIES_RHYDON', 'ABILITY_NONE', ['MOVE_SPLASH']),
+      ]),
       rng: onesRng(),
     })
 
-    // Turn 1: switch battler 0 (Aegislash-Blade) out to slot 1 (Rhydon).
-    stepTurn(s, SWITCH_ACTION, buildMoveAction(s.state, data, 1, 'MOVE_SPLASH'))
+    // Turn 1: switch battler 1 (Aegislash-Blade, gBattlerAttacker = gBattlersCount - 1 at action 0) out to slot 1 (Rhydon).
+    stepTurn(s, buildMoveAction(s.state, data, 0, 'MOVE_SPLASH'), SWITCH_ACTION)
 
-    const partyMon = s.state.sides[B_SIDE_PLAYER].party[0]!
+    const partyMon = s.state.sides[B_SIDE_OPPONENT].party[0]!
     const expected = expectedStatsFor('SPECIES_AEGISLASH', partyMon.level, partyMon.nature)
-    expect(s.state.battlers[0]!.partyIndex).toBe(1)
+    expect(s.state.battlers[1]!.partyIndex).toBe(1)
     expect(partyMon.speciesId).toBe('SPECIES_AEGISLASH')
     expect(partyMon.rawStats).toEqual(expected.rawStats)
     expect(partyMon.maxHp).toBe(expected.maxHp)
 
     // Turn 2: switch back to slot 0; re-entered battler carries Aegislash (Shield) species and stats.
-    stepTurn(s, SWITCH_ACTION, buildMoveAction(s.state, data, 1, 'MOVE_SPLASH'))
+    stepTurn(s, buildMoveAction(s.state, data, 0, 'MOVE_SPLASH'), SWITCH_ACTION)
 
-    expect(s.state.battlers[0]!.partyIndex).toBe(0)
-    expect(s.state.battlers[0]!.mon.speciesId).toBe('SPECIES_AEGISLASH')
-    expect(s.state.battlers[0]!.mon.rawStats).toEqual(expected.rawStats)
-    expect(s.state.battlers[0]!.mon.maxHp).toBe(expected.maxHp)
+    expect(s.state.battlers[1]!.partyIndex).toBe(0)
+    expect(s.state.battlers[1]!.mon.speciesId).toBe('SPECIES_AEGISLASH')
+    expect(s.state.battlers[1]!.mon.rawStats).toEqual(expected.rawStats)
+    expect(s.state.battlers[1]!.mon.maxHp).toBe(expected.maxHp)
   })
 
   it('2. negative controls: keepOnSwitch form (Mimikyu-Busted) and non-table species (Magikarp) stay unchanged across switch-out', () => {
