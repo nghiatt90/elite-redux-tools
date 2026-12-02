@@ -1653,6 +1653,17 @@ function handleDefenderMoveEndAbility(
   const target = state.battlers[targetId]
   if (!attacker || !target) return result
 
+  // Queues into pendingMoveEffect (abilities.cc:263-268 AbilityStatusEffect writes the single
+  // global gBattleScripting.moveEffect; battle_util.c:9011-9042 runs slots high-to-low so only
+  // the last firing hook's effect lands after the loop).
+  const queueOrApplyStatus = (effect: Parameters<typeof applyAbilityOnHitStatus>[1]): void => {
+    if (pendingMoveEffect) {
+      pendingMoveEffect.effect = effect
+    } else {
+      applyAbilityOnHitStatus(state, effect, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+    }
+  }
+
   // Soul Linker (src/abilities.cc:4273-4285, ON_EITHER_ABILITY at :4282-4285). This is the defender
   // half: holder = target, opponent = attacker. BattleScript_AttackerSoulLinker
   // (data/battle_scripts_1.s:11467-11472) runs `healthbarupdate BS_ATTACKER; datahpupdate BS_ATTACKER;
@@ -3782,6 +3793,17 @@ function handleAttackerMoveEndAbility(
   const target = state.battlers[targetId]
   if (!attacker || !target) return result
 
+  // Queues into pendingMoveEffect (abilities.cc:263-268 AbilityStatusEffect writes the single
+  // global gBattleScripting.moveEffect; battle_util.c:9011-9042 runs slots high-to-low so only
+  // the last firing hook's effect lands after the loop).
+  const queueOrApplyStatus = (effect: Parameters<typeof applyAbilityOnHitStatus>[1]): void => {
+    if (pendingMoveEffect) {
+      pendingMoveEffect.effect = effect
+    } else {
+      applyAbilityOnHitStatus(state, effect, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+    }
+  }
+
   // Soul Linker (src/abilities.cc:4273-4285, ON_EITHER_ABILITY at :4282-4285). This is the attacker
   // half: holder = attacker, opponent = target. BattleScript_AttackerSoulLinker
   // (data/battle_scripts_1.s:11467-11472) damages BS_ATTACKER -- the holder -- by gBattleMoveDamage,
@@ -3841,7 +3863,12 @@ function handleAttackerMoveEndAbility(
       ateStatus.can(state, attackerId, targetId, statusDeps) &&
       state.rng.random16() % 10 === 0
     ) {
-      applyAbilityOnHitStatus(state, ateStatus.effect, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      if (ateStatus.effect === 'FEAR') {
+        // Spectralize uses BattleScriptCall(BattleScript_AbilitySetFear), not AbilityStatusEffect
+        applyAbilityOnHitStatus(state, ateStatus.effect, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      } else {
+        queueOrApplyStatus(ateStatus.effect)
+      }
     }
   }
 
@@ -3878,7 +3905,7 @@ function handleAttackerMoveEndAbility(
       Boolean(moveData?.flags?.biteBased) &&
       state.rng.random16() % 2 !== 0
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_TOXIC, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_TOXIC)
     }
   }
 
@@ -3891,7 +3918,7 @@ function handleAttackerMoveEndAbility(
       isCriticalHit === true &&
       canBleed(state, targetId, attackerId, statusDeps)
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_BLEED, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_BLEED)
     }
   }
 
@@ -3906,7 +3933,7 @@ function handleAttackerMoveEndAbility(
       isMoveMakingContact(moveData, attacker, attackerHoldEffect) &&
       state.rng.random16() % 100 < 10
     ) {
-      applyAbilityOnHitStatus(state, 'FEAR', attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus('FEAR')
     }
   }
 
@@ -4098,7 +4125,7 @@ function handleAttackerMoveEndAbility(
       isKeenEdgeMove(state, attackerId, moveId, statusDeps, unmodelled, resolvedMoveType) &&
       state.rng.random16() % 2 !== 0
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_BLEED, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_BLEED)
     }
   }
 
@@ -4131,7 +4158,7 @@ function handleAttackerMoveEndAbility(
       isMoveMakingContact(moveData, attacker, attackerHoldEffect) &&
       state.rng.random16() % 100 < 20
     ) {
-      applyAbilityOnHitStatus(state, 'CURSE', attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus('CURSE')
     }
   }
 
@@ -4146,11 +4173,11 @@ function handleAttackerMoveEndAbility(
     ) {
       const branch = state.rng.random16() % 3
       if (branch === 0 && canBePoisoned(state, attackerId, targetId, 'MOVE_NONE', statusDeps)) {
-        applyAbilityOnHitStatus(state, MOVE_EFFECT_POISON, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+        queueOrApplyStatus(MOVE_EFFECT_POISON)
       } else if (branch === 1 && canBeParalyzed(state, attackerId, targetId, statusDeps)) {
-        applyAbilityOnHitStatus(state, MOVE_EFFECT_PARALYSIS, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+        queueOrApplyStatus(MOVE_EFFECT_PARALYSIS)
       } else if (branch === 2 && canBleed(state, targetId, attackerId, statusDeps)) {
-        applyAbilityOnHitStatus(state, MOVE_EFFECT_BLEED, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+        queueOrApplyStatus(MOVE_EFFECT_BLEED)
       }
     }
   }
@@ -4239,22 +4266,22 @@ function handleAttackerMoveEndAbility(
       switch (effectiveType) {
         case 'POISON':
           if (targetAlive && canBePoisoned(state, attackerId, targetId, 'MOVE_NONE', statusDeps)) {
-            applyAbilityOnHitStatus(state, MOVE_EFFECT_TOXIC, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+            queueOrApplyStatus(MOVE_EFFECT_TOXIC)
           }
           break
         case 'ICE':
           if (targetAlive && canGetFrostbite(state, targetId, attackerId, statusDeps)) {
-            applyAbilityOnHitStatus(state, MOVE_EFFECT_FROSTBITE, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+            queueOrApplyStatus(MOVE_EFFECT_FROSTBITE)
           }
           break
         case 'WATER':
           if (targetAlive && canBeConfused(state, targetId, attackerId, statusDeps)) {
-            applyAbilityOnHitStatus(state, MOVE_EFFECT_CONFUSION, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+            queueOrApplyStatus(MOVE_EFFECT_CONFUSION)
           }
           break
         case 'FIRE':
           if (targetAlive && canBeBurned(state, targetId, attackerId, statusDeps)) {
-            applyAbilityOnHitStatus(state, MOVE_EFFECT_BURN, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+            queueOrApplyStatus(MOVE_EFFECT_BURN)
           }
           break
         case 'ELECTRIC':
@@ -4304,12 +4331,12 @@ function handleAttackerMoveEndAbility(
           break
         case 'GHOST':
           if (targetAlive && canBeDisabled(state, targetId, attackerId, statusDeps)) {
-            applyAbilityOnHitStatus(state, 'DISABLE', attackerId, targetId, moveId, statusDeps, unmodelled, result)
+            queueOrApplyStatus('DISABLE')
           }
           break
         case 'DARK':
           if (targetAlive && canBleed(state, targetId, attackerId, statusDeps)) {
-            applyAbilityOnHitStatus(state, MOVE_EFFECT_BLEED, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+            queueOrApplyStatus(MOVE_EFFECT_BLEED)
           }
           break
         case 'FIGHTING':
@@ -4328,7 +4355,7 @@ function handleAttackerMoveEndAbility(
           break
         case 'GROUND':
           if (targetAlive && !hasFlag(target.mon.status2, STATUS2_ESCAPE_PREVENTION)) {
-            applyAbilityOnHitStatus(state, 'PREVENT_ESCAPE', attackerId, targetId, moveId, statusDeps, unmodelled, result)
+            queueOrApplyStatus('PREVENT_ESCAPE')
           }
           break
         default:
@@ -4496,7 +4523,7 @@ function handleAttackerMoveEndAbility(
       !isMoveMakingContact(moveData, attacker, attackerHoldEffect) &&
       state.rng.random16() % 100 < 10
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_BURN, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_BURN)
     }
   }
 
@@ -4531,7 +4558,7 @@ function handleAttackerMoveEndAbility(
       Boolean(moveData?.flags?.biteBased) &&
       state.rng.random16() % 2 !== 0
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_FROSTBITE, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_FROSTBITE)
     }
   }
 
@@ -4560,7 +4587,7 @@ function handleAttackerMoveEndAbility(
       canBeBurned(state, targetId, attackerId, statusDeps) &&
       state.rng.random16() % 100 < 30
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_BURN, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_BURN)
     }
   }
 
@@ -4573,7 +4600,7 @@ function handleAttackerMoveEndAbility(
       isSoundMove(state, attackerId, moveId, statusDeps, unmodelled) &&
       !target.volatiles.fear
     ) {
-      applyAbilityOnHitStatus(state, 'FEAR', attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus('FEAR')
     }
   }
 
@@ -4902,24 +4929,15 @@ function handleAttackerMoveEndAbility(
       if (state.rng.random16() % 100 < 20) {
         if (moveTypeMatches(moveData, 'ELECTRIC')) {
           if (canBeParalyzed(state, attackerId, targetId, statusDeps)) {
-            const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_PARALYSIS, moveId, statusDeps, unmodelled, false, false, true)
-            if (res.applied && res.status) {
-              result.statusApplied = { battlerId: targetId, status: res.status }
-            }
+            queueOrApplyStatus(MOVE_EFFECT_PARALYSIS)
           }
         } else if (moveTypeMatches(moveData, 'FIRE')) {
           if (canBeBurned(state, targetId, attackerId, statusDeps)) {
-            const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_BURN, moveId, statusDeps, unmodelled, false, false, true)
-            if (res.applied && res.status) {
-              result.statusApplied = { battlerId: targetId, status: res.status }
-            }
+            queueOrApplyStatus(MOVE_EFFECT_BURN)
           }
         } else if (moveTypeMatches(moveData, 'ICE')) {
           if (canGetFrostbite(state, targetId, attackerId, statusDeps)) {
-            const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_FROSTBITE, moveId, statusDeps, unmodelled, false, false, true)
-            if (res.applied && res.status) {
-              result.statusApplied = { battlerId: targetId, status: res.status }
-            }
+            queueOrApplyStatus(MOVE_EFFECT_FROSTBITE)
           }
         }
       }
@@ -4935,10 +4953,7 @@ function handleAttackerMoveEndAbility(
       canBePoisoned(state, attackerId, targetId, 'MOVE_NONE', statusDeps)
     ) {
       if (state.rng.random16() % 100 < 30) {
-        const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_POISON, moveId, statusDeps, unmodelled, false, false, true)
-        if (res.applied && res.status) {
-          result.statusApplied = { battlerId: targetId, status: res.status }
-        }
+        queueOrApplyStatus(MOVE_EFFECT_POISON)
       }
     }
   }
@@ -4954,7 +4969,7 @@ function handleAttackerMoveEndAbility(
       Boolean(moveData?.flags?.hornBased) &&
       state.rng.random16() % 100 < 30
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_BLEED, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_BLEED)
     }
   }
 
@@ -4968,7 +4983,7 @@ function handleAttackerMoveEndAbility(
       isKeenEdgeMove(state, attackerId, moveId, statusDeps, unmodelled, resolvedMoveType) &&
       state.rng.random16() % 100 < 20
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_BURN, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_BURN)
     }
   }
 
@@ -4982,7 +4997,7 @@ function handleAttackerMoveEndAbility(
       canBePoisoned(state, attackerId, targetId, 'MOVE_NONE', statusDeps) &&
       state.rng.random16() % 100 < 30
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_TOXIC, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_TOXIC)
     }
   }
 
@@ -5001,7 +5016,7 @@ function handleAttackerMoveEndAbility(
       canBeParalyzed(state, attackerId, targetId, statusDeps) &&
       state.rng.random16() % 2 !== 0
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_PARALYSIS, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_PARALYSIS)
     }
   }
 
@@ -5015,7 +5030,7 @@ function handleAttackerMoveEndAbility(
       attackerId !== targetId &&
       canBeConfused(state, targetId, attackerId, statusDeps)
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_CONFUSION, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_CONFUSION)
     }
   }
 
@@ -5034,7 +5049,7 @@ function handleAttackerMoveEndAbility(
       canGetFrostbite(state, targetId, attackerId, statusDeps) &&
       state.rng.random16() % 100 < 30
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_FROSTBITE, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_FROSTBITE)
     }
   }
 
@@ -5049,7 +5064,7 @@ function handleAttackerMoveEndAbility(
       Boolean(moveData?.flags?.hornBased) &&
       state.rng.random16() % 2 !== 0
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_BURN, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_BURN)
     }
   }
 
@@ -5063,7 +5078,7 @@ function handleAttackerMoveEndAbility(
       canBleed(state, targetId, attackerId, statusDeps) &&
       isSoundMove(state, attackerId, moveId, statusDeps, unmodelled)
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_BLEED, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_BLEED)
     }
   }
 
@@ -5079,7 +5094,7 @@ function handleAttackerMoveEndAbility(
       isSoundMove(state, attackerId, moveId, statusDeps, unmodelled) &&
       state.rng.random16() % 100 < 20
     ) {
-      applyAbilityOnHitStatus(state, 'DISABLE', attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus('DISABLE')
     }
   }
 
@@ -5095,7 +5110,7 @@ function handleAttackerMoveEndAbility(
       canBleed(state, targetId, attackerId, statusDeps) &&
       state.rng.random16() % 2 !== 0
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_BLEED, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_BLEED)
     }
   }
 
@@ -5111,7 +5126,7 @@ function handleAttackerMoveEndAbility(
       Boolean(moveData?.flags?.biteBased) &&
       state.rng.random16() % 2 !== 0
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_PARALYSIS, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_PARALYSIS)
     }
   }
 
@@ -5128,9 +5143,9 @@ function handleAttackerMoveEndAbility(
     ) {
       const branch = state.rng.random16() % 2
       if (branch === 0 && canBePoisoned(state, attackerId, targetId, 'MOVE_NONE', statusDeps)) {
-        applyAbilityOnHitStatus(state, MOVE_EFFECT_POISON, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+        queueOrApplyStatus(MOVE_EFFECT_POISON)
       } else if (branch === 1 && canBeParalyzed(state, attackerId, targetId, statusDeps)) {
-        applyAbilityOnHitStatus(state, MOVE_EFFECT_PARALYSIS, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+        queueOrApplyStatus(MOVE_EFFECT_PARALYSIS)
       }
     }
   }
@@ -5148,9 +5163,9 @@ function handleAttackerMoveEndAbility(
     ) {
       const branch = state.rng.random16() % 4
       if (branch === 0 && canBeBurned(state, targetId, attackerId, statusDeps)) {
-        applyAbilityOnHitStatus(state, MOVE_EFFECT_BURN, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+        queueOrApplyStatus(MOVE_EFFECT_BURN)
       } else if (branch === 1 && canBeParalyzed(state, attackerId, targetId, statusDeps)) {
-        applyAbilityOnHitStatus(state, MOVE_EFFECT_PARALYSIS, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+        queueOrApplyStatus(MOVE_EFFECT_PARALYSIS)
       }
     }
   }
@@ -5594,7 +5609,7 @@ function handleAttackerMoveEndAbility(
       canBePoisoned(state, attackerId, targetId, 'MOVE_NONE', statusDeps) &&
       state.rng.random16() % 100 < 30
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_TOXIC, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_TOXIC)
     }
   }
 
@@ -5660,9 +5675,9 @@ function handleAttackerMoveEndAbility(
     ) {
       const branch = state.rng.random16() % 2
       if (branch === 0 && canBeBurned(state, targetId, attackerId, statusDeps)) {
-        applyAbilityOnHitStatus(state, MOVE_EFFECT_BURN, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+        queueOrApplyStatus(MOVE_EFFECT_BURN)
       } else if (branch === 1 && canBePoisoned(state, attackerId, targetId, 'MOVE_NONE', statusDeps)) {
-        applyAbilityOnHitStatus(state, MOVE_EFFECT_TOXIC, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+        queueOrApplyStatus(MOVE_EFFECT_TOXIC)
       }
     }
   }
@@ -5679,7 +5694,7 @@ function handleAttackerMoveEndAbility(
       moveTypeName() === 'ELECTRIC' &&
       canBePoisoned(state, attackerId, targetId, moveId, statusDeps)
     ) {
-      applyAbilityOnHitStatus(state, MOVE_EFFECT_POISON, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus(MOVE_EFFECT_POISON)
     }
   }
 
@@ -5719,7 +5734,7 @@ function handleAttackerMoveEndAbility(
         if (!result.statusApplied) result.statusApplied = { battlerId: targetId, status: 'CURSE' }
       }
       if (state.rng.random16() % 100 < 20 && canBleed(state, targetId, attackerId, statusDeps)) {
-        applyAbilityOnHitStatus(state, MOVE_EFFECT_BLEED, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+        queueOrApplyStatus(MOVE_EFFECT_BLEED)
       }
     }
   }
@@ -5786,7 +5801,7 @@ function handleAttackerMoveEndAbility(
       canInfatuate(state, attackerId, targetId, statusDeps) &&
       state.rng.random16() % 100 < 30
     ) {
-      applyAbilityOnHitStatus(state, 'ATTRACT', attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      queueOrApplyStatus('ATTRACT')
     }
   }
 
@@ -5800,10 +5815,7 @@ function handleAttackerMoveEndAbility(
       Boolean(moveData?.flags?.biteBased)
     ) {
       if (state.rng.random16() % 2 !== 0) {
-        const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_BURN, moveId, statusDeps, unmodelled, false, false, true)
-        if (res.applied && res.status) {
-          result.statusApplied = { battlerId: targetId, status: res.status }
-        }
+        queueOrApplyStatus(MOVE_EFFECT_BURN)
       }
     }
   }
@@ -5942,10 +5954,7 @@ function handleAttackerMoveEndAbility(
       isSoundMove(state, attackerId, moveId, statusDeps, unmodelled)
     ) {
       if (state.rng.random16() % 2 !== 0) {
-        const res = applyPrimaryStatusEffect(state, attackerId, targetId, MOVE_EFFECT_CONFUSION, moveId, statusDeps, unmodelled, false, false, true)
-        if (res.applied && res.status) {
-          result.statusApplied = { battlerId: targetId, status: res.status }
-        }
+        queueOrApplyStatus(MOVE_EFFECT_CONFUSION)
       }
     }
   }
