@@ -47,7 +47,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onAfterTypeEffectiveness | 13 | 13 | 0 | 0 | 0 | 13 |
 | onAttacker | 144 | 139 | 0 | 5 | 0 | 144 |
 | onBattlerFaints | 55 | 38 | 0 | 17 | 0 | 38 |
-| onBeforeAttack | 9 | 0 | 0 | 9 | 0 | 3 |
+| onBeforeAttack | 9 | 0 | 0 | 9 | 0 | 4 |
 | onBlockStatDrops | 11 | 11 | 0 | 0 | 0 | 9 |
 | onCanStatusType | 8 | 8 | 0 | 0 | 0 | 8 |
 | onChooseDefensiveStat | 11 | 11 | 0 | 0 | 0 | 10 |
@@ -83,7 +83,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onTrap | 5 | 5 | 0 | 0 | 0 | 5 |
 | onTypeEffectiveness | 22 | 22 | 0 | 0 | 0 | 19 |
 | onWeather | 8 | 8 | 0 | 0 | 0 | 8 |
-| **Total** | **1498** | **1444** | **0** | **54** | **0** | **1396** |
+| **Total** | **1498** | **1444** | **0** | **54** | **0** | **1397** |
 
 ## Unported Ability Hook Pairs
 
@@ -127,7 +127,7 @@ Grouped by hook kind, sorted alphabetically. Source lines cite `pipeline/.upstre
 - `ABILITY_PRISMATIC_FUR` (src/abilities.cc:5705) *(ability mentioned in test)*
 - `ABILITY_PROTEAN` (src/abilities.cc:2331)
 - `ABILITY_RKS_SYSTEM` (src/abilities.cc:3135)
-- `ABILITY_STANCE_CHANGE` (src/abilities.cc:2396)
+- `ABILITY_STANCE_CHANGE` (src/abilities.cc:2396) *(ability mentioned in test)*
 
 ### onDisguise (3)
 
