@@ -95,7 +95,7 @@ describe('real session', () => {
   // `isAiAdmissionNote` now excludes those as AI noise, so IMPOSTER no longer
   // raises a surviving unattributed note. MINION_CONTROL's note is not an AI
   // admission, so it keeps this gate test's coverage intact.
-  it('MINION_CONTROL raises an id-less gap note: unattributed, uncovered without an allowance, covered by the seeded list', () => {
+  it('MINION_CONTROL raises an id-less gap note: unattributed, uncovered without an allowance, not allowlisted since ce11b', () => {
     const data = loadSimData()
     const baseTrainer = data.trainersById.get('TRAINER_SAWYER_1')!
     // Cycle ce11b: CanTargetFaintAi now reproduces the C's out-of-bounds read
@@ -139,9 +139,11 @@ describe('real session', () => {
     // and the surviving id-less note is now the Minion Control hit-count gap.
     expect(unattributed.some((n) => n.startsWith('Minion Control: party-based hit count not modelled'))).toBe(true)
     expect(unattributed.some((n) => n.startsWith('MulByTypeEffectiveness (battle_util.c:7843):'))).toBe(false)
-    // Without the allowlist the gate goes red on exactly these notes; the seeded
-    // list records them as known open gaps, so the audit's own check is green.
+    // Since cycle ce11b the seeded allowlist is empty because the ability audit no
+    // longer reaches this note, so the note stays uncovered here; it is still an
+    // open gap (web/src/engine/multiHit.ts:122), see
+    // docs/battle-sim/unattributed-gap-notes.md.
     expect(findUncoveredGapNotes(unattributed, [])).toEqual(unattributed)
-    expect(findUncoveredGapNotes(unattributed, ABILITY_GAP_ALLOWLIST)).toEqual([])
+    expect(findUncoveredGapNotes(unattributed, ABILITY_GAP_ALLOWLIST)).toEqual(unattributed)
   }, 60_000)
 })
