@@ -11022,6 +11022,7 @@ export function forceRandomSwitch(
   targetId: number,
   deps: MoveEffectContext['deps'],
   unmodelled: string[],
+  undoFormChangeOf: number | null = battlerId,
 ): 'ARENA' | 'BLOCKED' | 'SWITCHED' {
   const battler = state.battlers[battlerId]!
   const target = state.battlers[targetId]!
@@ -11074,6 +11075,7 @@ export function forceRandomSwitch(
   const switchUnmodelled = performSwitchAction(state, targetId, deps, {
     ignoreEscapePrevention: true,
     forcedPartyIndex: chosenIndex,
+    undoFormChangeOf,
   })
   unmodelled.push(...switchUnmodelled)
   return 'SWITCHED'

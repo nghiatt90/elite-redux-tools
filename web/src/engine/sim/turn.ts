@@ -2026,6 +2026,13 @@ export interface SwitchActionOptions {
   lunarDance?: boolean
   batonPass?: boolean
   shedTail?: boolean
+  /**
+   * HandleAction_Switch (src/battle_util.c:380): `UndoFormChange(gBattlerPartyIndexes[gBattlerAttacker],
+   * GetBattlerSide(gBattlerAttacker), TRUE)` runs on `gBattlerAttacker`, which can differ from
+   * `battlerId` (the switching battler) on queued switches (Roar, Dragon Tail, Eject Button,
+   * Emergency Exit). Defaults to `battlerId` when omitted; `null` skips the undo.
+   */
+  undoFormChangeOf?: number | null
 }
 
 export function performSwitchAction(
@@ -2069,8 +2076,15 @@ export function performSwitchAction(
   }
 
   // HandleAction_Switch (battle_util.c:380): revert non-keepOnSwitch battle forms on the
-  // party record before switch-out; battler.mon stays as-is so Pursuit still sees the old species.
-  undoFormChange(state, battlerId & 1, battler.partyIndex, true, deps.dataContext)
+  // party record of gBattlerAttacker before switch-out; battler.mon stays as-is so Pursuit
+  // still sees the old species.
+  const undoBattlerId = options?.undoFormChangeOf === undefined ? battlerId : options.undoFormChangeOf
+  if (undoBattlerId !== null) {
+    const undoBattler = state.battlers[undoBattlerId]
+    if (undoBattler) {
+      undoFormChange(state, undoBattlerId & 1, undoBattler.partyIndex, true, deps.dataContext)
+    }
+  }
 
   const party = state.sides[battlerId & 1].party
   const outgoingSlot = party[battler.partyIndex]
@@ -5550,6 +5564,9 @@ export function drainQueuedSwitches(
   unmodelled: string[],
   redrain?: QueuedAttackDrainContext,
 ): void {
+  // HandleAction_Switch (battle_util.c:380, :383): UndoFormChange runs on gBattlerAttacker
+  // before gBattlerAttacker is reassigned to gQueuedSwitchData[0].sourceBattler.
+  let gBattlerAttacker: number | undefined = redrain ? redrain.order.battlerByTurnOrder[redrain.index] : undefined
   while (state.queuedSwitches.length > 0) {
     if (redrain && state.queuedExtraAttacks.length > 0) {
       drainQueuedExtraAttacks(state, redrain.index, redrain.order, deps, redrain.outcomes)
@@ -5591,6 +5608,8 @@ export function drainQueuedSwitches(
     // FILTER(CanBattlerSwitch(switching)) (:812).
     if (!canBattlerSwitch(state, switchingBattler)) continue
 
+    const undoBattlerId = gBattlerAttacker ?? sourceBattler
+
     if (entry.script === 'EJECT_BUTTON') {
       // BattleScript_EjectButtonActivates (data/battle_scripts_1.s:11352-11376). removeitem BS_ATTACKER
       // (:11357) runs BEFORE openpartyscreen (:11359), and the C filters CanBattlerSwitch (:812) before
@@ -5616,8 +5635,10 @@ export function drainQueuedSwitches(
       const switchUnmodelled = performSwitchAction(state, switchingBattler, deps, {
         ignoreEscapePrevention: true,
         forcedPartyIndex: chosenIndex,
+        undoFormChangeOf: undoBattlerId,
       })
       unmodelled.push(...switchUnmodelled)
+      gBattlerAttacker = sourceBattler
       continue
     }
 
@@ -5646,8 +5667,10 @@ export function drainQueuedSwitches(
       const switchUnmodelled = performSwitchAction(state, switchingBattler, deps, {
         ignoreEscapePrevention: true,
         forcedPartyIndex: chosenIndex,
+        undoFormChangeOf: undoBattlerId,
       })
       unmodelled.push(...switchUnmodelled)
+      gBattlerAttacker = sourceBattler
       continue
     }
 
@@ -5661,7 +5684,8 @@ export function drainQueuedSwitches(
       continue
     }
 
-    forceRandomSwitch(state, sourceBattler, switchingBattler, deps, unmodelled)
+    forceRandomSwitch(state, sourceBattler, switchingBattler, deps, unmodelled, undoBattlerId)
+    gBattlerAttacker = sourceBattler
   }
   // The last switch's own switch-in abilities may have queued an entry move; the C
   // checks the attack queue on the next HandleAction_TryFinish re-entry before
