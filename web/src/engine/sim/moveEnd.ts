@@ -1642,7 +1642,7 @@ function handleDefenderMoveEndAbility(
   unmodelled: string[],
   fainted: number[],
   storedBattleMoveDamage?: number,
-  pendingMoveEffect?: { apply: (() => StatusAppliedOutcome | null) | null },
+  pendingMoveEffect?: { apply: ((statChanges: StatChangeOutcome[]) => StatusAppliedOutcome | null) | null },
 ): { attackerDamage: number; statusApplied: StatusAppliedOutcome | null; statChanges: StatChangeOutcome[] } {
   const result: { attackerDamage: number; statusApplied: StatusAppliedOutcome | null; statChanges: StatChangeOutcome[] } = {
     attackerDamage: 0,
@@ -1657,13 +1657,28 @@ function handleDefenderMoveEndAbility(
   // AbilityStatusEffect / AbilityStatusEffectSafe defer to the dispatcher's post-loop flush
   // (abilities.cc:263-284; battle_util.c:4485-4489; battle_scripts_1.s:10588-10598). Each closure
   // re-runs the same applyPrimaryStatusEffect call and reports the StatusAppliedOutcome; a later
-  // writer overwrites the earlier one.
-  const queueOrApplyStatus = (apply: () => StatusAppliedOutcome | null): void => {
+  // writer overwrites the earlier one. The same single gBattleScripting.moveEffect slot also carries
+  // the stat-change effects, so a queued drop competes with a queued status: whichever hook fires
+  // last decides. The closure receives the output statChanges array (the dispatcher's own result at
+  // flush, this hook's result on the fallback path) so a deferred push is not lost.
+  const queueOrApplyStatus = (apply: (statChanges: StatChangeOutcome[]) => StatusAppliedOutcome | null): void => {
     if (pendingMoveEffect) {
       pendingMoveEffect.apply = apply
     } else {
-      const outcome = apply()
+      const outcome = apply(result.statChanges)
       if (outcome) result.statusApplied = outcome
+    }
+  }
+
+  // Sibling for stat-change effects: same slot, no StatusAppliedOutcome to report.
+  const queueOrApplyStatChanges = (apply: (statChanges: StatChangeOutcome[]) => void): void => {
+    if (pendingMoveEffect) {
+      pendingMoveEffect.apply = (statChanges) => {
+        apply(statChanges)
+        return null
+      }
+    } else {
+      apply(result.statChanges)
     }
   }
 
@@ -1891,24 +1906,32 @@ function handleDefenderMoveEndAbility(
   // OnHitEffect(battler)) is read as "the move dealt damage and the holder is alive", the same
   // reading as Weak Armor above; CHECK(CanLowerStat(battler, STAT_DEF)) is the shared helper
   // (Contrary-aware) so Clear Body/White Smoke reach the stat-drop block below.
+  // The write to gBattleScripting.moveEffect and the script call are deferred (abilities.cc:277-284;
+  // battle_script_commands.c:2361-2388): Sheer Force (asked about gBattlerAttacker, i.e. the holder)
+  // and the effect battler's HP 0 gate run at the post-loop flush. The affects-user flag skips the
+  // Substitute gate (:2388) and there is no onStatLowered for a self-drop.
   if (abilityId === 'ABILITY_PETAL_SHIELD') {
     if (targetDamage > 0 && targetTurnDamaged(state, targetId, hpDealt) && target.mon.hp > 0 && canLowerStat(state, targetId, STAT_DEF, deps.dataContext)) {
       target.round.disableEjectPack = true // gRoundStructs[battler].disableEjectPack = TRUE
-      const defRes = changeStatBuffsImplicit(
-        state,
-        targetId,
-        attackerId,
-        -1,
-        STAT_DEF,
-        MOVE_EFFECT_AFFECTS_USER | STAT_BUFF_UPDATE_MOVE_EFFECT,
-        true,
-        { dataContext: deps.dataContext, grounding: deps.grounding },
-        unmodelled,
-        moveId,
-      )
-      if (defRes.delta !== 0) {
-        result.statChanges.push({ battlerId: targetId, stat: STAT_DEF, change: defRes.delta })
-      }
+      queueOrApplyStatChanges((statChanges) => {
+        if (target.mon.hp === 0) return // battle_script_commands.c:2363-2385
+        if (testSheerForceFlag(state, targetId, moveId, statusDeps)) return // :2361, gBattlerAttacker is the holder
+        const defRes = changeStatBuffsImplicit(
+          state,
+          targetId,
+          attackerId,
+          -1,
+          STAT_DEF,
+          MOVE_EFFECT_AFFECTS_USER | STAT_BUFF_UPDATE_MOVE_EFFECT,
+          true,
+          { dataContext: deps.dataContext, grounding: deps.grounding },
+          unmodelled,
+          moveId,
+        )
+        if (defRes.delta !== 0) {
+          statChanges.push({ battlerId: targetId, stat: STAT_DEF, change: defRes.delta })
+        }
+      })
     }
   }
 
@@ -3218,7 +3241,15 @@ function handleDefenderMoveEndAbility(
       setSingleUseAbilityCounter(state, targetId, abilityId, 1, deps.dataContext)
       const canLowerStat = attacker.mon.hp > 0 && canLowerStatOrMirrorArmor(state, attackerId, STAT_ATK, deps.dataContext)
       if (canLowerStat) {
-        applyAbilityStatDrop(state, targetId, attackerId, STAT_ATK, moveId, deps, statusDeps, unmodelled, result)
+        // AbilityStatusEffectSafe's gBattleScripting.moveEffect write is deferred to the post-loop flush
+        // (abilities.cc:277-284; battle_util.c:4485-4489; battle_scripts_1.s:10588-10598); the counter
+        // write above stays at hook time even if a later slot overwrites the effect. The Safe script
+        // copies the holder into gBattlerAttacker, so applyAbilityStatDrop keeps testing Sheer Force on
+        // the holder and the Substitute gate against the move's attacker, as in the C.
+        queueOrApplyStatChanges((statChanges) => {
+          if (attacker.mon.hp === 0) return // gEffectBattler HP 0 gate, battle_script_commands.c:2363-2385
+          applyAbilityStatDrop(state, targetId, attackerId, STAT_ATK, moveId, deps, statusDeps, unmodelled, { statChanges })
+        })
       }
     }
   }
@@ -3768,6 +3799,14 @@ function applyAbilityDirectFlinch(
   }
 }
 
+/**
+ * The output object a queued move-end effect writes into. At flush time it is the dispatcher's own
+ * result; on the fallback path (no pendingMoveEffect) it is the current hook's result. Taking it as a
+ * parameter avoids the lost-push trap: the per-hook result is copied into the dispatcher's result
+ * immediately after the hook returns, so a closure that pushes into its captured hook result is lost.
+ */
+type MoveEndEffectOutput = { statusApplied: StatusAppliedOutcome | null; statChanges: StatChangeOutcome[] }
+
 function handleAttackerMoveEndAbility(
   state: BattleState,
   abilityId: string,
@@ -3793,7 +3832,7 @@ function handleAttackerMoveEndAbility(
    * call is cited at its branch below. */
   resolvedMoveType?: string | null,
   storedBattleMoveDamage?: number,
-  pendingMoveEffect?: { effect: Parameters<typeof applyAbilityOnHitStatus>[1] | null },
+  pendingMoveEffect?: { apply: ((out: MoveEndEffectOutput) => void) | null },
 ): { attackerDamage: number; statusApplied: StatusAppliedOutcome | null; statChanges: StatChangeOutcome[] } {
   const result: { attackerDamage: number; statusApplied: StatusAppliedOutcome | null; statChanges: StatChangeOutcome[] } = {
     attackerDamage: 0,
@@ -3807,12 +3846,24 @@ function handleAttackerMoveEndAbility(
 
   // Queues into pendingMoveEffect (abilities.cc:263-268 AbilityStatusEffect writes the single
   // global gBattleScripting.moveEffect; battle_util.c:9011-9042 runs slots high-to-low so only
-  // the last firing hook's effect lands after the loop).
+  // the last firing hook's effect lands after the loop). Both a status and a stat change write that
+  // same slot, so they share one queue and a later writer overwrites the earlier one.
   const queueOrApplyStatus = (effect: Parameters<typeof applyAbilityOnHitStatus>[1]): void => {
+    const apply = (out: MoveEndEffectOutput): void =>
+      applyAbilityOnHitStatus(state, effect, attackerId, targetId, moveId, statusDeps, unmodelled, out)
     if (pendingMoveEffect) {
-      pendingMoveEffect.effect = effect
+      pendingMoveEffect.apply = apply
     } else {
-      applyAbilityOnHitStatus(state, effect, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+      apply(result)
+    }
+  }
+
+  // Sibling for a stat change: same single moveEffect slot.
+  const queueOrApplyStatChange = (apply: (out: MoveEndEffectOutput) => void): void => {
+    if (pendingMoveEffect) {
+      pendingMoveEffect.apply = apply
+    } else {
+      apply(result)
     }
   }
 
@@ -3899,11 +3950,7 @@ function handleAttackerMoveEndAbility(
       isSoundMove(state, attackerId, moveId, statusDeps, unmodelled) &&
       state.rng.random16() % 100 < 50
     ) {
-      if (pendingMoveEffect) {
-        pendingMoveEffect.effect = MOVE_EFFECT_BLEED
-      } else {
-        applyAbilityOnHitStatus(state, MOVE_EFFECT_BLEED, attackerId, targetId, moveId, statusDeps, unmodelled, result)
-      }
+      queueOrApplyStatus(MOVE_EFFECT_BLEED)
     }
   }
 
@@ -4032,35 +4079,17 @@ function handleAttackerMoveEndAbility(
     ) {
       const affected = getOncePerTurnAbilityCounter(state, attackerId, abilityId, deps.dataContext)
       if ((affected & (1 << targetId)) === 0) {
+        // The counter is written at hook time; only the AbilityStatusEffect(MOVE_EFFECT_DEF_MINUS_1)
+        // write to gBattleScripting.moveEffect is deferred to the post-loop flush (abilities.cc:263-268,
+        // battle_util.c:4485-4489, battle_scripts_1.s:10588-10598). SetMoveEffect's own gates -- Sheer
+        // Force (:2361), Substitute (:2388), the effect battler's HP (:2363-2385) and the stat change
+        // (:2765-2781) -- therefore run in the closure. applyAbilityStatDrop is the same shape and also
+        // carries the BattleScript_StatDown onStatLowered dispatch.
         setOncePerTurnAbilityCounter(state, attackerId, abilityId, affected | (1 << targetId), deps.dataContext)
-        if (!testSheerForceFlag(state, attackerId, moveId, statusDeps)) {
-          if (!doesSubstituteBlockMove(state, attackerId, targetId, moveId, statusDeps, unmodelled)) {
-            const res = changeStatBuffs(
-              state,
-              targetId,
-              attackerId,
-              targetId,
-              -1,
-              STAT_DEF,
-              STAT_BUFF_ALLOW_PTR,
-              false,
-              { dataContext: deps.dataContext, grounding: deps.grounding },
-              unmodelled,
-              moveId,
-            )
-            if (res.delta !== 0) {
-              result.statChanges.push({ battlerId: targetId, stat: STAT_DEF, change: res.delta })
-            }
-            // Impl<ABILITY_WHIPLASH>.onAttacker (src/abilities.cc:8942-8954) ends in AbilityStatusEffect(MOVE_EFFECT_DEF_MINUS_1)
-            // -> seteffectsecondary -> SetMoveEffect's minus-1 branch -> BattleScript_StatDown
-            // (battle_script_commands.c:2765-2779). Its printfromtable gStatDownStringIds picks
-            // STRINGID_DEFENDERSSTATFELL (data/battle_scripts_1.s:3717-3721), so PrepareStringBattle's onStatLowered
-            // block (src/battle_util.c:1222-1255) runs for the target -- changedStatsBattlerId is gBattlerAttacker.
-            if (res.multistringChooser === B_MSG_DEFENDER_STAT_FELL && (targetId & 1) !== (attackerId & 1)) {
-              dispatchOnStatLowered(state, targetId, attackerId, { dataContext: deps.dataContext, grounding: deps.grounding }, unmodelled, result.statChanges)
-            }
-          }
-        }
+        queueOrApplyStatChange((out) => {
+          if (target.mon.hp === 0) return // battle_script_commands.c:2363-2385
+          applyAbilityStatDrop(state, attackerId, targetId, STAT_DEF, moveId, deps, statusDeps, unmodelled, out)
+        })
       }
     }
   }
@@ -4152,11 +4181,7 @@ function handleAttackerMoveEndAbility(
       state.rng.random16() % 2 !== 0 &&
       isSoundMove(state, attackerId, moveId, statusDeps, unmodelled)
     ) {
-      if (pendingMoveEffect) {
-        pendingMoveEffect.effect = 'ATTRACT'
-      } else {
-        applyAbilityOnHitStatus(state, 'ATTRACT', attackerId, targetId, moveId, statusDeps, unmodelled, result)
-      }
+      queueOrApplyStatus('ATTRACT')
     }
   }
 
@@ -4204,7 +4229,12 @@ function handleAttackerMoveEndAbility(
       state.rng.random16() % 2 !== 0 &&
       canLowerStatOrMirrorArmor(state, targetId, STAT_DEF, deps.dataContext)
     ) {
-      applyAbilityStatDrop(state, attackerId, targetId, STAT_DEF, moveId, deps, statusDeps, unmodelled, result)
+      // AbilityStatusEffect(MOVE_EFFECT_DEF_MINUS_1) is deferred to the post-loop flush (abilities.cc:263-268);
+      // SetMoveEffect re-runs its gates there (battle_script_commands.c:2361-2388, 2765-2781).
+      queueOrApplyStatChange((out) => {
+        if (target.mon.hp === 0) return
+        applyAbilityStatDrop(state, attackerId, targetId, STAT_DEF, moveId, deps, statusDeps, unmodelled, out)
+      })
     }
   }
 
@@ -4222,8 +4252,12 @@ function handleAttackerMoveEndAbility(
     ) {
       const affected = getOncePerTurnAbilityCounter(state, attackerId, abilityId, deps.dataContext)
       if ((affected & (1 << targetId)) === 0) {
+        // Counter at hook time; AbilityStatusEffect(MOVE_EFFECT_DEF_MINUS_1) at the post-loop flush.
         setOncePerTurnAbilityCounter(state, attackerId, abilityId, affected | (1 << targetId), deps.dataContext)
-        applyAbilityStatDrop(state, attackerId, targetId, STAT_DEF, moveId, deps, statusDeps, unmodelled, result)
+        queueOrApplyStatChange((out) => {
+          if (target.mon.hp === 0) return
+          applyAbilityStatDrop(state, attackerId, targetId, STAT_DEF, moveId, deps, statusDeps, unmodelled, out)
+        })
       }
     }
   }
@@ -4255,7 +4289,15 @@ function handleAttackerMoveEndAbility(
         }
       }
       if (recklessBoosted && canRaiseStat(state, attackerId, STAT_ATK, deps.dataContext)) {
-        applyAbilitySelfStatRaise(state, attackerId, targetId, STAT_ATK, moveId, deps, statusDeps, unmodelled, result)
+        // AbilityStatusEffect(MOVE_EFFECT_ATK_PLUS_1 | MOVE_EFFECT_AFFECTS_USER) writes the single
+        // gBattleScripting.moveEffect slot and defers to the post-loop flush (abilities.cc:263-268;
+        // battle_util.c:4485-4489). SetMoveEffect's affects-user path makes gEffectBattler the holder
+        // and skips the Substitute gate (battle_script_commands.c:2336-2338, 2388); its HP 0 gate and
+        // the Sheer Force gate (:2361, :2363-2385) run in the closure.
+        queueOrApplyStatChange((out) => {
+          if (attacker.mon.hp === 0) return
+          applyAbilitySelfStatRaise(state, attackerId, targetId, STAT_ATK, moveId, deps, statusDeps, unmodelled, out)
+        })
       }
     }
   }
@@ -4356,13 +4398,23 @@ function handleAttackerMoveEndAbility(
         case 'STEEL': {
           const statId = effectiveType === 'FIGHTING' ? STAT_SPATK : effectiveType === 'FLYING' ? STAT_SPEED : STAT_DEF
           if (targetAlive && canRaiseStat(state, attackerId, statId, deps.dataContext)) {
-            applyAbilitySelfStatRaise(state, attackerId, targetId, statId, moveId, deps, statusDeps, unmodelled, result)
+            // AbilityStatusEffect(MOVE_EFFECT_<STAT>_PLUS_1 | MOVE_EFFECT_AFFECTS_USER) is deferred to
+            // the post-loop flush (abilities.cc:263-268), like Daredevil's raise above.
+            queueOrApplyStatChange((out) => {
+              if (attacker.mon.hp === 0) return
+              applyAbilitySelfStatRaise(state, attackerId, targetId, statId, moveId, deps, statusDeps, unmodelled, out)
+            })
           }
           break
         }
         case 'DRAGON':
           if (targetAlive && canLowerStatOrMirrorArmor(state, targetId, STAT_ATK, deps.dataContext)) {
-            applyAbilityStatDrop(state, attackerId, targetId, STAT_ATK, moveId, deps, statusDeps, unmodelled, result)
+            // AbilityStatusEffect(MOVE_EFFECT_ATK_MINUS_1) is deferred to the post-loop flush
+            // (abilities.cc:263-268), like Crushing Jaw's drop above.
+            queueOrApplyStatChange((out) => {
+              if (target.mon.hp === 0) return
+              applyAbilityStatDrop(state, attackerId, targetId, STAT_ATK, moveId, deps, statusDeps, unmodelled, out)
+            })
           }
           break
         case 'GROUND':
@@ -5599,8 +5651,12 @@ function handleAttackerMoveEndAbility(
     ) {
       const affected = getOncePerTurnAbilityCounter(state, attackerId, abilityId, deps.dataContext)
       if ((affected & (1 << targetId)) === 0) {
+        // Counter at hook time; AbilityStatusEffect(MOVE_EFFECT_SP_DEF_MINUS_1) at the post-loop flush.
         setOncePerTurnAbilityCounter(state, attackerId, abilityId, affected | (1 << targetId), deps.dataContext)
-        applyAbilityStatDrop(state, attackerId, targetId, STAT_SPDEF, moveId, deps, statusDeps, unmodelled, result)
+        queueOrApplyStatChange((out) => {
+          if (target.mon.hp === 0) return
+          applyAbilityStatDrop(state, attackerId, targetId, STAT_SPDEF, moveId, deps, statusDeps, unmodelled, out)
+        })
       }
     }
   }
@@ -6087,9 +6143,11 @@ export function dispatchMoveEndDefenderAbilities(ctx: MoveEndAbilitiesContext): 
   // gBattleScripting.moveEffect (plus gStackBattler1/2 for Safe) and BattleScriptCalls a script
   // (abilities.cc:263-284); ABILITYEFFECT_MOVE_END's loop finishes first (battle_util.c:4485-4489) and
   // the scripts run after it (battle_scripts_1.s:10588-10598), so only the last writer's effect -- the
-  // lowest-index firing slot, since HandleDefenderAbility runs high-to-low (:9050-9084) -- lands. The
-  // thunk defers the actual application and returns the StatusAppliedOutcome to report.
-  const pendingMoveEffect: { apply: (() => StatusAppliedOutcome | null) | null } = { apply: null }
+  // lowest-index firing slot, since HandleDefenderAbility runs high-to-low (:9050-9084) -- lands. A
+  // stat-change effect writes that same slot, so it shares this queue and competes with statuses. The
+  // thunk defers the actual application; status closures return the StatusAppliedOutcome to report and
+  // stat-change closures push into the statChanges array handed to them.
+  const pendingMoveEffect: { apply: ((statChanges: StatChangeOutcome[]) => StatusAppliedOutcome | null) | null } = { apply: null }
 
   for (const { abilityId, slotIndex } of slots) {
     if (isSimAbilitySuppressed(state, target, abilityId, false, attackerId, false, deps.dataContext)) {
@@ -6134,9 +6192,10 @@ export function dispatchMoveEndDefenderAbilities(ctx: MoveEndAbilitiesContext): 
   }
 
   // The scripts run after the loop, so apply the last writer's queued effect now. applyPrimaryStatusEffect
-  // already re-checks the target (fainted, immunity, Sheer Force), matching SetMoveEffect's own gates.
+  // already re-checks the target (fainted, immunity, Sheer Force), matching SetMoveEffect's own gates;
+  // a queued stat change receives this dispatcher's own statChanges array so its push is not lost.
   if (pendingMoveEffect.apply) {
-    const outcome = pendingMoveEffect.apply()
+    const outcome = pendingMoveEffect.apply(result.statChanges)
     if (outcome) result.statusApplied = outcome
   }
 
@@ -6161,7 +6220,7 @@ export function dispatchMoveEndAttackerAbilities(ctx: MoveEndAbilitiesContext): 
   const statusDeps: StatusDeps = { dataContext: deps.dataContext, grounding: deps.grounding }
   const attackerHoldEffect = deps.grounding.holdEffectOf(attackerId)
   const slots = getBattlerAbilitySlotsReverse(attacker.mon.abilities)
-  const pendingMoveEffect: { effect: Parameters<typeof applyAbilityOnHitStatus>[1] | null } = { effect: null }
+  const pendingMoveEffect: { apply: ((out: MoveEndEffectOutput) => void) | null } = { apply: null }
 
   for (const { abilityId } of slots) {
     if (ctx.onlyFollowupAbilities && !ATTACKER_FOLLOWUP_ABILITIES.has(abilityId)) {
@@ -6209,8 +6268,10 @@ export function dispatchMoveEndAttackerAbilities(ctx: MoveEndAbilitiesContext): 
     }
   }
 
-  if (pendingMoveEffect.effect !== null) {
-    applyAbilityOnHitStatus(state, pendingMoveEffect.effect, attackerId, targetId, moveId, statusDeps, unmodelled, result)
+  // The script runs after the loop; hand it the dispatcher's own result so a queued stat change's
+  // push is not lost (the per-hook result was already copied into it).
+  if (pendingMoveEffect.apply) {
+    pendingMoveEffect.apply(result)
   }
 
   return result
