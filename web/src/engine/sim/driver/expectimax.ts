@@ -46,6 +46,7 @@ import {
   STATUS3_UNDERWATER,
   STATUS_FIELD_ELECTRIC_TERRAIN,
   STATUS_FIELD_GRASSY_TERRAIN,
+  STATUS_FIELD_MAGIC_ROOM,
   STATUS_FIELD_MISTY_TERRAIN,
   STATUS_FIELD_PSYCHIC_TERRAIN,
   STATUS_FIELD_TERRAIN_ANY,
@@ -61,6 +62,8 @@ import {
   hasFlag,
 } from '../constants'
 import { isMagicGuardProtected } from '../endTurn'
+import { hasFlag as abilitySlotsHaveFlag } from '../../abilities/dispatchCalc'
+import type { SimDataContext } from '../dataContext'
 import {
   HAIL_IMMUNE_ABILITY_IDS,
   SAND_IMMUNE_ABILITY_IDS,
@@ -111,6 +114,10 @@ export interface ExpectimaxOptions {
    * supplies the session's data context automatically; when omitted those boost
    * terms are 0 (all the data-free field terms still score). */
   moveData?: MoveLookup
+  /** Data context for ability-suppression checks (e.g. Magic Guard under Gastro
+   * Acid / Neutralizing Gas / Ability Shield). Supplied automatically by the
+   * driver; when omitted, Magic Guard falls back to unsuppressed flag + Magic Room. */
+  dataContext?: SimDataContext
 }
 
 export const DEFAULT_EXPECTIMAX: ExpectimaxOptions = { depth: 1, samples: 6, innerSamples: 2, switchMargin: 0.05, statusTerms: true }
@@ -164,7 +171,7 @@ function sideScore(state: BattleState, side: 0 | 1): { hp: number; alive: number
 export function evaluateState(state: BattleState, options?: Partial<ExpectimaxOptions>): number {
   if (state.battleOutcome === 'WON') return 100
   if (state.battleOutcome === 'LOST') return -100
-  return positionScore(state) + ((options?.statusTerms ?? true) ? statusScore(state, options?.moveData) : 0)
+  return positionScore(state) + ((options?.statusTerms ?? true) ? statusScore(state, options?.moveData, options?.dataContext) : 0)
 }
 
 // ---------------------------------------------------------------------------
@@ -360,7 +367,12 @@ export function statusMonValue(mon: { status1: number; hp: number; maxHp: number
  * ability registry's `magicGuard` flag plus Magic Room), so it is used here
  * directly instead of `battlerHasSimAbility`, whose `SimDataContext`
  * `evaluateState(state, options)` does not carry. */
-function activeVolatileBurden(state: BattleState, battler: BattlerState): number {
+function isMagicGuardProtectedLocal(state: BattleState, battler: BattlerState, dataContext?: SimDataContext): boolean {
+  if (dataContext) return isMagicGuardProtected(state, battler, dataContext)
+  return abilitySlotsHaveFlag(battler.mon.abilities, 'magicGuard') || hasFlag(state.field.statuses, STATUS_FIELD_MAGIC_ROOM)
+}
+
+function activeVolatileBurden(state: BattleState, battler: BattlerState, dataContext?: SimDataContext): number {
   const { mon } = battler
   if (mon.hp <= 0 || mon.maxHp <= 0) return 0
   const { status2 } = mon
@@ -390,7 +402,7 @@ function activeVolatileBurden(state: BattleState, battler: BattlerState): number
   // N - 1 end-of-turn ticks, capped by the horizon (a model choice), the same
   // counter - 1 handling `statusMonValue`'s sleep term uses; Early Bird's
   // toSub 2 is not modelled there either (see that function's header).
-  if (hasFlag(status2, STATUS2_NIGHTMARE) && !isMagicGuardProtected(state, battler)) {
+  if (hasFlag(status2, STATUS2_NIGHTMARE) && !isMagicGuardProtectedLocal(state, battler, dataContext)) {
     if (hasFlag(mon.status1, STATUS1_SLEEP)) {
       const sleepTurns = getCounter(mon.status1, STATUS1_SLEEP)
       value += Math.min(Math.max(sleepTurns - 1, 0), STATUS_HORIZON_TURNS) * drainTickFraction(mon.maxHp, 4)
@@ -410,7 +422,7 @@ function activeVolatileBurden(state: BattleState, battler: BattlerState): number
   // wants a dataContext this leaf scorer does not carry), so the /6 for a
   // Binding Band wrapper is a MODEL CHOICE to leave out. MAGIC_GUARD_CHECK is
   // :2666.
-  if (hasFlag(status2, STATUS2_WRAPPED) && !isMagicGuardProtected(state, battler)) {
+  if (hasFlag(status2, STATUS2_WRAPPED) && !isMagicGuardProtectedLocal(state, battler, dataContext)) {
     const wrapper = state.battlers[state.wrappedBy[battler.id]]
     const hasGrappler = !!wrapper && GRAPPLER_ABILITIES.some((ab) => battlerHasAbility(wrapper.mon.abilities, ab, NO_SUPPRESSION))
     const divisor = hasGrappler ? 6 : 8
@@ -425,7 +437,7 @@ function activeVolatileBurden(state: BattleState, battler: BattlerState): number
   // min 1, each end of turn (:2480-2481). The seeder's equal heal (:2479, the
   // "HP receiver") is left out as a MODEL CHOICE: positionScore only reads
   // current HP, so it would not score that future recovery on its own.
-  if (hasFlag(battler.statuses3, STATUS3_LEECHSEED) && !isMagicGuardProtected(state, battler)) {
+  if (hasFlag(battler.statuses3, STATUS3_LEECHSEED) && !isMagicGuardProtectedLocal(state, battler, dataContext)) {
     const seeder = state.battlers[battler.statuses3 & STATUS3_LEECHSEED_BATTLER]
     if (seeder && seeder.mon.hp > 0) {
       value += STATUS_HORIZON_TURNS * drainTickFraction(mon.maxHp, 8)
@@ -703,21 +715,21 @@ function weatherBoostTurns(state: BattleState): number {
  * living-partner check (:10385). Everything else -- the three types, the
  * underground/underwater flags, Magic Guard and `sandImmune` abilities -- is
  * transcribed. */
-function isSandImmuneLocal(state: BattleState, battler: BattlerState): boolean {
+function isSandImmuneLocal(state: BattleState, battler: BattlerState, dataContext?: SimDataContext): boolean {
   if (battler.mon.types.includes('ROCK')) return true
   if (battler.mon.types.includes('GROUND')) return true
   if (battler.mon.types.includes('STEEL')) return true
   if (hasFlag(battler.statuses3, STATUS3_UNDERGROUND) || hasFlag(battler.statuses3, STATUS3_UNDERWATER)) return true
-  if (isMagicGuardProtected(state, battler)) return true
+  if (isMagicGuardProtectedLocal(state, battler, dataContext)) return true
   return hasAnyAbility(battler.mon.abilities, SAND_IMMUNE_ABILITY_IDS)
 }
 
 /** IsHailImmune, battle_script_commands.c:10388-10395, data-free half (same
  * omissions as `isSandImmuneLocal`). */
-function isHailImmuneLocal(state: BattleState, battler: BattlerState): boolean {
+function isHailImmuneLocal(state: BattleState, battler: BattlerState, dataContext?: SimDataContext): boolean {
   if (battler.mon.types.includes('ICE')) return true
   if (hasFlag(battler.statuses3, STATUS3_UNDERGROUND) || hasFlag(battler.statuses3, STATUS3_UNDERWATER)) return true
-  if (isMagicGuardProtected(state, battler)) return true
+  if (isMagicGuardProtectedLocal(state, battler, dataContext)) return true
   return hasAnyAbility(battler.mon.abilities, HAIL_IMMUNE_ABILITY_IDS)
 }
 
@@ -873,7 +885,12 @@ function terrainMoveTypeBurden(state: BattleState, types: Set<string>): number {
  *
  * Only the ACTIVE battler is on the field: reserves neither take weather chip
  * nor heal from terrain nor attack with a boosted type. */
-function sideFieldConditionBurden(state: BattleState, battlerId: number, moveLookup?: MoveLookup): number {
+function sideFieldConditionBurden(
+  state: BattleState,
+  battlerId: number,
+  moveLookup?: MoveLookup,
+  dataContext?: SimDataContext,
+): number {
   const battler = state.battlers[battlerId]
   if (!battler) return 0
   const mon = battler.mon
@@ -890,8 +907,8 @@ function sideFieldConditionBurden(state: BattleState, battlerId: number, moveLoo
     const ticks = weatherTicks(state)
     if (ticks > 0) {
       let chip = 0
-      if (hasFlag(weather, WEATHER_SANDSTORM_ANY) && !isSandImmuneLocal(state, battler)) chip = drainTickFraction(mon.maxHp, 16)
-      if (hasFlag(weather, WEATHER_HAIL_ANY) && !isHailImmuneLocal(state, battler)) chip = drainTickFraction(mon.maxHp, 16)
+      if (hasFlag(weather, WEATHER_SANDSTORM_ANY) && !isSandImmuneLocal(state, battler, dataContext)) chip = drainTickFraction(mon.maxHp, 16)
+      if (hasFlag(weather, WEATHER_HAIL_ANY) && !isHailImmuneLocal(state, battler, dataContext)) chip = drainTickFraction(mon.maxHp, 16)
       burden += ticks * chip
     }
   }
@@ -929,7 +946,7 @@ function sideFieldConditionBurden(state: BattleState, battlerId: number, moveLoo
       terrainHasEffect &&
       !hasFlag(battler.statuses3, STATUS3_SEMI_INVULNERABLE) &&
       activeMonGrounded(mon.types) &&
-      !isMagicGuardProtected(state, battler) &&
+      !isMagicGuardProtectedLocal(state, battler, dataContext) &&
       !hasAnyAbility(mon.abilities, TOXIC_TERRAIN_IMMUNE_ABILITY_IDS) &&
       !mon.types.includes('POISON') &&
       !mon.types.includes('STEEL')
@@ -995,7 +1012,7 @@ function trickRoomValue(state: BattleState): number {
  * the active battlers' volatile burden, which does not persist across switches,
  * plus the side's hazards/screens/Tailwind burden (`sideFieldScore`) and its
  * active mons' field-condition burden (`sideFieldConditionBurden`). */
-function sideStatusScore(state: BattleState, side: 0 | 1, moveLookup?: MoveLookup): number {
+function sideStatusScore(state: BattleState, side: 0 | 1, moveLookup?: MoveLookup, dataContext?: SimDataContext): number {
   const active1 = state.battlers[side]
   const active2 = state.battlersCount === 4 ? state.battlers[side + 2] : null
   const party = state.sides[side].party
@@ -1014,11 +1031,11 @@ function sideStatusScore(state: BattleState, side: 0 | 1, moveLookup?: MoveLooku
     if (cur.hp <= 0) continue
     total += statusMonValue({ status1: cur.status1, hp: cur.hp, maxHp: cur.maxHp }, isActive)
   }
-  if (active1) total += activeVolatileBurden(state, active1)
-  if (active2 && active2.mon.hp > 0) total += activeVolatileBurden(state, active2)
+  if (active1) total += activeVolatileBurden(state, active1, dataContext)
+  if (active2 && active2.mon.hp > 0) total += activeVolatileBurden(state, active2, dataContext)
   total += sideFieldScore(state, side, moveLookup)
-  total += sideFieldConditionBurden(state, side, moveLookup)
-  if (active2 && active2.mon.hp > 0) total += sideFieldConditionBurden(state, side + 2, moveLookup)
+  total += sideFieldConditionBurden(state, side, moveLookup, dataContext)
+  if (active2 && active2.mon.hp > 0) total += sideFieldConditionBurden(state, side + 2, moveLookup, dataContext)
   return total
 }
 
@@ -1031,8 +1048,8 @@ function sideStatusScore(state: BattleState, side: 0 | 1, moveLookup?: MoveLooku
  *
  * `moveLookup` is only needed by the weather/terrain move-type boosts; without
  * it those terms are 0 and every other term still scores. */
-export function statusScore(state: BattleState, moveLookup?: MoveLookup): number {
-  return sideStatusScore(state, 1, moveLookup) - sideStatusScore(state, 0, moveLookup) + trickRoomValue(state)
+export function statusScore(state: BattleState, moveLookup?: MoveLookup, dataContext?: SimDataContext): number {
+  return sideStatusScore(state, 1, moveLookup, dataContext) - sideStatusScore(state, 0, moveLookup, dataContext) + trickRoomValue(state)
 }
 
 /** The material and boost balance, ignoring whether the battle is already decided. */
@@ -1213,7 +1230,11 @@ function rankCandidateChoice(
   otherAction: ChosenAction | null,
   otherSwitchTo?: number,
 ): number {
-  const leafOptions = options.moveData ? options : { ...options, moveData: (moveId: string) => session.data.dataContext.move(moveId) }
+  const leafOptions: ExpectimaxOptions = {
+    ...options,
+    moveData: options.moveData ?? ((moveId: string) => session.data.dataContext.move(moveId)),
+    dataContext: options.dataContext ?? session.data.dataContext,
+  }
   let sum = 0
   for (const sample of samples) {
     const next = cloneSession(session, sample.seed)
@@ -1335,7 +1356,11 @@ function value(session: BattleSession, depth: number, options: ExpectimaxOptions
   // The leaf scorer has no data bundle of its own; supply the move metadata the
   // weather/terrain move-type boosts need from this session's data context
   // (unless the caller already provided a lookup, e.g. in a unit test).
-  const leafOptions = options.moveData ? options : { ...options, moveData: (moveId: string) => session.data.dataContext.move(moveId) }
+  const leafOptions: ExpectimaxOptions = {
+    ...options,
+    moveData: options.moveData ?? ((moveId: string) => session.data.dataContext.move(moveId)),
+    dataContext: options.dataContext ?? session.data.dataContext,
+  }
   if (session.state.battleOutcome || depth === 0) return evaluateState(session.state, leafOptions)
 
   if (session.state.battlersCount === 4) {

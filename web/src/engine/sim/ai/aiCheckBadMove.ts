@@ -1131,7 +1131,7 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
     if (resolvedType === 'ELECTRIC' && defAbility(state, deps, defender, 'ABILITY_LIGHTNING_ROD', atkMoldBreaker)) return { score: score - 20, unmodelled }
     if (resolvedType === 'ELECTRIC' && defAbility(state, deps, defender, 'ABILITY_VOLT_ABSORB', atkMoldBreaker)) return { score: score - 20, unmodelled }
     if (resolvedType === 'GROUND' && defAbility(state, deps, defender, 'ABILITY_EARTH_EATER', atkMoldBreaker)) return { score: score - 20, unmodelled }
-    if (moveId === 'MOVE_LEECH_SEED' && isMagicGuardProtected(state, defender)) return { score: score - 20, unmodelled }
+    if (moveId === 'MOVE_LEECH_SEED' && isMagicGuardProtected(state, defender, deps.dataContext)) return { score: score - 20, unmodelled }
 
     if (resolvedType === 'FIRE' && isBattlerOfType(defender, 'GRASS') && defAbility(state, deps, defender, 'ABILITY_SEAWEED', atkMoldBreaker)) score += 2
     if (hasMoveFlag(move, 'boneBased') && defAbility(state, deps, defender, 'ABILITY_BONE_ZONE', atkMoldBreaker)) score += 2
@@ -1301,7 +1301,7 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
     }
 
     // :710-725 -- Magic Guard.
-    if (isMagicGuardProtected(state, defender)) {
+    if (isMagicGuardProtected(state, defender, deps.dataContext)) {
       switch (effect) {
         case 'EFFECT_POISON':
         case 'EFFECT_WILL_O_WISP':
@@ -2012,7 +2012,7 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
     }
     case 'EFFECT_WILL_O_WISP':
       // battle_ai_main.c:1395 -- `AI_CanBurn(battlerAtk, battlerDef, AI_DATA->partnerMove)`.
-      if (!aiCanBurn(defender, unmodelled, partnerMove, deps) || isMagicGuardProtected(state, defender)) score -= 10
+      if (!aiCanBurn(defender, unmodelled, partnerMove, deps) || isMagicGuardProtected(state, defender, deps.dataContext)) score -= 10
       break
     case 'EFFECT_MEMENTO':
       if (countUsablePartyMons(state, battlerAtk) === 0 || doesPartnerHaveSameMoveEffect(state, deps, battlerAtk, battlerDef, moveId)) {
@@ -2197,7 +2197,7 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
     case 'EFFECT_RECOIL_IF_MISS': {
       unmodelled.push("AI_CheckBadMove: AI_GetMoveAccuracy(battlerAtk, battlerDef, move) is approximated by the move's own declared accuracy (dataContext.move's raw accuracy field, no stat-stage/weather/ability adjustment) -- reusing accuracy.ts's full pipeline was out of scope for this one case")
       const acc = deps.dataContext.move(moveId)?.accuracy ?? 100
-      if (!isMagicGuardProtected(state, attacker) && acc < 75) score -= 6
+      if (!isMagicGuardProtected(state, attacker, deps.dataContext) && acc < 75) score -= 6
       break
     }
     case 'EFFECT_TEETER_DANCE': {
@@ -2818,7 +2818,7 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
   // the sim's getRecoilFraction applies the custom behavior first for that reason.
   const recoilFraction = getRecoilFraction(effect, deps.moveBehaviors, move?.customBehavior as MoveBehaviorEntry | null | undefined)
   if (recoilFraction) {
-    if (!isMagicGuardProtected(state, attacker) && !blocksRecoil(state, deps, attacker)) {
+    if (!isMagicGuardProtected(state, attacker, deps.dataContext) && !blocksRecoil(state, deps, attacker)) {
       let frac = recoilFraction
       if (reducesRecoil(state, deps, attacker)) frac *= 2
       const simDmg = aiCalcDamage(state, moveId, battlerAtk, battlerDef, deps)

@@ -1820,7 +1820,7 @@ function ppLoopSwitchInCost(session: BattleSession, slot: number): number | null
     !probe.state.field.timers.started.terrain &&
     !isAbilityOnField(probe.state, 'ABILITY_STENCH') &&
     probe.state.field.timers.terrainTimer === 1
-  const terrainCost = terrainExpires ? 0 : toxicTerrainDamage(probe.state, 0, probe.turnDeps.grounding)
+  const terrainCost = terrainExpires ? 0 : toxicTerrainDamage(probe.state, 0, probe.turnDeps.grounding, probe.turnDeps.dataContext)
   return hazardCost + terrainCost
 }
 

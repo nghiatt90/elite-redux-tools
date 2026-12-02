@@ -1725,7 +1725,7 @@ function handleDefenderMoveEndAbility(
       targetTurnDamaged(state, targetId, hpDealt) &&
       attacker.mon.hp > 0 &&
       isMoveMakingContact(moveData, attacker, attackerHoldEffect) &&
-      !isMagicGuardProtected(state, attacker)
+      !isMagicGuardProtected(state, attacker, deps.dataContext)
     ) {
       const denom = abilityId === 'ABILITY_DOUBLE_IRON_BARBS' ? 6 : 8
       const dmg = Math.max(1, Math.floor(attacker.mon.maxHp / denom))
@@ -2772,7 +2772,7 @@ function handleDefenderMoveEndAbility(
   // gBattleMoveDamage = gTurnStructs[battler].dmg: the sim does not maintain TurnState.dmg (first damage taken this turn, :1933),
   // so the hit's own hp dealt stands in -- identical for a single-hit KO of a mon that was undamaged this turn.
   if (abilityId === 'ABILITY_INNARDS_OUT') {
-    if (targetDamage > 0 && targetTurnDamaged(state, targetId, hpDealt) && attacker.mon.hp > 0 && target.mon.hp <= 0 && !isMagicGuardProtected(state, attacker)) {
+    if (targetDamage > 0 && targetTurnDamaged(state, targetId, hpDealt) && attacker.mon.hp > 0 && target.mon.hp <= 0 && !isMagicGuardProtected(state, attacker, deps.dataContext)) {
       applyDamage(state, attackerId, hpDealt, fainted, deps)
       result.attackerDamage += hpDealt
     }
@@ -3283,7 +3283,7 @@ function handleDefenderMoveEndAbility(
       // reached only when the damage path ran: a Magic Guard attacker holding Clear Amulet still
       // reaches `statbuffchange` (ChangeStatBuffs itself re-checks HOLD_EFFECT_CLEAR_AMULET at
       // battle_script_commands.c:9827 and blocks the stage drop when !certain && !affectsUser).
-      const magicGuardProtected = isMagicGuardProtected(state, attacker)
+      const magicGuardProtected = isMagicGuardProtected(state, attacker, deps.dataContext)
       if (!magicGuardProtected) {
         const dmg = Math.max(1, Math.trunc(attacker.mon.maxHp / 4))
         applyDamage(state, attackerId, dmg, fainted, deps)
@@ -7666,7 +7666,7 @@ export function runMoveEnd(ctx: MoveEndContext): MoveEndOutcome {
     if (targetHoldEffect === 'HOLD_EFFECT_ROCKY_HELMET') {
       if (targetTurnDamaged && attacker && attacker.mon.hp > 0) {
         const attackerHoldEffect = deps.grounding.holdEffectOf(attackerId)
-        if (isMoveMakingContact(moveData, attacker, attackerHoldEffect) && !isMagicGuardProtected(state, attacker)) {
+        if (isMoveMakingContact(moveData, attacker, attackerHoldEffect) && !isMagicGuardProtected(state, attacker, deps.dataContext)) {
           const helmetDmg = Math.max(1, Math.floor(attacker.mon.maxHp / 6))
           applyDamage(state, attackerId, helmetDmg, fainted, deps)
           totalAttackerDamage += helmetDmg
@@ -7902,7 +7902,7 @@ export function runMoveEnd(ctx: MoveEndContext): MoveEndOutcome {
   // dealt damage. The per-hit path keeps its hpDealt-only approximation, so multi-hit stays bit-identical.
   if (moveData?.split !== 'STATUS' && hpDealt > 0 && attacker && attacker.mon.hp > 0 && !(part === 'SPREAD_TAIL' && isNoEffect)) {
     const struggle = moveId === 'MOVE_STRUGGLE'
-    if (struggle || (!isMagicGuardProtected(state, attacker) && !battlerHasNoRecoil(attacker))) {
+    if (struggle || (!isMagicGuardProtected(state, attacker, deps.dataContext) && !battlerHasNoRecoil(attacker))) {
       const fraction = getRecoilFraction(moveData?.effect, deps.moveBehaviors, moveData?.customBehavior)
       const fractionDmg = fraction > 0 ? Math.max(1, Math.floor(hpDealt / fraction)) : 0
 
@@ -8002,7 +8002,7 @@ export function runMoveEnd(ctx: MoveEndContext): MoveEndOutcome {
           dataContext: deps.dataContext,
           grounding: deps.grounding,
         })
-        if (!sheerForce && !isMagicGuardProtected(state, attacker)) {
+        if (!sheerForce && !isMagicGuardProtected(state, attacker, deps.dataContext)) {
           const loDmg = Math.max(1, Math.floor(attacker.mon.maxHp / 10))
           applyDamage(state, attackerId, loDmg, fainted, deps)
           totalAttackerDamage += loDmg

@@ -172,7 +172,7 @@ export function applySwitchInHazards(state: BattleState, battlerId: number, deps
   const fainted: number[] = []
 
   // HAZARD_MODE_SPIKES, :8730-8742.
-  if (isAlive(state, battlerId) && hasFlag(side.statuses, SIDE_STATUS_SPIKES) && !isMagicGuardProtected(state, state.battlers[battlerId]!) && grounded() && isBattlerAffectedByHazards(state, battlerId, false, true, deps)) {
+  if (isAlive(state, battlerId) && hasFlag(side.statuses, SIDE_STATUS_SPIKES) && !isMagicGuardProtected(state, state.battlers[battlerId]!, deps.dataContext) && grounded() && isBattlerAffectedByHazards(state, battlerId, false, true, deps)) {
     const spikesDmg = (5 - side.timers.spikesAmount) * 2
     const dmg = Math.max(1, Math.trunc(state.battlers[battlerId]!.mon.maxHp / spikesDmg))
     // data/battle_scripts_1.s:250 sets HITMARKER_SKIP_DMG_TRACK -> skipDmgTrack: true
@@ -182,7 +182,7 @@ export function applySwitchInHazards(state: BattleState, battlerId: number, deps
   // HAZARD_MODE_ROCKS, :8744-8758.
   if (isAlive(state, battlerId) && hasFlag(side.statuses, SIDE_STATUS_STEALTH_ROCK)) {
     const hazardTypeId = side.timers.stealthRockType
-    if (isBattlerAffectedByHazards(state, battlerId, hazardTypeId === TYPE_ROCK_ID, false, deps) && !isMagicGuardProtected(state, state.battlers[battlerId]!)) {
+    if (isBattlerAffectedByHazards(state, battlerId, hazardTypeId === TYPE_ROCK_ID, false, deps) && !isMagicGuardProtected(state, state.battlers[battlerId]!, deps.dataContext)) {
       if (!deps.hazardTypes) {
         unmodelled.push(`battler ${battlerId}: Stealth Rock damage (battle_script_commands.c:8751) is not applied -- no hazardTypes (type chart) was supplied in the deps`)
       } else {

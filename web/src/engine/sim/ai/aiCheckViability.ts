@@ -1091,7 +1091,7 @@ function shouldPoisonSelf(state: BattleState, battlerId: number, deps: AiDamageD
     selfAbility(state, deps, battler, 'ABILITY_POISON_HEAL') ||
     selfAbility(state, deps, battler, 'ABILITY_MARVEL_SCALE') ||
     selfAbility(state, deps, battler, 'ABILITY_QUICK_FEET') ||
-    isMagicGuardProtected(state, battler) ||
+    isMagicGuardProtected(state, battler, deps.dataContext) ||
     hasMoveEffect(battler, 'EFFECT_FACADE', deps) ||
     hasMoveEffect(battler, 'EFFECT_PSYCHO_SHIFT', deps) ||
     (selfAbility(state, deps, battler, 'ABILITY_TOXIC_BOOST') && hasMoveWithSplit(battler, 'PHYSICAL', deps)) ||
@@ -1108,7 +1108,7 @@ function shouldBurnSelf(state: BattleState, battlerId: number, deps: AiDamageDep
   return (
     selfAbility(state, deps, battler, 'ABILITY_QUICK_FEET') ||
     selfAbility(state, deps, battler, 'ABILITY_HEATPROOF') ||
-    isMagicGuardProtected(state, battler) ||
+    isMagicGuardProtected(state, battler, deps.dataContext) ||
     hasMoveEffect(battler, 'EFFECT_FACADE', deps) ||
     hasMoveEffect(battler, 'EFFECT_PSYCHO_SHIFT', deps) ||
     (selfAbility(state, deps, battler, 'ABILITY_FLARE_BOOST') && hasMoveWithSplit(battler, 'SPECIAL', deps)) ||
@@ -1122,7 +1122,7 @@ function shouldFrostbiteSelf(state: BattleState, battlerId: number, deps: AiDama
   const battler = state.battlers[battlerId] as BattlerState
   if (!canGetFrostbite(battler, unmodelled)) return false
   return (
-    isMagicGuardProtected(state, battler) ||
+    isMagicGuardProtected(state, battler, deps.dataContext) ||
     hasMoveEffect(battler, 'EFFECT_FACADE', deps) ||
     hasMoveEffect(battler, 'EFFECT_PSYCHO_SHIFT', deps) ||
     (selfAbility(state, deps, battler, 'ABILITY_GUTS') && hasMoveWithSplit(battler, 'PHYSICAL', deps)) ||
@@ -1334,7 +1334,7 @@ function applyTrickBestow(state: BattleState, battlerAtk: number, battlerDef: nu
       if (!shouldFrostbiteSelf(state, battlerAtk, deps, unmodelled)) score += 2
       break
     case holdEffectId('HOLD_EFFECT_BLACK_SLUDGE', deps):
-      if (!isBattlerOfType(defender, 'POISON') && !isMagicGuardProtected(state, defender)) score += 3
+      if (!isBattlerOfType(defender, 'POISON') && !isMagicGuardProtected(state, defender, deps.dataContext)) score += 3
       break
     case holdEffectId('HOLD_EFFECT_IRON_BALL', deps):
       if (!hasMoveEffect(defender, 'EFFECT_FLING', deps) || !deps.turnOrder.isBattlerGrounded(battlerDef)) score += 2
@@ -1372,7 +1372,7 @@ function applyTrickBestow(state: BattleState, battlerAtk: number, battlerDef: nu
             if (shouldFrostbiteSelf(state, battlerAtk, deps, unmodelled)) score += 2
             break
           case holdEffectId('HOLD_EFFECT_BLACK_SLUDGE', deps):
-            if (isBattlerOfType(attacker, 'POISON') || isMagicGuardProtected(state, attacker)) score += 3
+            if (isBattlerOfType(attacker, 'POISON') || isMagicGuardProtected(state, attacker, deps.dataContext)) score += 3
             break
           case holdEffectId('HOLD_EFFECT_IRON_BALL', deps):
             if (hasMoveEffect(attacker, 'EFFECT_FLING', deps)) score += 2
@@ -2007,7 +2007,7 @@ function applyMoveEffectSwitch(
     case 'EFFECT_MULTI_HIT':
     case 'EFFECT_DOUBLE_HIT':
     case 'EFFECT_TRIPLE_KICK': {
-      if (aiMoveMakesContact(state, attacker, aiHoldEffectParam(attacker, deps), deps.moveData(moveId), deps) && !isMagicGuardProtected(state, attacker) && aiHoldEffectIs(defender, 'HOLD_EFFECT_ROCKY_HELMET', deps)) {
+      if (aiMoveMakesContact(state, attacker, aiHoldEffectParam(attacker, deps), deps.moveData(moveId), deps) && !isMagicGuardProtected(state, attacker, deps.dataContext) && aiHoldEffectIs(defender, 'HOLD_EFFECT_ROCKY_HELMET', deps)) {
         score -= 2
       }
       break
@@ -2201,7 +2201,7 @@ function applyMoveEffectSwitch(
         hasFlag(defender.statuses3, STATUS3_LEECHSEED) ||
         hasMoveEffect(defender, 'EFFECT_RAPID_SPIN', deps) ||
         defAbility(state, deps, defender, 'ABILITY_LIQUID_OOZE', atkMoldBreaker) ||
-        isMagicGuardProtected(state, defender)
+        isMagicGuardProtected(state, defender, deps.dataContext)
       ) {
         break
       }
@@ -2410,7 +2410,7 @@ function applyMoveEffectSwitch(
         // `IsMagicGuardProtected(battlerDef)` -- the DEFENDER, not the
         // self-targeting attacker Curse actually boosts; reproduced exactly
         // as the C writes it (a quirk, not "fixed" to battlerAtk).
-        if (selfAbility(state, deps, attacker, 'ABILITY_CONTRARY') || isMagicGuardProtected(state, defender)) break
+        if (selfAbility(state, deps, attacker, 'ABILITY_CONTRARY') || isMagicGuardProtected(state, defender, deps.dataContext)) break
         else if (attacker.mon.statStages[STAT_ATK] < 8) score += 8 - attacker.mon.statStages[STAT_ATK]
         else if (attacker.mon.statStages[STAT_SPEED] < 3) break
         else if (attacker.mon.statStages[STAT_DEF] < 8) score += 8 - attacker.mon.statStages[STAT_DEF]
@@ -3230,7 +3230,7 @@ function applyMoveEffectSwitch(
           !!defPartner &&
           isBattlerAlive(state, defPartnerId) &&
           getHealthPercentage(state, defPartnerId) < 12 &&
-          !isMagicGuardProtected(state, defPartner) &&
+          !isMagicGuardProtected(state, defPartner, deps.dataContext) &&
           !isBattlerOfType(defPartner, 'FIRE')
         ) {
           score++

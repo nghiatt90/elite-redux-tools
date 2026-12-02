@@ -371,7 +371,7 @@ export function isSandImmune(state: BattleState, battler: BattlerState, dataCont
   if (hasFlag(battler.statuses3, STATUS3_UNDERGROUND) || hasFlag(battler.statuses3, STATUS3_UNDERWATER)) return true
   const heldEffect = battler.mon.itemId ? (dataContext.item(battler.mon.itemId)?.resolvedHoldEffect ?? null) : null
   if (heldEffect === 'HOLD_EFFECT_SAFETY_GOGGLES') return true
-  if (isMagicGuardProtected(state, battler)) return true
+  if (isMagicGuardProtected(state, battler, dataContext)) return true
   if (hasAnyAbility(battler.mon.abilities, SAND_IMMUNE_ABILITY_IDS)) return true
   return false
 }
@@ -382,7 +382,7 @@ export function isHailImmune(state: BattleState, battler: BattlerState, dataCont
   if (hasFlag(battler.statuses3, STATUS3_UNDERGROUND) || hasFlag(battler.statuses3, STATUS3_UNDERWATER)) return true
   const heldEffect = battler.mon.itemId ? (dataContext.item(battler.mon.itemId)?.resolvedHoldEffect ?? null) : null
   if (heldEffect === 'HOLD_EFFECT_SAFETY_GOGGLES') return true
-  if (isMagicGuardProtected(state, battler)) return true
+  if (isMagicGuardProtected(state, battler, dataContext)) return true
   if (hasAnyAbility(battler.mon.abilities, HAIL_IMMUNE_ABILITY_IDS)) return true
   return false
 }
@@ -452,11 +452,11 @@ function isBattlerTerrainAffectedByToxicTerrain(state: BattleState, battlerId: n
  * layer's PP-loop probe can price the chip on a borrowed battler without
  * re-deriving the filter. The expiry decrement (:2127-2128) is the CALLER's
  * job: this function does not touch the timer. */
-export function toxicTerrainDamage(state: BattleState, battlerId: number, grounding: GroundingContext): number {
+export function toxicTerrainDamage(state: BattleState, battlerId: number, grounding: GroundingContext, dataContext: SimDataContext): number {
   if (!isAlive(state, battlerId)) return 0
   const battler = state.battlers[battlerId]
   if (!battler) return 0
-  if (isMagicGuardProtected(state, battler)) return 0
+  if (isMagicGuardProtected(state, battler, dataContext)) return 0
   if (!isBattlerTerrainAffectedByToxicTerrain(state, battlerId, battler, grounding)) return 0
   if (hasAnyAbility(battler.mon.abilities, TOXIC_TERRAIN_IMMUNE_ABILITY_IDS)) return 0
   if (battler.mon.types.includes('POISON') || battler.mon.types.includes('STEEL')) return 0
@@ -671,7 +671,7 @@ export function runFieldEndTurnEffects(
         const battler = state.battlers[battlerId]
         if (!battler) continue
         if (!weatherOk) continue
-        if (isMagicGuardProtected(state, battler)) continue
+        if (isMagicGuardProtected(state, battler, dataContext)) continue
         if (isSandImmune(state, battler, dataContext)) continue
         applyWeatherDamage(state, battlerId, battler, 'SANDSTORM', results, dataContext)
         if (outcomeStopsLoop(state)) break
@@ -709,7 +709,7 @@ export function runFieldEndTurnEffects(
         const battler = state.battlers[battlerId]
         if (!battler) continue
         if (!weatherOk) continue
-        if (isMagicGuardProtected(state, battler)) continue
+        if (isMagicGuardProtected(state, battler, dataContext)) continue
         if (isHailImmune(state, battler, dataContext)) continue
         applyWeatherDamage(state, battlerId, battler, 'HAIL', results, dataContext)
         if (outcomeStopsLoop(state)) break
@@ -891,7 +891,7 @@ export function runFieldEndTurnEffects(
       }
     }
     for (let battlerId = 0; battlerId < state.battlersCount; battlerId++) {
-      const dmg = toxicTerrainDamage(state, battlerId, grounding)
+      const dmg = toxicTerrainDamage(state, battlerId, grounding, dataContext)
       if (dmg === 0) continue
       const battler = state.battlers[battlerId]!
       const next = battler.mon.hp - dmg

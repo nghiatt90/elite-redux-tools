@@ -706,7 +706,7 @@ function isAbilityOnField(state: BattleState, abilityId: string, deps: { dataCon
  * (data/battle_scripts_1.s:80-82, 3540-3542): the noRecoil ability flag, or Magic Guard. */
 function attackerIsRecoilImmune(state: BattleState, attacker: BattlerState, battlerId: number, deps: { dataContext: SimDataContext }): boolean {
   return (
-    isMagicGuardProtected(state, attacker) ||
+    isMagicGuardProtected(state, attacker, deps.dataContext) ||
     [...NO_RECOIL_ABILITIES].some((ab) => battlerHasSimAbility(state, attacker, ab, false, battlerId, false, deps.dataContext))
   )
 }
@@ -3044,7 +3044,7 @@ export function executeAction(
       // battle_util.c:3473-3474: `gBattleMoveDamage = BATTLER_HAS_MAGIC_GUARD(attacker) ? 0 : maxHP / 4`,
       // then BattleScript_MoveUsedPowder's healthbarupdate/datahpupdate (data/battle_scripts_1.s:8780-8783).
       const attackerBattler = state.battlers[battlerId]!
-      const powderDamage = isMagicGuardProtected(state, attackerBattler) ? 0 : Math.trunc(attackerBattler.mon.maxHp / 4)
+      const powderDamage = isMagicGuardProtected(state, attackerBattler, deps.dataContext) ? 0 : Math.trunc(attackerBattler.mon.maxHp / 4)
       attackerDamage = powderDamage
       applyDamage(state, battlerId, powderDamage, cancelFainted, deps)
     }
@@ -4423,7 +4423,7 @@ export function executeAction(
       if (moveEffect === 'EFFECT_RECOIL_IF_MISS') {
         // BattleScript_MoveMissedDoDamage / _RecoilIfMissCrashed (data/battle_scripts_1.s:4148-4165):
         // Magic Guard skips it; manipulatedamage DMG_RECOIL_FROM_MISS = maxHP / 2, halved by halfRecoil (battle_script_commands.c:9358-9362)
-        if (!isMagicGuardProtected(state, attackerBattler)) {
+        if (!isMagicGuardProtected(state, attackerBattler, deps.dataContext)) {
           let crashDamage = Math.floor(attackerBattler.mon.maxHp / 2)
           if (hasHalfRecoilAbility(state, attackerBattler, battlerId, deps)) crashDamage = Math.floor(crashDamage / 2)
           applyDamage(state, battlerId, crashDamage, missedFainted, deps)

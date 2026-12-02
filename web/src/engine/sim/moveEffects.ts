@@ -13151,7 +13151,7 @@ export function applySecondaryMoveEffects(
         if (
           partner &&
           partner.mon.hp > 0 &&
-          !isMagicGuardProtected(state, partner)
+          !isMagicGuardProtected(state, partner, deps.dataContext)
         ) {
           const dmg = Math.max(1, Math.floor(partner.mon.hp / 4))
           partner.mon.hp = Math.max(0, partner.mon.hp - dmg)
