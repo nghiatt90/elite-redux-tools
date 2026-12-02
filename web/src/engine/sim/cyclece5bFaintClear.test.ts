@@ -192,7 +192,12 @@ describe('cyclece5b: FaintClearSetData remaining clears', () => {
 
     expect(h.usedMoves[0][0]).toBe('MOVE_TACKLE')
     expect(h.moveHistory[0][0]).toBe('MOVE_TACKLE')
-    expect(h.moveHistoryIndex[0]).toBe(1)
+    // The player's own Tackle now records through RecordLastUsedMoveBy
+    // (battle_ai_util.c:482-487, called at battle_script_commands.c:4820): the
+    // hand-set index 1 pre-increments to 2 and slot 2 holds this turn's move.
+    // The foe's faint clears only the FOE's row, so the player's row survives.
+    expect(h.moveHistoryIndex[0]).toBe(2)
+    expect(h.moveHistory[0][2]).toBe('MOVE_TACKLE')
     expect(h.itemEffects[0]).toBe(7)
   })
 
@@ -210,7 +215,11 @@ describe('cyclece5b: FaintClearSetData remaining clears', () => {
     expect(s.state.battlers[1]!.mon.hp).toBeGreaterThan(0)
     expect(h.usedMoves[1][0]).toBe('MOVE_SPLASH')
     expect(h.moveHistory[1][0]).toBe('MOVE_SPLASH')
-    expect(h.moveHistoryIndex[1]).toBe(2)
+    // The foe's own Splash records through RecordLastUsedMoveBy
+    // (battle_ai_util.c:482-487, battle_script_commands.c:4820): index 2
+    // pre-increments and wraps to 0, writing this turn's move into slot 0.
+    // Nothing was cleared -- the row (and its item effect) survives.
+    expect(h.moveHistoryIndex[1]).toBe(0)
     expect(h.itemEffects[1]).toBe(5)
   })
 

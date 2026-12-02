@@ -29,7 +29,7 @@
 // 18   | MOVEEND_MIRROR_MOVE             | 4773-4781  | Ported         | Updates lastTakenMove, lastTakenMoveFrom (:4773-4781).
 // 19   | MOVEEND_MULTIHIT_MOVE           | 4880-4921  | Unreachable    | Multi-hit loop; resolved upstream in calculateMoveDamage / attackCanceller.
 // 20   | MOVEEND_MOVE_EFFECTS2_ON_EACH   | 4573-4632  | Ported / Gap   | Ported: Knock Off (:4268-4288), Thief (:4579-4593), Bug Bite (:4595-4597, EatTargetBerry :13221) minus the berry's own effect (gapped), Smack Down (:4598-4606).
-// 21   | MOVEEND_NEXT_TARGET             | 4782-4822  | Ported (turn.ts) | BOTH/FOES_AND_ALLY second-target loop lives in executeAction around runMovePipeline (turn.ts, "MOVEEND_NEXT_TARGET" block); because it re-enters the whole effect script, cases 22-30 of that ladder run ONCE after the last pass, in the 'SPREAD_TAIL' call.
+// 21   | MOVEEND_NEXT_TARGET             | 4782-4822  | Ported (turn.ts) | BOTH/FOES_AND_ALLY second-target loop lives in executeAction around runMovePipeline (turn.ts, "MOVEEND_NEXT_TARGET" block); because it re-enters the whole effect script, cases 22-30 of that ladder run ONCE after the last pass, in the 'SPREAD_TAIL' call. The RecordLastUsedMoveBy tail (:4820) is ported in this file, after the SPREAD_PASS return.
 // 22   | MOVEEND_MOVE_EFFECTS2           | 4633-4655  | Gapped (cond.) | Post-target-item move effects (Make It Rain, Burn Up, Scale Shot, Wyrm Wind).
 // 23   | MOVEEND_RECOIL                  | 4457-4517  | Ported         | Recoil self-damage; Magic Guard, noRecoil (Rock Head/Steel Barrel/Bruteforce), halfRecoil.
 // 24   | MOVEEND_CHARGE                  | 4922-4933  | Ported         | Clears STATUS3_CHARGED_UP on Electric damaging move.
@@ -141,6 +141,7 @@ import { isBattlerGrounded } from './grounding'
 import type { GroundingContext } from './grounding'
 import { syncPartyHp } from './outcome'
 import { resolveMultihitType } from './attackCanceller'
+import { recordLastUsedMoveBy } from './ai/aiHistory'
 import {
   CHECK_BLEED,
   CHECK_BURN,
@@ -7822,6 +7823,13 @@ export function runMoveEnd(ctx: MoveEndContext): MoveEndOutcome {
       statusApplied,
     }
   }
+
+  // RecordLastUsedMoveBy(gBattlerAttacker, gCurrentMove) -- battle_script_commands.c:4820,
+  // the last statement of case MOVEEND_NEXT_TARGET. Every pass that still had a second
+  // target returned above (SPREAD_PASS), so this is the action's single record, and
+  // 'FIRST' (a multi-hit pass that is not the last) returned at case 19 before it too.
+  // The ring buffer this fills is what FindMoveUsedXTurnsAgo reads (battle_ai_util.c:2141).
+  recordLastUsedMoveBy(state, attackerId, moveId)
 
   // Case 22: MOVEEND_MOVE_EFFECTS2 (:4633-4655)
   if (ctx.moveEffect2 === 'MOVE_EFFECT_BURN_UP') {

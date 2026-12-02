@@ -346,9 +346,9 @@ export function chooseMoveOrActionSingles(state: BattleState, battlerAtk: number
  * be set by any trainer flag (same reasoning as chooseMoveOrActionSingles);
  * the `BATTLE_TYPE_PALACE` `palaceFlags >> 4` branch (:359-360); and
  * `RecordLastUsedMoveByTarget` (:366, `RecordKnownMove(gBattlerTarget,
- * gLastMoves[gBattlerTarget])`, battle_ai_util.c:446) -- the sim has no
- * known-move/`RecordKnownMove` store at all, so there is no helper to call and
- * this stays a named gap.
+ * gLastMoves[gBattlerTarget])`, battle_ai_util.c:446) -- the known-move store
+ * (`usedMoves`) now exists and `recordKnownMove` writes it, but this per-target
+ * call still stays unported because doubles is not built.
  */
 export function chooseMoveOrActionDoubles(state: BattleState, battlerAtk: number, deps: AiSwitchingDeps): { moveIndex: number | null; target: number; unmodelled: string[] } {
   const unmodelled: string[] = []

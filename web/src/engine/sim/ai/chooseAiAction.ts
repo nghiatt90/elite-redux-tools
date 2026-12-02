@@ -39,8 +39,10 @@ import type { BattleState } from '../state'
 import type { ChosenAction, TurnOrderMoveView } from '../turnOrder'
 import { naturalGiftPriority } from '../turnOrder'
 import { battleAiSetupFlags, type TrainerAiRow } from './aiFlags'
-import { chooseMoveOrActionDoubles, chooseMoveOrActionSingles, computeBattleAiScores, setRandomTarget, setRandomTargetSingles, type AiChoice } from './aiPipeline'
+import { chooseMoveOrActionDoubles, chooseMoveOrActionSingles, computeBattleAiScores, isBattlerAlive, setRandomTarget, setRandomTargetSingles, type AiChoice } from './aiPipeline'
 import { aiTrySwitchOrUseItem } from './aiShouldSwitch'
+import { isBattlerAIControlled } from './aiCalcDamage'
+import { recordKnownMove } from './aiHistory'
 import { BATTLE_TYPE_DOUBLE, BATTLE_TYPE_INGAME_PARTNER, hasFlag, PARTY_SIZE } from '../constants'
 import { canMegaEvolve } from '../formChange'
 import { isKeenEdgeMove } from '../statusEffects'
@@ -203,6 +205,23 @@ export function chooseAiAction(state: BattleState, battlerId: number, deps: Choo
 
   const aiFlags = battleAiSetupFlags(deps.trainer, state.battleTypeFlags)
   const flaggedState: BattleState = { ...state, aiFlags }
+
+  // GetAiLogicData, battle_ai_main.c:223-268, runs at battle_main.c:3434/:3526
+  // (turn start, before the player's action prompt and before ComputeBattleAiScores).
+  // Its RecordKnownMove loop (:248) reveals gLastMoves[battlerDef] to every
+  // AI-controlled attacker before their damage loop. The sim recomputes the
+  // damage on demand instead of filling AI_DATA, but this reveal is real state
+  // that must land on the live `state.battleHistory` (flaggedState is a shallow
+  // spread, so its battleHistory IS state.battleHistory -- writing via `state`
+  // says so outright). It runs before either scoring branch: the doubles chooser
+  // is reached from this function too.
+  for (let battlerAtk = 0; battlerAtk < state.battlersCount; battlerAtk++) {
+    if (!isBattlerAlive(state, battlerAtk) || !isBattlerAIControlled(battlerAtk)) continue
+    for (let battlerDef = 0; battlerDef < state.battlersCount; battlerDef++) {
+      if (battlerAtk === battlerDef) continue
+      recordKnownMove(state, battlerDef, state.battlers[battlerDef]?.lastMove ?? null)
+    }
+  }
 
   // Step 1, battle_main.c:3632-3639 (STATE_TURN_START_RECORD) -- scoring and
   // the chooser's own tie-break/second switch check, BEFORE
