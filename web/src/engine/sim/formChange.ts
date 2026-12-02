@@ -313,9 +313,13 @@ export function changeBattlerForm(
   const speciesData = dataContext.species(newSpeciesId)
   if (!speciesData) return
 
+  // RecalcBattlerStats copies gBaseStats[species].type1/type2 into the battler
+  // (battle_script_commands.c:6633-6637), and BaseStatsGenerator.kt:38-45 repeats
+  // type1 into type2 for a mono-type species. type3 is left as it was (TYPE_MYSTERY
+  // after switch-in).
   const newTypes: [string, string, string] = [
     speciesData.types[0] ?? 'MYSTERY',
-    speciesData.types[1] ?? 'MYSTERY',
+    speciesData.types[1] ?? speciesData.types[0] ?? 'MYSTERY',
     speciesData.types[2] ?? 'MYSTERY',
   ]
 
@@ -879,7 +883,7 @@ export function undoMegaEvolution(
       if (baseData) {
         partyMon.types = [
           baseData.types[0] ?? 'MYSTERY',
-          baseData.types[1] ?? 'MYSTERY',
+          baseData.types[1] ?? baseData.types[0] ?? 'MYSTERY',
           baseData.types[2] ?? 'MYSTERY',
         ]
         // The revert re-fetches the base species' innates; the player-side gate

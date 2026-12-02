@@ -157,16 +157,15 @@ describe('cycle d3-4: scoreChain', () => {
   })
 
   it('carries damage into the next stage: a fainted lead stays fainted and changes stage 2', { timeout: 30_000 }, () => {
-    // Generic team vs Brawly on the game-3 stage seed: the team wins, but only after the
-    // first four slots have fainted (slots 4-5 finish the fight), so the next lead is
-    // slot 4 -- the carried party is exactly the damaged one. Game 1 is no longer this
-    // shape: every move now starts with the bonus-3 PP maximum (pokemon.c:1487-1488,
-    // :2260-2263), so the foes last longer. Game 2 is not either, and game 3 is the first
-    // that reproduces it after the Speed abilities started applying in turn order
-    // (GetSpeedFromAbilities, src/battle_main.c:4167-4189): Brawly's Flamigo is
-    // Flying-type with an Aerilate innate, and GetTypeBeforeUsingMove
-    // (battle_main.c:5206-5209) now resolves the move's type in full for its Speed
-    // (abilities.cc:2502-2510), so it outspeeds differently.
+    // Generic team vs Brawly on the game-3 stage seed: the team wins with the lead fainted
+    // (slot 0) and slot 1 surviving at 43 HP, so slot 1 is the next lead -- the carried
+    // party is exactly the damaged one. The first four slots no longer all faint: ce3
+    // repeats a mono-type species' type1 into types[1] (BaseStatsGenerator.kt:38-45,
+    // battle_script_commands.c:5017-5021), which changes GetBestMonOffensive's
+    // unnormalised u32 product (battle_ai_switch_items.c:901-915) and therefore Brawly's
+    // switch decisions. Every move still starts with the bonus-3 PP maximum
+    // (pokemon.c:1487-1488, :2260-2263), and Speed abilities still apply in turn order
+    // (GetSpeedFromAbilities, src/battle_main.c:4167-4189).
     const team: Team = GENERIC_PLAYER_SPECS
     const twoStage = chain('carry-two-stage', [BRAWLY, STRONG_FIGHT])
     const start = startParty(team)
@@ -180,12 +179,12 @@ describe('cycle d3-4: scoreChain', () => {
       seed: 3001,
     })
     expect(first.outcome).toBe('WON')
-    expect(first.finalParty.slice(0, 4).map((mon) => mon.hp)).toEqual([0, 0, 0, 0])
+    expect(first.finalParty.slice(0, 4).map((mon) => mon.hp)).toEqual([0, 43, 81, 60])
     const carried = carryParty(start, first.finalParty, first.finalActive)
     expect(firstLiveSlot(carried)).not.toBe(0)
-    expect(firstLiveSlot(carried)).toBe(4)
+    expect(firstLiveSlot(carried)).toBe(1)
     // The next lead enters stage 2 below full HP, which a heal-between chain would not.
-    expect(carried[4]!.hp).toBeLessThan(carried[4]!.maxHp)
+    expect(carried[1]!.hp).toBeLessThan(carried[1]!.maxHp)
 
     // Same stage-2 seed, same lead: only the carried HP differs.
     const fromCarried = playExpectimaxBattle({

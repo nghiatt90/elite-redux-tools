@@ -41,9 +41,14 @@ function resolveGender(speciesData: any, override?: 'MALE' | 'FEMALE' | 'GENDERL
 export function resolveTypes(speciesData: any): [string, string, string] {
   const rawTypes = (speciesData.types ?? []) as string[]
   const bareTypes = rawTypes.map((t) => t.replace('TYPE_', ''))
+  // The generated gBaseStats repeats type1 into type2 for a mono-type species:
+  // BaseStatsGenerator.kt:38-45 emits `.type2 = species.type` when `species.type2`
+  // is TYPE_NONE. Cmd_switchindataupdate then copies that repeated value into a
+  // battler's type2 (battle_script_commands.c:5017-5021) and forces type3 to
+  // TYPE_MYSTERY. A species with no types at all stays all MYSTERY.
   return [
     bareTypes[0] ?? 'MYSTERY',
-    bareTypes[1] ?? 'MYSTERY',
+    bareTypes[1] ?? bareTypes[0] ?? 'MYSTERY',
     bareTypes[2] ?? 'MYSTERY',
   ]
 }

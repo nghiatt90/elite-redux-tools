@@ -302,7 +302,9 @@ describe('Cycle 96 - Forecast (battle_util.c:3812-3906; abilities.cc:1247-1250)'
     applySwitchInAbilities(state, 0, testDeps(), unmodelled)
 
     expect(state.battlers[0]!.mon.speciesId).toBe('SPECIES_CASTFORM_RAINY')
-    expect(state.battlers[0]!.mon.types).toEqual(['WATER', 'MYSTERY', 'MYSTERY'])
+    // RecalcBattlerStats copies gBaseStats[].type1/type2 (battle_script_commands.c:6633-6637);
+    // BaseStatsGenerator.kt:38-45 repeats type1 into type2 for a mono-type species.
+    expect(state.battlers[0]!.mon.types).toEqual(['WATER', 'WATER', 'MYSTERY'])
     // changeBattlerForm repopulates abilities from the new species (RepopulateAbilities, battle_util.c:9281):
     // Forecast survives as innate 0, so the recursive `switchinabilities` pass finds it already done.
     expect(state.battlers[0]!.mon.abilities.ability).toBe('ABILITY_SWIFT_SWIM')
@@ -335,7 +337,7 @@ describe('Cycle 96 - Forecast (battle_util.c:3812-3906; abilities.cc:1247-1250)'
           speciesId: 'SPECIES_CASTFORM_RAINY',
           maxHp: CASTFORM_MAX_HP,
           hp: CASTFORM_MAX_HP,
-          types: ['WATER', 'MYSTERY', 'MYSTERY'],
+          types: ['WATER', 'WATER', 'MYSTERY'],
           abilities: { ability: 'ABILITY_SWIFT_SWIM', innates: ['ABILITY_FORECAST', null, null] },
         },
         {},
@@ -347,7 +349,7 @@ describe('Cycle 96 - Forecast (battle_util.c:3812-3906; abilities.cc:1247-1250)'
     dispatchOnWeatherChange(state, testDeps(), [])
 
     expect(state.battlers[0]!.mon.speciesId).toBe('SPECIES_CASTFORM')
-    expect(state.battlers[0]!.mon.types).toEqual(['NORMAL', 'MYSTERY', 'MYSTERY'])
+    expect(state.battlers[0]!.mon.types).toEqual(['NORMAL', 'NORMAL', 'MYSTERY'])
   })
 
   it('does nothing for a transformed or fainted Castform (the two guards at :3817-3818)', () => {
@@ -400,7 +402,7 @@ describe('Cycle 96 - Flower Gift (abilities.cc:1857-1860; battle_util.c:3885-390
     )
     dispatchOnWeatherChange(state, testDeps(), [])
     expect(state.battlers[0]!.mon.speciesId).toBe('SPECIES_CHERRIM')
-    expect(state.battlers[0]!.mon.types).toEqual(['GRASS', 'MYSTERY', 'MYSTERY'])
+    expect(state.battlers[0]!.mon.types).toEqual(['GRASS', 'GRASS', 'MYSTERY'])
   })
 
   it('does not change a non-Cherrim that happens to have Flower Gift', () => {
