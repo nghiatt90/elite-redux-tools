@@ -935,6 +935,127 @@ This run includes s20c2be, s20i, s20ib and s20ic.
 
 No overall pass or fail is declared here; Yoshi reads the logs and decides.
 
+#### Run 5 (after the C-engine conformance fixes ce1-ce11e)
+
+Run settings: 80 games per policy per fight, 200-turn cap, seed offset 0, measured at commit `f435ba2` (`git rev-parse --short HEAD`), 85 commits after Run 4's `e4989ec` (`git rev-list --count e4989ec..HEAD`), six processes in parallel on 8 cores (so ms/game is a contended figure; time is recorded, not gated). This run follows the C-engine conformance fixes ce1 to ce11e and the other commits since `e4989ec`.
+
+| Fight | Policy | Run 5 wins/games | Run 4 wins | Run 3 wins | Run 2 wins | Run 1 wins | Rate | Wilson | ms/game | Capped | Boost available/used | Boosted / attacked boosted | Any positive stage |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| TRAINER_SIDNEY-attack | role | 1/80 | 0/80 | 1/80 | 1/80 | 1/80 | 1.3% | [0.002, 0.067] | 926.3 | 0 | 102/0 | 0 / 0 | 0 |
+| TRAINER_SIDNEY-attack | expectimax | 75/80 | 71/80 | 71/80 | 71/80 | 71/80 | 93.8% | [0.862, 0.973] | 1913.2 | 0 | 219/21 | 24 / 12 | 55 |
+| TRAINER_PHOEBE-attack | role | 65/80 | 58/80 | 60/80 | 60/80 | 60/80 | 81.3% | [0.713, 0.883] | 1122.6 | 0 | 65/0 | 0 / 0 | 0 |
+| TRAINER_PHOEBE-attack | expectimax | 67/80 | 15/80 | 15/80 | 15/80 | 15/80 | 83.8% | [0.742, 0.903] | 1737.9 | 0 | 220/4 | 7 / 5 | 7 |
+| TRAINER_GLACIA-attack | role | 0/80 | 0/80 | 0/80 | 0/80 | 0/80 | 0.0% | [0.000, 0.046] | 1121.7 | 0 | 173/0 | 0 / 0 | 13 |
+| TRAINER_GLACIA-attack | expectimax | 0/80 | 0/80 | 0/80 | 0/80 | 0/80 | 0.0% | [0.000, 0.046] | 1854.5 | 0 | 391/47 | 69 / 42 | 123 |
+| TRAINER_DRAKE-attack | role | 1/80 | 0/80 | 1/80 | 1/80 | 2/80 | 1.3% | [0.002, 0.067] | 834.0 | 0 | 83/0 | 0 / 0 | 0 |
+| TRAINER_DRAKE-attack | expectimax | 31/80 | 30/80 | 30/80 | 30/80 | 30/80 | 38.8% | [0.288, 0.497] | 2451.4 | 0 | 521/30 | 34 / 29 | 73 |
+| TRAINER_STEVEN-attack | role | 0/80 | 0/80 | 0/80 | 0/80 | 0/80 | 0.0% | [0.000, 0.046] | 583.2 | 0 | 76/0 | 0 / 0 | 0 |
+| TRAINER_STEVEN-attack | expectimax | 9/80 | 0/80 | 0/80 | 0/80 | 0/80 | 11.3% | [0.060, 0.200] | 1855.1 | 0 | 364/5 | 12 / 8 | 89 |
+| TRAINER_GLACIA-stall | role | 0/80 | 0/80 | 3/80 | 3/80 | 3/80 | 0.0% | [0.000, 0.046] | 1320.3 | 0 | 221/0 | 0 / 0 | 139 |
+| TRAINER_GLACIA-stall | expectimax | 4/80 | 5/80 | 5/80 | 5/80 | 5/80 | 5.0% | [0.020, 0.122] | 5671.0 | 0 | 229/3 | 4 / 2 | 128 |
+
+`Boosted` / `attacked boosted` use the cycles20eb own-boost definition, so they are comparable with Runs 2 to 4, not with Run 1.
+
+Run 4 values for the columns not carried as wins above (from the Run 4 section):
+
+| Fight | Policy | Run 4 ms/game | Run 4 Capped | Run 4 Boost available/used | Run 4 Boosted / attacked boosted | Run 4 Any positive stage |
+| --- | --- | --- | --- | --- | --- | --- |
+| TRAINER_SIDNEY-attack | role | 985.0 | 0 | 87/0 | 0 / 0 | 0 |
+| TRAINER_SIDNEY-attack | expectimax | 2145.2 | 0 | 298/100 | 102 / 28 | 218 |
+| TRAINER_PHOEBE-attack | role | 1104.2 | 0 | 21/0 | 0 / 0 | 0 |
+| TRAINER_PHOEBE-attack | expectimax | 1734.7 | 0 | 276/4 | 10 / 10 | 10 |
+| TRAINER_GLACIA-attack | role | 1303.0 | 0 | 173/0 | 0 / 0 | 2 |
+| TRAINER_GLACIA-attack | expectimax | 1705.9 | 0 | 307/38 | 79 / 53 | 123 |
+| TRAINER_DRAKE-attack | role | 604.2 | 0 | 80/0 | 0 / 0 | 0 |
+| TRAINER_DRAKE-attack | expectimax | 2255.4 | 0 | 404/19 | 23 / 20 | 75 |
+| TRAINER_STEVEN-attack | role | 816.1 | 0 | 87/0 | 0 / 0 | 0 |
+| TRAINER_STEVEN-attack | expectimax | 1417.6 | 0 | 202/0 | 0 / 0 | 80 |
+| TRAINER_GLACIA-stall | role | 2605.7 | 11 | 266/0 | 0 / 0 | 187 |
+| TRAINER_GLACIA-stall | expectimax | 5876.5 | 0 | 452/0 | 0 / 0 | 185 |
+
+Baton Pass own boosts (Run 4 values in the last column):
+
+| Fight | Policy | Run 5 Own-boost step fired | Run 5 Boost passes | Run 5 Boost received | Run 4 fired/passes/received |
+| --- | --- | --- | --- | --- | --- |
+| TRAINER_SIDNEY-attack | role | 0 | 0 | 0 | 0/0/0 |
+| TRAINER_SIDNEY-attack | expectimax | - | 1 | 1 | -/8/4 |
+| TRAINER_PHOEBE-attack | role | 0 | 0 | 0 | 0/0/0 |
+| TRAINER_PHOEBE-attack | expectimax | - | 0 | 0 | -/0/0 |
+| TRAINER_GLACIA-attack | role | 0 | 0 | 0 | 0/0/0 |
+| TRAINER_GLACIA-attack | expectimax | - | 11 | 11 | -/3/3 |
+| TRAINER_DRAKE-attack | role | 0 | 0 | 0 | 0/0/0 |
+| TRAINER_DRAKE-attack | expectimax | - | 0 | 0 | -/0/0 |
+| TRAINER_STEVEN-attack | role | 0 | 0 | 0 | 0/0/0 |
+| TRAINER_STEVEN-attack | expectimax | - | 1 | 1 | -/0/0 |
+| TRAINER_GLACIA-stall | role | 0 | 0 | 0 | 0/0/0 |
+| TRAINER_GLACIA-stall | expectimax | - | 0 | 0 | -/0/0 |
+
+All five attack fixture teams carry a `support` with Baton Pass (Mr. Mime, `MOVE_BATON_PASS`); the stall team has neither. `Own-boost step fired` is read from the role policy's trace, so the expectimax row is `-`.
+
+Team layer (role policy; Run 5 row followed by the Run 4 row for the same fight; Run 4's report had no `doubleSwitch` column):
+
+| Fight | Run | preserve | sacrifice | counter | doubleSwitch | entryAbility | support | ppLoop | Team turns without switch | Stay-test turns | Stay with outspeeding KO | Preserve fired on a stay turn |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| TRAINER_SIDNEY-attack | Run 5 | 0 | 82 | 0 | 0 | 0 | 0 | 0 | sacrifice=346 | 546 | 405 | 0 |
+| TRAINER_SIDNEY-attack | Run 4 | 0 | 133 | 0 | - | 0 | 0 | 0 | sacrifice=421 | 275 | 192 | 0 |
+| TRAINER_PHOEBE-attack | Run 5 | 0 | 48 | 0 | 0 | 0 | 0 | 0 | sacrifice=323 | 515 | 498 | 0 |
+| TRAINER_PHOEBE-attack | Run 4 | 0 | 96 | 0 | - | 0 | 0 | 0 | sacrifice=315 | 442 | 442 | 0 |
+| TRAINER_GLACIA-attack | Run 5 | 0 | 263 | 64 | 0 | 0 | 11 | 0 | sacrifice=463 | 157 | 154 | 0 |
+| TRAINER_GLACIA-attack | Run 4 | 0 | 278 | 78 | - | 0 | 16 | 0 | sacrifice=552 | 170 | 144 | 0 |
+| TRAINER_DRAKE-attack | Run 5 | 0 | 75 | 0 | 0 | 0 | 0 | 0 | sacrifice=224 | 297 | 297 | 0 |
+| TRAINER_DRAKE-attack | Run 4 | 0 | 162 | 0 | - | 0 | 0 | 0 | sacrifice=238 | 85 | 1 | 0 |
+| TRAINER_STEVEN-attack | Run 5 | 0 | 240 | 0 | 0 | 0 | 2 | 0 | sacrifice=220 | 102 | 21 | 0 |
+| TRAINER_STEVEN-attack | Run 4 | 0 | 145 | 1 | - | 0 | 6 | 0 | sacrifice=313 | 259 | 151 | 0 |
+| TRAINER_GLACIA-stall | Run 5 | 0 | 329 | 3 | 0 | 0 | 0 | 0 | sacrifice=598 | 286 | 184 | 0 |
+| TRAINER_GLACIA-stall | Run 4 | 0 | 451 | 5 | - | 0 | 0 | 0 | sacrifice=1809 | 331 | 141 | 0 |
+
+The six purpose cells are voluntary switches; faint replacements and role-layer pivots are not counted. Stay-test limit: these count turns where the stay test closed the purposes. They do not say a purpose would have switched on that turn, so they are an upper bound on "switches blocked by the stay test"; the exact counterfactual cannot be measured without changing `teamLayer.ts`, which is out of scope.
+
+Turn 1 actions (role policy; Run 5 row followed by the Run 4 row):
+
+| Fight | Run 5 Turn 1 action counts | Run 4 Turn 1 action counts |
+| --- | --- | --- |
+| TRAINER_SIDNEY-attack | MOVE_FURY_SWIPES=80 | MOVE_FURY_CUTTER=80 |
+| TRAINER_PHOEBE-attack | MOVE_RAIN_DANCE=80 | MOVE_RAIN_DANCE=80 |
+| TRAINER_GLACIA-attack | SWITCH=80 | SWITCH=80 |
+| TRAINER_DRAKE-attack | MOVE_BOOMBURST=80 | MOVE_BOOMBURST=80 |
+| TRAINER_STEVEN-attack | MOVE_WAVE_CRASH=80 | MOVE_WAVE_CRASH=80 |
+| TRAINER_GLACIA-stall | MOVE_SAFE_PASSAGE=80 | MOVE_SAFE_PASSAGE=80 |
+
+AI voluntary switches (turn counts; what our policy did on those turns; Run 5 beside Run 4):
+
+| Fight | Policy | Run 5 AI switches | Run 5 our action on those turns | Run 4 AI switches | Run 4 our action on those turns |
+| --- | --- | --- | --- | --- | --- |
+| TRAINER_SIDNEY-attack | role | 0 | none | 0 | none |
+| TRAINER_SIDNEY-attack | expectimax | 1 | MOVE_SNIPE_SHOT=1 | 0 | none |
+| TRAINER_PHOEBE-attack | role | 0 | none | 0 | none |
+| TRAINER_PHOEBE-attack | expectimax | 0 | none | 0 | none |
+| TRAINER_GLACIA-attack | role | 10 | MOVE_BATON_PASS=4, MOVE_SNIPE_SHOT=3, SWITCH=3 | 25 | MOVE_SNIPE_SHOT=19, SWITCH=4, MOVE_BATON_PASS=2 |
+| TRAINER_GLACIA-attack | expectimax | 1 | MOVE_SYNCHRONOISE=1 | 3 | MOVE_MOONBLAST=2, MOVE_SNIPE_SHOT=1 |
+| TRAINER_DRAKE-attack | role | 2 | MOVE_BATON_PASS=2 | 0 | none |
+| TRAINER_DRAKE-attack | expectimax | 143 | MOVE_MOONBLAST=113, SWITCH=30 | 75 | MOVE_MOONBLAST=57, SWITCH=18 |
+| TRAINER_STEVEN-attack | role | 2 | MOVE_BATON_PASS=2 | 4 | MOVE_BATON_PASS=2, MOVE_MOONBLAST=2 |
+| TRAINER_STEVEN-attack | expectimax | 1 | MOVE_MOONBLAST=1 | 0 | none |
+| TRAINER_GLACIA-stall | role | 1 | MOVE_SEISMIC_TOSS=1 | 3 | MOVE_SEISMIC_TOSS=3 |
+| TRAINER_GLACIA-stall | expectimax | 12 | MOVE_SEISMIC_TOSS=12 | 5 | MOVE_ASTEROID_DOWNFALL=4, MOVE_FIRE_BLAST=1 |
+
+Per-fight verdict as the rule gives it (from `classifyWinRates`; `uninformative` is not a fail), with whether the two Wilson intervals overlap, and Run 4's verdict beside it:
+
+- `TRAINER_SIDNEY-attack`: `role<expectimax`; intervals do not overlap (role [0.002, 0.067], expectimax [0.862, 0.973]); Run 4 `role<expectimax`.
+- `TRAINER_PHOEBE-attack`: `role<expectimax`; intervals overlap (role [0.713, 0.883], expectimax [0.742, 0.903]); Run 4 `role>=expectimax`.
+- `TRAINER_GLACIA-attack`: `uninformative`; intervals overlap ([0.000, 0.046] both); Run 4 `uninformative`.
+- `TRAINER_DRAKE-attack`: `role<expectimax`; intervals do not overlap (role [0.002, 0.067], expectimax [0.288, 0.497]); Run 4 `role<expectimax`.
+- `TRAINER_STEVEN-attack`: `uninformative`; intervals do not overlap (role [0.000, 0.046], expectimax [0.060, 0.200]); Run 4 `uninformative`.
+- `TRAINER_GLACIA-stall`: `uninformative`; intervals overlap (role [0.000, 0.046], expectimax [0.020, 0.122]); Run 4 `uninformative`.
+
+The pass rule (plan Step 2.0b): on every informative fight the role policy wins at least as often as expectimax, clearly more on the stall fight and where Mr. Mime's boosts decide; a fail stops Steps 1.3 and 2.x. Informative fights that violate "at least as often" (the report's own section): `TRAINER_SIDNEY-attack` (role 1/80 vs expectimax 75/80), `TRAINER_PHOEBE-attack` (role 65/80 vs expectimax 67/80) and `TRAINER_DRAKE-attack` (role 1/80 vs expectimax 31/80).
+
+Expectimax win counts that differ from Run 4 on the same seeds (the engine changed in between): SIDNEY 71 to 75, PHOEBE 15 to 67, DRAKE 30 to 31, STEVEN 0 to 9 and GLACIA-stall 5 to 4; GLACIA-attack stayed 0. No cause is guessed here.
+
+Battle logs: `docs/battle-sim/role-policy-logs/role-TRAINER_SIDNEY-attack.log`, `role-TRAINER_PHOEBE-attack.log`, `role-TRAINER_GLACIA-attack.log`, `role-TRAINER_DRAKE-attack.log`, `role-TRAINER_STEVEN-attack.log`, `role-TRAINER_GLACIA-stall.log` (role games 1 and 2 of each fight). Run 4's per-fight JSON and logs were overwritten (git history at commit `e4989ec`; Run 4's report is `docs/battle-sim/role-policy-gate-report-run4.md`); `git status` shows all six log files changed, none came out byte-identical.
+
+No overall pass or fail is declared here; Yoshi reads the logs and decides.
+
 ### Step 2.1 results (cycle942)
 Landed: `web/src/engine/sim/driver/satisficingSearch.ts` (pure, headless, one unit per evaluator, evaluation and neighbour generation injected), covering decision 7 (a)-(d): the start build sampled on report seeds and returning immediately when `won`, screening by `fitnessValue`, at most `FINALISTS` (3) tuning samples per round in screen order, at most 3 report-seed confirmations, `UNIT_CAP` (6000, placeholder) with a per-run overshoot, `noNeighbours`, the highest-tuning-rate incumbent move, and the report-seed re-scoring of up to 3 candidates for units that end not reliably `won`. Candidate records carry `change` (`teamDiff`, decision 9a), `screenFitness`, `tuneVerdict/Wins/Games` and `reportVerdict/Wins/Games`; results carry `fragilityChecked: false` and `whatToChange: []` when `won`. `solver.ts` only exports `shuffled`. Tests: `cycle942SatisficingSearch.test.ts` (9 tests, fake evaluator, hand-derived game counts and seeds).
 Left: the Step 1.2 report writer (JSON + markdown), Step 2.2 (battle summary and loss anatomy), and wiring into `solverCli.ts`/`solverWorker.ts` with `improveTeam` removed. Fragility (2.3) is not modelled, so "reliably `won`" is verdict `won` only.

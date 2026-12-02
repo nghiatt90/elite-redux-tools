@@ -9,40 +9,42 @@
     "rate": 0,
     "lower": -3.469446951953614e-18,
     "upper": 0.0458197362645751,
-    "msPerGame": 1303.0334110500003,
+    "msPerGame": 1121.6933330625038,
     "capped": 0,
     "available": 173,
     "used": 0,
     "boosted": 0,
     "attackedWhileBoosted": 0,
-    "positiveStage": 2,
-    "aiSwitches": 25,
+    "positiveStage": 13,
+    "aiSwitches": 10,
     "aiSwitchByThing": {
-      "MOVE_SNIPE_SHOT": 19,
-      "SWITCH": 4,
-      "MOVE_BATON_PASS": 2
+      "MOVE_SNIPE_SHOT": 3,
+      "MOVE_BATON_PASS": 4,
+      "SWITCH": 3
     },
     "batonBoostFired": 0,
     "batonBoostPasses": 0,
     "batonBoostReceived": 0,
     "teamSwitches": {
       "preserve": 0,
-      "sacrifice": 278,
-      "counter": 78,
+      "sacrifice": 263,
+      "counter": 64,
+      "doubleSwitch": 0,
       "entryAbility": 0,
-      "support": 16,
+      "support": 11,
       "ppLoop": 0
     },
     "teamTurnsWithoutSwitch": {
       "preserve": 0,
-      "sacrifice": 552,
+      "sacrifice": 463,
       "counter": 0,
+      "doubleSwitch": 0,
       "entryAbility": 0,
       "support": 0,
       "ppLoop": 0
     },
-    "teamStayTurns": 170,
-    "teamStayOutspeedTurns": 144,
+    "teamStayTurns": 157,
+    "teamStayOutspeedTurns": 154,
     "teamStayPreserveFired": 0,
     "turn1Actions": {
       "SWITCH": 80
@@ -55,21 +57,20 @@
     "rate": 0,
     "lower": -3.469446951953614e-18,
     "upper": 0.0458197362645751,
-    "msPerGame": 1705.9139844374993,
+    "msPerGame": 1854.5185347625006,
     "capped": 0,
-    "available": 307,
-    "used": 38,
-    "boosted": 79,
-    "attackedWhileBoosted": 53,
+    "available": 391,
+    "used": 47,
+    "boosted": 69,
+    "attackedWhileBoosted": 42,
     "positiveStage": 123,
-    "aiSwitches": 3,
+    "aiSwitches": 1,
     "aiSwitchByThing": {
-      "MOVE_MOONBLAST": 2,
-      "MOVE_SNIPE_SHOT": 1
+      "MOVE_SYNCHRONOISE": 1
     },
     "batonBoostFired": 0,
-    "batonBoostPasses": 3,
-    "batonBoostReceived": 3
+    "batonBoostPasses": 11,
+    "batonBoostReceived": 11
   },
   "classification": "uninformative",
   "logFiles": [
