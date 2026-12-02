@@ -194,11 +194,12 @@ describe('cycle 156d - absorb.ts heal honours dataContext', () => {
   // forced to use MOVE_WATER_GUN. Starting at 20 HP: with no heal the only
   // change is the end-of-turn poison tick, max(1, floor(130/8)) = 16 -> 4.
   // With the heal, 20 + max(1, floor(130/4)) = 52, then -16 = 36.
-  function absorbTurn(opts: { neutralizingGas?: boolean; gastroAcid?: boolean; shield?: boolean } = {}) {
+  function absorbTurn(opts: { neutralizingGas?: boolean; gastroAcid?: boolean; shield?: boolean; playerShield?: boolean } = {}) {
     const s = session([
       foeMon('SPECIES_MAGIKARP', 'ABILITY_HEMOLYSIS', ['MOVE_WATER_GUN'], opts.shield ? 'ITEM_ABILITY_SHIELD' : 'ITEM_NONE'),
     ])
     setPlayerAbility(s, 'ABILITY_WATER_ABSORB')
+    if (opts.playerShield) s.state.battlers[0]!.mon.itemId = 'ITEM_ABILITY_SHIELD'
     if (opts.gastroAcid) s.state.battlers[1]!.statuses3 |= STATUS3_GASTRO_ACID
     if (opts.neutralizingGas) s.state.field.timers.neutralizingGas = true
     const maxHp = s.state.battlers[0]!.mon.maxHp
@@ -214,8 +215,10 @@ describe('cycle 156d - absorb.ts heal honours dataContext', () => {
     expect(s.state.battlers[0]!.mon.hp).toBe(20 - Math.max(1, Math.floor(maxHp / 8)))
   })
 
-  it('Neutralizing Gas suppresses Hemolysis, so Water Absorb heals maxHp/4', () => {
-    const { s, maxHp } = absorbTurn({ neutralizingGas: true })
+  it('Neutralizing Gas suppresses Hemolysis, so Water Absorb (with Ability Shield) heals maxHp/4', () => {
+    // Under Neutralizing Gas, IsSuppressed (battle_util.c:9254-9261) suppresses
+    // Water Absorb too unless the holder carries Ability Shield.
+    const { s, maxHp } = absorbTurn({ neutralizingGas: true, playerShield: true })
     const heal = Math.max(1, Math.floor(maxHp / 4)) // 32
     const poison = Math.max(1, Math.floor(maxHp / 8)) // 16
     expect(s.state.battlers[0]!.mon.hp).toBe(20 + heal - poison) // 20 + 32 - 16 = 36

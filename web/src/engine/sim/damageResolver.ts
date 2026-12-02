@@ -68,22 +68,22 @@ function magnitudeTier(random: RandomSource): 4 | 5 | 6 | 7 | 8 | 9 | 10 {
 }
 
 /**
- * Blank every slot `isSimAbilitySuppressed` reports as suppressed for one ally.
- * CalcFinalDmg's ally reducers are BATTLER_HAS_ABILITY_AND_ALIVE(partner, X, TRUE)
- * (battle_util.c:7637-7640), and BattlerHasAbility's own IsSuppressed gate
- * (:9271-9279, :9255-9261) drops a slot under Gastro Acid / Neutralizing Gas, so
- * the raw bridge slots must be filtered before calculate.ts reads them.
- * `checkMoldBreaker` is FALSE because calculate.ts applies Mold Breaker itself.
+ * Blank every slot `isSimAbilitySuppressed` reports as suppressed for one battler.
+ * BattlerHasAbility (battle_util.c:9271-9279) and GetAbilityAtIndex (:9263-9269)
+ * both gate on IsSuppressed (:9254-9261), whose Neutralizing Gas / Gastro Acid
+ * clause has no `battler != gBattlerAttacker` guard -- so attacker, defender, and
+ * defender-ally slots are all suppressed before calculate.ts reads them.
+ * `checkMoldBreaker` stays FALSE because calculate.ts applies Mold Breaker itself.
  */
-function suppressSlotsForAlly(
+function suppressSlots(
   state: BattleState,
-  partner: BattlerState,
+  battler: BattlerState,
   slots: AbilitySlots,
   attackerId: number,
   dataContext: BridgeDeps['dataContext'],
 ): AbilitySlots {
   const live = (id: string | null): string | null =>
-    id && !isSimAbilitySuppressed(state, partner, id, false, attackerId, false, dataContext) ? id : null
+    id && !isSimAbilitySuppressed(state, battler, id, false, attackerId, false, dataContext) ? id : null
   return {
     ability: live(slots.ability),
     innates: [live(slots.innates[0]), live(slots.innates[1]), live(slots.innates[2])],
@@ -148,8 +148,18 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
   const defenderPartner = state.battlers[defenderPartnerId]
   const defenderAllyAbilitySlots =
     isBattlerAlive(state, defenderPartnerId) && defenderPartner
-      ? suppressSlotsForAlly(state, defenderPartner, buildBattlerBattleState(state, defenderPartnerId, roles, deps).battler.abilitySlots, attackerId, deps.dataContext)
+      ? suppressSlots(state, defenderPartner, buildBattlerBattleState(state, defenderPartnerId, roles, deps).battler.abilitySlots, attackerId, deps.dataContext)
       : null
+  const attackerBattlerState = state.battlers[attackerId]!
+  const defenderBattlerState = state.battlers[targetId]!
+  const attackerBattler = {
+    ...attacker.battler,
+    abilitySlots: suppressSlots(state, attackerBattlerState, attacker.battler.abilitySlots, attackerId, deps.dataContext),
+  }
+  const defenderBattler = {
+    ...defender.battler,
+    abilitySlots: suppressSlots(state, defenderBattlerState, defender.battler.abilitySlots, attackerId, deps.dataContext),
+  }
   const unmodelled = [
     ...gapsToUnmodelled(attacker.gaps).map((gap) => `attacker.${gap}`),
     ...gapsToUnmodelled(defender.gaps).map((gap) => `defender.${gap}`),
@@ -175,7 +185,6 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
   // state.ts's sameMoveTurns doc.
   // Rollout / Ice Ball / Flame Wheel read gVolatileStructs[atk].rolloutCounter AFTER Cmd_handlerollout bumped it (turn.ts runs that
   // before this call, as BattleScript_EffectRollout does, data/battle_scripts_1.s:5125-5132) and STATUS2_DEFENSE_CURL (:6813-6821).
-  const attackerBattlerState = state.battlers[attackerId]!
   // tryfling (hitScripts.ts) emptied the slot already; Fling's power and a Gem's type read the item it recorded.
   const flungId = move.effect === 'EFFECT_FLING' ? attackerBattlerState.turn.flungItem : null
   const flungData = flungId ? deps.dataContext.item(flungId) : undefined
@@ -194,8 +203,8 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
   const scenario: DamageCalcScenario = {
     move,
     fixedBasePower,
-    attacker: attacker.battler,
-    defender: defender.battler,
+    attacker: attackerBattler,
+    defender: defenderBattler,
     field: field.field,
     typeChart: deps.typeChart,
     inverseTypeChart: deps.inverseTypeChart,
@@ -380,22 +389,8 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
       // between two draws of the move's own script (MOVEEND_PROTECT_LIKE_EFFECT
       // runs after damagecalc), so it must not shift the stream.
       const { scenario, unmodelled } = buildScenarioFor(state, attackerId, targetId, move, { targetHasActedThisTurn: false }, false)
-      // GetMoveTypeInternal's final loop runs through ON_ABILITY
-      // (battle_main.c:5200-5201), whose FILTER_NOT(IsSuppressed)
-      // (include/battle_util.h:269-275) drops a Gastro Acid / Neutralizing Gas
-      // ability; the same filter gates the Aurora Borealis/Chloroplast reads in
-      // resolveMoveType. The bridge carries the RAW slots, so clear the suppressed
-      // ones for this call. (checkMoldBreaker FALSE: the attacker's own ability is
-      // never Mold-Breaker-suppressed -- battle_util.c:9257's `battler != attacker`.)
-      const attacker = state.battlers[attackerId]!
-      const slots = scenario.attacker.abilitySlots
-      const alive = (id: string | null): string | null =>
-        id && !isSimAbilitySuppressed(state, attacker, id, false, attackerId, false, deps.dataContext) ? id : null
-      const abilitySlots = {
-        ability: alive(slots.ability),
-        innates: [alive(slots.innates[0]), alive(slots.innates[1]), alive(slots.innates[2])] as [string | null, string | null, string | null],
-      }
-      const resolved = resolveMoveType({ ...scenario, attacker: { ...scenario.attacker, abilitySlots } }, move.type ?? 'NORMAL')
+      // buildScenarioFor already filtered scenario.attacker.abilitySlots via suppressSlots.
+      const resolved = resolveMoveType(scenario, move.type ?? 'NORMAL')
       // Type resolution never reads Beat Up's per-hit base Attack (its type comes from
       // GetMoveTypeInternal alone, battle_main.c:5093-5204), so that note answers a
       // question this call does not ask.
@@ -415,12 +410,16 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
       if (!moveNone) return { damage: null, unmodelled: ['confusion self-hit: MOVE_NONE data is unavailable'] }
       const roles = { attackerId: battlerId, defenderId: battlerId }
       const self = buildBattlerBattleState(state, battlerId, roles, deps)
+      const selfState = state.battlers[battlerId]
+      const selfBattler = selfState
+        ? { ...self.battler, abilitySlots: suppressSlots(state, selfState, self.battler.abilitySlots, battlerId, deps.dataContext) }
+        : self.battler
       const field = buildFieldBattleState(state, roles, deps)
       const unmodelled = [...gapsToUnmodelled(self.gaps).map((gap) => `attacker.${gap}`), ...gapsToUnmodelled(field.gaps)]
       const result = calculateMoveDamage({
         move: { ...moveNone, power, type: 'MYSTERY' },
-        attacker: self.battler,
-        defender: self.battler,
+        attacker: selfBattler,
+        defender: selfBattler,
         field: field.field,
         typeChart: deps.typeChart,
         inverseTypeChart: deps.inverseTypeChart,
