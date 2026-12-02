@@ -291,6 +291,7 @@ export function createSideState(party: SimPartyMon[] = []): SideState {
     timers: createSideTimerState(),
     faintedCount: 0,
     timesDamaged: [0, 0, 0, 0, 0, 0],
+    ateBerry: 0,
     party,
   }
 }

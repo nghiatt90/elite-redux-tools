@@ -405,13 +405,6 @@ export interface BattlerState {
    * absent/null means ITEM_NONE, exactly what a fresh battle reads. Optional so
    * every existing BattlerState construction stays valid. */
   usedHeldItem?: string | null
-  /** `gBattleStruct->ateBerry[side] & gBitTable[partyIndex]` (battle_util.c:6300,
-   * set right before SetCudChew; read by SetCudChew :6028-6038, TryCheekPouch
-   * :6015-6026 and IsBelchPreventingMove :1409). The C key is party slot + side;
-   * carried per battler here, and the C never clears it mid-battle, so neither
-   * does this. Absent reads as "has not eaten a berry", exactly a fresh battle
-   * (AllocZeroed). Optional so every existing BattlerState construction stays valid. */
-  ateBerry?: boolean
   /** `gBattleStruct->changedItems[battler]` (battle_script_commands.c:4656-4665
    * MOVEEND_CHANGED_ITEMS, :2213-2218 UpdateBattlerItem) -- the item parked while
    * a temporary item is held, handed back by the next MOVEEND_CHANGED_ITEMS.
@@ -560,6 +553,10 @@ export interface SideState {
   /** `gBattleStruct->timesDamaged[partyIndex][side]` (battle_script_commands.c:1859-1862, capped at 100): how often each party slot
    * took direct damage this battle. Rage Fist's MISC_EFFECT_TOOK_DAMAGE_BOOST reads it (battle_util.c:6869-6871). */
   timesDamaged: number[]
+  /** `gBattleStruct->ateBerry[side]`, bit N = party slot N has eaten a berry this battle
+   * (battle_util.c:6300; read at :1409, battle_script_commands.c:6018 and :6030);
+   * never cleared mid-battle. Required field, not optional. */
+  ateBerry: number
   /** The reserve roster for this side, party slot order. Up to PARTY_SIZE. */
   party: SimPartyMon[]
 }

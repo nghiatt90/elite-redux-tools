@@ -9162,7 +9162,7 @@ export function setCudChew(state: BattleState, battlerId: number, itemId: string
   const battler = state.battlers[battlerId]
   if (!battler) return
   if (deps.dataContext.item(itemId)?.grouping !== 'POCKET_BERRIES') return
-  if (!battler.ateBerry) return
+  if (!(state.sides[battlerId & 1]!.ateBerry & (1 << battler.partyIndex))) return
   const attacker = state.battlers[attackerId]
   const attackerHasMB = attacker ? attackerHasMoldBreakerActive(attacker, deps) : false
   if (!battlerHasSimAbility(state, battler, 'ABILITY_CUD_CHEW', true, attackerId, attackerHasMB, deps.dataContext)) return
@@ -9199,7 +9199,7 @@ export function tryCheekPouch(
   if (
     battlerHasSimAbility(state, battler, 'ABILITY_GLUTTONY', false, battlerId, false, deps.dataContext) &&
     canBattlerHeal(state, battlerId, battler, unmodelled, deps.dataContext) &&
-    battler.ateBerry === true &&
+    (state.sides[battlerId & 1]!.ateBerry & (1 << battler.partyIndex)) !== 0 &&
     battler.mon.hp < battler.mon.maxHp
   ) {
     let heal = Math.trunc(battler.mon.maxHp / 3)
@@ -9227,7 +9227,7 @@ function finishBerryRemoval(
   // equivalent of ItemId_GetPocket(item) == POCKET_BERRIES, as hasNonNegatedBerry uses.
   const eatenItem = battler.mon.itemId
   if (eatenItem && deps.dataContext.item(eatenItem)?.grouping === 'POCKET_BERRIES') {
-    battler.ateBerry = true
+    state.sides[battlerId & 1]!.ateBerry |= 1 << battler.partyIndex
     // SetCudChew is called with gLastUsedItem, i.e. the berry still held at this point.
     setCudChew(state, battlerId, eatenItem, attackerId, deps)
   }

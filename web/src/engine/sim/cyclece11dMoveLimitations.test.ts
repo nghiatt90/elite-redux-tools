@@ -309,7 +309,7 @@ describe('cyclece11d: CheckMoveLimitations four branches', () => {
         },
         { abilities: { ability: 'ABILITY_UNNERVE', innates: [null, null, null] } },
       )
-      s.battlers[0]!.ateBerry = true
+      s.sides[0].ateBerry |= 1 << s.battlers[0]!.partyIndex
       const res = computeMoveLimitations(s, 0, deps)
       expect(res.mask & 1).toBe(0)
       expect(res.unmodelled).toEqual([])

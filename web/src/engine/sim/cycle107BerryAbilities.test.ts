@@ -218,7 +218,7 @@ describe('Cycle 107 - SetCudChew (battle_script_commands.c:6028-6038, called at 
     expect(b.mon.hp).toBe(75)
     expect(b.mon.itemId).toBeNull()
     expect(b.usedHeldItem).toBe('ITEM_SITRUS_BERRY') // Cmd_removeitem records the eaten berry
-    expect(b.ateBerry).toBe(true) // battle_util.c:6300
+    expect(s.sides[0].ateBerry & (1 << b.partyIndex)).not.toBe(0) // battle_util.c:6300
     expect(b.cudChewItem).toBe('ITEM_SITRUS_BERRY')
     expect(b.volatiles.abilityState[0]).toBe(CUD_CHEW_SET_THIS_TURN) // bit0 only
     expect(notes.join('\n')).not.toContain('SetCudChew')
@@ -233,7 +233,7 @@ describe('Cycle 107 - SetCudChew (battle_script_commands.c:6028-6038, called at 
     expect(b.cudChewItem ?? null).toBeNull()
     expect(b.volatiles.abilityState[0]).toBe(0)
     // battle_util.c:6298-6300 also gates the ateBerry bit itself on the berry item range.
-    expect(b.ateBerry ?? false).toBe(false)
+    expect(s.sides[0].ateBerry).toBe(0)
   })
 
   it('does not arm without Cud Chew', () => {
@@ -252,7 +252,7 @@ describe('Cycle 107 - SetCudChew (battle_script_commands.c:6028-6038, called at 
     expect(s.battlers[0]!.cudChewItem ?? null).toBeNull()
     expect(s.battlers[0]!.volatiles.abilityState[0]).toBe(0)
 
-    s.battlers[0]!.ateBerry = true
+    s.sides[0].ateBerry |= 1 << s.battlers[0]!.partyIndex
     setCudChew(s, 0, 'ITEM_SITRUS_BERRY', 0, deps)
     expect(s.battlers[0]!.cudChewItem).toBe('ITEM_SITRUS_BERRY')
     expect(s.battlers[0]!.volatiles.abilityState[0]).toBe(CUD_CHEW_SET_THIS_TURN)
@@ -261,7 +261,7 @@ describe('Cycle 107 - SetCudChew (battle_script_commands.c:6028-6038, called at 
   it('clears the whole state instead of re-arming while activating (a Cud Chew eat cannot chain)', () => {
     const s = battle([{ hp: 100, maxHp: 100, abilities: hasAbility('ABILITY_CUD_CHEW') }, {}], countingRng())
     const b = s.battlers[0]!
-    b.ateBerry = true
+    s.sides[0].ateBerry |= 1 << b.partyIndex
     b.cudChewItem = 'ITEM_ORAN_BERRY'
     b.volatiles.abilityState[0] = CUD_CHEW_ACTIVATING
     setCudChew(s, 0, 'ITEM_SITRUS_BERRY', 0, testDeps())

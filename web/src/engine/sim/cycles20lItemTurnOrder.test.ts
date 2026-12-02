@@ -587,7 +587,7 @@ describe('s20lb - Custap Berry is eaten before the first action, not at the move
     })
     const maxHp = s.state.battlers[0]!.mon.maxHp
     const hpBefore = s.state.battlers[0]!.mon.hp
-    s.state.battlers[0]!.ateBerry = true
+    s.state.sides[0].ateBerry |= 1 << s.state.battlers[0]!.partyIndex
     play(s, 'MOVE_CELEBRATE', 'MOVE_CELEBRATE')
     expect(s.state.battlers[0]!.mon.itemId).toBeNull()
     expect(s.state.battlers[0]!.mon.hp).toBe(hpBefore + Math.floor(maxHp / 3))

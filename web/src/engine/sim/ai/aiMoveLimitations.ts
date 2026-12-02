@@ -55,7 +55,8 @@ function isBelchPreventingMove(
   deps: AiDamageDeps,
 ): boolean {
   if (moveDataEntry?.effect !== 'EFFECT_BELCH') return false
-  if (state.battlers[battlerId]?.ateBerry) return false
+  const partyIndex = state.battlers[battlerId]?.partyIndex
+  if (partyIndex !== undefined && state.sides[battlerId & 1]!.ateBerry & (1 << partyIndex)) return false
   const itemId = state.battlers[battlerId]?.mon.itemId ?? null
   const pocket = itemId ? deps.dataContext.item(itemId)?.grouping ?? null : null
   return pocket !== 'POCKET_BERRIES' || isUnnerveAbilityOnOpposingSide(state, battlerId, deps.dataContext)
