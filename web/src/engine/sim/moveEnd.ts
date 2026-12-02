@@ -1653,17 +1653,6 @@ function handleDefenderMoveEndAbility(
   const target = state.battlers[targetId]
   if (!attacker || !target) return result
 
-  // Queues into pendingMoveEffect (abilities.cc:263-268 AbilityStatusEffect writes the single
-  // global gBattleScripting.moveEffect; battle_util.c:9011-9042 runs slots high-to-low so only
-  // the last firing hook's effect lands after the loop).
-  const queueOrApplyStatus = (effect: Parameters<typeof applyAbilityOnHitStatus>[1]): void => {
-    if (pendingMoveEffect) {
-      pendingMoveEffect.effect = effect
-    } else {
-      applyAbilityOnHitStatus(state, effect, attackerId, targetId, moveId, statusDeps, unmodelled, result)
-    }
-  }
-
   // Soul Linker (src/abilities.cc:4273-4285, ON_EITHER_ABILITY at :4282-4285). This is the defender
   // half: holder = target, opponent = attacker. BattleScript_AttackerSoulLinker
   // (data/battle_scripts_1.s:11467-11472) runs `healthbarupdate BS_ATTACKER; datahpupdate BS_ATTACKER;
