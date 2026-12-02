@@ -2068,6 +2068,10 @@ export function performSwitchAction(
     return unmodelled
   }
 
+  // HandleAction_Switch (battle_util.c:380): revert non-keepOnSwitch battle forms on the
+  // party record before switch-out; battler.mon stays as-is so Pursuit still sees the old species.
+  undoFormChange(state, battlerId & 1, battler.partyIndex, true, deps.dataContext)
+
   const party = state.sides[battlerId & 1].party
   const outgoingSlot = party[battler.partyIndex]
   if (outgoingSlot) {
