@@ -80,8 +80,10 @@
 //   CANCELLER_QUICK_GUARD Ported (:3272-3280) -- gProcessingExtraAttacks is never
 //                          set in the sim. Priority comes from the action's own
 //                          TurnOrderMoveView; with none supplied the check is skipped.
-//   CANCELLER_PSYCHIC_TERRAIN Unreachable -- field.statuses' PSYCHIC_TERRAIN bit
-//                          has no writer.
+//   CANCELLER_PSYCHIC_TERRAIN Ported (:3542-3551) -- gProcessingExtraAttacks is
+//                          never set in the sim. Priority comes from the action's
+//                          own TurnOrderMoveView; with none supplied the check is
+//                          skipped.
 //   CANCELLER_CONFUSED    Ported, except the self-hit's own damage (see below).
 //                          NOTE: this case's C SOURCE TEXT appears earlier in the
 //                          file than CANCELLER_PARALYSED/THAW/POWDER_*, but its
@@ -157,12 +159,13 @@ import {
   STATUS3_HEAL_BLOCK,
   STATUS3_IMPRISONED_OTHERS,
   STATUS_FIELD_GRAVITY,
+  STATUS_FIELD_PSYCHIC_TERRAIN,
   clearFlag,
   getCounter,
   hasFlag,
   setCounter,
 } from './constants'
-import { cancelMultiTurnMoves, isPowderImmune, isSoundMove, type StatusDeps } from './statusEffects'
+import { cancelMultiTurnMoves, isBattlerTerrainAffected, isPowderImmune, isSoundMove, type StatusDeps } from './statusEffects'
 import { isAbilityAliveOnOpposingSide } from './turn'
 import { isGravityActive, type GroundingContext } from './grounding'
 import { NO_GROUNDING } from './endTurn'
@@ -187,6 +190,7 @@ export const CANCEL_REASONS = [
   'BIDE',
   'SKY_DROP',
   'QUICK_GUARD',
+  'PSYCHIC_TERRAIN',
   'THROAT_CHOP',
   'POWDER',
   'POWDER_STATUS',
@@ -673,7 +677,31 @@ export function runAttackCanceller(
     return { cancelledBy: 'QUICK_GUARD', confusionSelfHitDamage: null }
   }
 
-  // CANCELLER_PSYCHIC_TERRAIN (:3542-3551) -- unreachable, see header.
+  // CANCELLER_PSYCHIC_TERRAIN, battle_util.c:3542-3551:
+  // BattleScript_MoveUsedPsychicTerrainPrevents (data/battle_scripts_1.s:10143-10146)
+  // jumps straight to MoveEnd with no attackstring and no ppreduce.
+  if (
+    !state.processingExtraAttacks &&
+    targetId !== null &&
+    moveView &&
+    (attackerId & 1) !== (targetId & 1)
+  ) {
+    if (!dataContext) {
+      unmodelled.push(
+        'CANCELLER_PSYCHIC_TERRAIN (battle_util.c:3542-3551): dataContext is required to evaluate isBattlerTerrainAffected',
+      )
+    } else if (
+      isBattlerTerrainAffected(state, targetId, STATUS_FIELD_PSYCHIC_TERRAIN, {
+        dataContext,
+        grounding: grounding ?? NO_GROUNDING,
+      }) &&
+      getMovePriority(state, attackerId, moveView, targetId) > 0
+    ) {
+      cancelMultiTurnMoves(attacker)
+      attacker.round.attackCancelled = true
+      return { cancelledBy: 'PSYCHIC_TERRAIN', confusionSelfHitDamage: null }
+    }
+  }
 
   // CANCELLER_CONFUSED, :3368-3399 (source order; enum value 20 -- see header).
   // :3372 -- REQUIRE(!gProcessingExtraAttacks)
