@@ -300,7 +300,7 @@ describe('Cycle s21ab: a carried Hell-mode party keeps its bonus-3 PP', () => {
       // Both player slots are on the field in a double, so the party needs enough
       // strength to win stage 1 and reach stage 2.
       const team: Team = [
-        defaultSet(data, 'SPECIES_SWAMPERT', 50, new Set()),
+        defaultSet(data, 'SPECIES_KYOGRE', 50, new Set()),
         {
           species: 'SPECIES_BLISSEY',
           level: 50,

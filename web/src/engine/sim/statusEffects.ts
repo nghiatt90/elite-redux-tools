@@ -14,8 +14,9 @@
 // - Sleep duration rule: include/constants/battle_config.h:56 (B_SLEEP_TURNS == GEN_7)
 // - Ability hook lists: data/v2.65beta/abilityHooks.json
 
-import type { BattleState, BattlerState } from './state'
+import { defaultStatStages, type BattleState, type BattlerState } from './state'
 import {
+  BATTLER_NONE,
   SIDE_STATUS_SAFEGUARD,
   STATUS1_ANY,
   STATUS1_BLEED,
@@ -766,7 +767,33 @@ export function releaseSkyDropTargets(state: BattleState, dropperId: number): vo
  * because the C runs FaintClearSetData for every faint whatever the damage
  * source.
  */
+/**
+ * FaintClearSetData's own-battler clears (battle_main.c:2951-2955, :2972-2977,
+ * :2981). Does NOT touch `status1` (cleared separately by Cmd_cleareffectsonfaint,
+ * battle_script_commands.c:3283-3288), `volatiles`/`round`/`turn`, or `choicedMove`
+ * (cleared by `clearBattlerLastTakenMove` in turn.ts).
+ */
+export function clearFaintedBattlerOwnState(state: BattleState, battlerId: number): void {
+  const battler = state.battlers[battlerId]
+  if (!battler) return
+  // battle_main.c:2951-2955
+  battler.mon.statStages = defaultStatStages()
+  battler.mon.status2 = 0
+  battler.statuses3 = 0
+  battler.statuses4 = 0
+  // battle_main.c:2972-2977, :2981
+  battler.lastMove = null
+  battler.lastLandedMove = null
+  battler.lastHitByType = null
+  battler.lastResultingMove = null
+  battler.lastPrintedMove = null
+  battler.lastHitBy = BATTLER_NONE
+  battler.sameMoveTurns = 0
+}
+
 export function clearFaintedBattlerCrossLinks(state: BattleState, battlerId: number): void {
+  // Own state is cleared before the cross-link loop (battle_main.c:2951-2955 vs :2957-2961).
+  clearFaintedBattlerOwnState(state, battlerId)
   // battle_main.c:2957-2961.
   for (let i = 0; i < state.battlersCount; i++) {
     const linked = state.battlers[i]
