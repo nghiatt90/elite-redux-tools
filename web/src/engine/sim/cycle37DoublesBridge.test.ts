@@ -548,10 +548,13 @@ describe('AI path (aiCalcDamage.ts)', () => {
     expect(aiDamage(doubles(ability('ABILITY_FRIEND_GUARD'), 0), TACKLE)).not.toBe(31)
   })
 
-  it('Mold Breaker suppresses Friend Guard on the AI path too: 62, not 31', () => {
+  it('Mold Breaker does NOT suppress Friend Guard on the AI path (31), while player path still suppresses it (61)', () => {
+    // GetAiLogicData (battle_ai_main.c:260) calls AI_CalcDamage (battle_ai_util.c:650-680)
+    // with HITMARKER_MOLD_BREAKER clear (ClearMiscTurnFlags, battle_util.c:727-730;
+    // IsSuppressed, battle_util.c:9254-9256), so Friend Guard still halves AI damage.
     const state = doubles(ability('ABILITY_FRIEND_GUARD'))
     state.battlers[0]!.mon.abilities = ability('ABILITY_MOLD_BREAKER')
-    expect(aiDamage(state, TACKLE)).toBe(62)
+    expect(aiDamage(state, TACKLE)).toBe(31)
     expect(playerDamage(state, TACKLE)).toBe(61)
   })
 })

@@ -216,6 +216,8 @@ export interface DamageCalcScenario {
    * absent means no alive partner, which is every singles scenario. Optional for the
    * same reason as targetCount. */
   defenderAllyAbilitySlots?: AbilitySlots | null
+  /** Set by AI_CalcDamage (battle_ai_main.c:260): HITMARKER_MOLD_BREAKER is clear when simulatedDmg is filled. */
+  aiMoldBreakerClear?: boolean
 }
 
 export interface DamageCalcResult {
@@ -762,7 +764,9 @@ function scenarioCritStageInputs(scenario: DamageCalcScenario): CritStageInputs 
   // (Battle Armor/Shell Armor) should really still apply. moveType/
   // hypotheticalTypeEffectiveness are null here (no specific type is in scope at
   // this call site) -- see OnMoldBreakerContext's own doc on that tradeoff.
-  const attackerHasMoldBreaker = computeAttackerHasMoldBreaker(attacker.abilitySlots, move.id, move.split ?? 'STATUS', null, null, true)
+  const attackerHasMoldBreaker = scenario.aiMoldBreakerClear
+    ? false
+    : computeAttackerHasMoldBreaker(attacker.abilitySlots, move.id, move.split ?? 'STATUS', null, null, true)
   // The onCrit DoesMoveMatchFlag grant scan needs both the declared base type and
   // the RESOLVED type (post-onMoveType); the latter is recomputed here because this
   // crit-stage pass runs outside calcInternal's own resolved-type scope.
@@ -1208,8 +1212,9 @@ function calcInternal(
   // -- a move's own ignoresAbility flag unconditionally forces Mold Breaker,
   // checked FIRST in the C before any ability-based onMoldBreaker check even
   // runs (order doesn't matter here since this is a plain OR).
-  const attackerHasMoldBreaker =
-    Boolean(move.flags.ignoresAbility) || computeAttackerHasMoldBreaker(attacker.abilitySlots, move.id, split, moveType, hypotheticalTypeEffectiveness, forceCrit)
+  const attackerHasMoldBreaker = scenario.aiMoldBreakerClear
+    ? false
+    : Boolean(move.flags.ignoresAbility) || computeAttackerHasMoldBreaker(attacker.abilitySlots, move.id, split, moveType, hypotheticalTypeEffectiveness, forceCrit)
   // Mold Breaker is a single, uniform flag for the whole hit regardless of WHICH
   // ability (if any) activated it -- once attackerHasMoldBreaker is true, the
   // hypothetical pass above (which forced it true) already IS the real value, no

@@ -327,6 +327,7 @@ function buildAiScenario(state: BattleState, moveId: string, attackerId: number,
     defenderUsedGlaiveRush: false,
     targetCount,
     defenderAllyAbilitySlots,
+    aiMoldBreakerClear: true,
   }
 
   return { move, scenario, maskedState, unmodelled }
