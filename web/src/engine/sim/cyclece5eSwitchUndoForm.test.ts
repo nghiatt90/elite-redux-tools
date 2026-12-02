@@ -156,7 +156,7 @@ describe('cyclece5e: UndoFormChange on switch-out & Flame Burst partner undoMega
       ]),
       opponentTrainer: trainer(
         [
-          foeMon('SPECIES_CHARIZARD', 'ABILITY_NONE', ['MOVE_FLAME_BURST']),
+          foeMon('SPECIES_CHARIZARD', 'ABILITY_NONE', ['MOVE_FLAME_BURST', 'MOVE_SPLASH']),
           foeMon('SPECIES_MUDKIP', 'ABILITY_NONE', ['MOVE_SPLASH']),
         ],
         { forcedDouble: true },
@@ -164,6 +164,23 @@ describe('cyclece5e: UndoFormChange on switch-out & Flame Burst partner undoMega
       rng: onesRng(),
     })
 
+    // Turn 1: Camerupt Mega-evolves via buildMoveAction (mega: true when canMegaEvolve).
+    stepTurn(
+      s,
+      buildMoveAction(s.state, data, 0, 'MOVE_SPLASH'),
+      buildMoveAction(s.state, data, 1, 'MOVE_SPLASH'),
+      {
+        2: buildMoveAction(s.state, data, 2, 'MOVE_SPLASH'),
+        3: buildMoveAction(s.state, data, 3, 'MOVE_SPLASH'),
+      },
+    )
+
+    expect(s.state.battlers[2]!.mon.speciesId).toBe('SPECIES_CAMERUPT_MEGA')
+    expect(s.state.sides[B_SIDE_PLAYER].party[1]!.speciesId).toBe('SPECIES_CAMERUPT_MEGA')
+    expect((s.state.mega.evolvedPartyIds[B_SIDE_PLAYER] ?? 0) & (1 << 1)).toBe(1 << 1)
+    expect(s.state.mega.playerBaseSpecies[1]).toBe('SPECIES_CAMERUPT')
+
+    // Turn 2: Flame Burst splash faints Mega Camerupt, triggering undoMegaEvolution.
     setHp(s, 2, 1)
 
     stepTurn(
@@ -180,6 +197,7 @@ describe('cyclece5e: UndoFormChange on switch-out & Flame Burst partner undoMega
     expect(s.state.sides[B_SIDE_PLAYER].party[1]!.speciesId).toBe('SPECIES_CAMERUPT')
     expect(s.state.sides[B_SIDE_PLAYER].party[1]!.hp).toBe(0)
     expect((s.state.mega.evolvedPartyIds[B_SIDE_PLAYER] ?? 0) & (1 << 1)).toBe(0)
+    expect(s.state.mega.playerBaseSpecies[1]).toBe('SPECIES_CAMERUPT')
   })
 
   it('4. negative control: opponent-side Mega partner fainted by Flame Burst splash does not trigger undoMegaEvolution or touch playerBaseSpecies', () => {
