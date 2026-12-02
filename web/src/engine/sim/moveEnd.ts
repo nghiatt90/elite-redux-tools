@@ -6780,6 +6780,15 @@ export interface MoveEndBookkeepingContext {
   fainted?: number[]
   /** Run Case 30 (MOVEEND_CLEAR_BITS) here. runMoveEnd passes false: it runs Case 30 itself, after cases 19-29 that read these bits. Default true (paths that skip the rest of the ladder). */
   clearBits?: boolean
+  /**
+   * Run `RecordLastUsedMoveBy` (case 21's last statement, battle_script_commands.c:4820) here. Default
+   * true: this helper is the whole move-end walk for status moves, misses, failures and canceller paths,
+   * all of which reach `goto BattleScript_MoveEnd` (data/battle_scripts_1.s:2883-2885) and so case 21.
+   * Callers that walk the ladder themselves and record at the real case-21 slot must pass false:
+   * runMoveEnd (its own record is at case 21, and its `FIRST`/`SPREAD_PASS` slices return before it) and
+   * the Future Sight tail (a `moveendfromto ... MOVEEND_UPDATE_LAST_MOVES` that stops at case 17).
+   */
+  recordLastUsedMove?: boolean
 }
 
 /**
@@ -7001,7 +7010,15 @@ export function runMoveEndBookkeeping(ctx: MoveEndBookkeepingContext): void {
     state.lastTakenMoveFrom[targetId][attackerId] = chosenMoveId
   }
 
-  // 3. Case 30: MOVEEND_CLEAR_BITS (battle_script_commands.c:4934-4957)
+  // 3. Case 21: MOVEEND_NEXT_TARGET's `RecordLastUsedMoveBy(gBattlerAttacker, gCurrentMove)`
+  // (battle_script_commands.c:4820). In singles the doubles second-target branch above it never
+  // returns, so every walk of `moveendall` reaches this write. The direct callers of this helper
+  // (status moves, misses, canceller/failure paths) stop here, exactly where that `goto` lands.
+  if (ctx.recordLastUsedMove ?? true) {
+    recordLastUsedMoveBy(state, attackerId, currentMoveId)
+  }
+
+  // 4. Case 30: MOVEEND_CLEAR_BITS (battle_script_commands.c:4934-4957)
   if (ctx.clearBits ?? true) {
     applyMoveEndClearBits(state, attackerId, targetId, currentMoveId, deps, noEffect)
   }
@@ -7745,6 +7762,9 @@ export function runMoveEnd(ctx: MoveEndContext): MoveEndOutcome {
     obeys: true,
     fainted,
     clearBits: false,
+    // runMoveEnd records at the real case-21 slot below; this call is only cases 17/18 and must not
+    // duplicate it (FIRST and SPREAD_PASS slices return before case 21 themselves).
+    recordLastUsedMove: false,
   })
 
   }

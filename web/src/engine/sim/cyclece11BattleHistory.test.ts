@@ -190,23 +190,79 @@ describe('cyclece11 - numeric MoveEnum ids and the BattleHistory writers', () =>
     expect(history.usedMoves[1]).toEqual([null, null, null, null])
   })
 
-  it('6. a fully-paralysed player action is cancelled before move-end and records no moveHistory (sim path)', () => {
+  it('6. a fully-paralysed player action still records moveHistory: its cancel script reaches moveendall', () => {
     const s = makeSession({ playerMoves: ['MOVE_TACKLE'], foeMoves: ['MOVE_SPLASH'] })
     const history = s.state.battleHistory
 
     s.state.battlers[0]!.mon.status1 |= STATUS1_PARALYSIS
     // random16()=0 -> CANCELLER_PARALYSED's `Random() % 4 == 0` fires, so the move
-    // is cancelled in Cmd_attackcanceler and never reaches the move-end ladder.
+    // is cancelled in Cmd_attackcanceler and never deals damage.
     s.state.rng = { random16: () => 0 }
 
     stepTurn(s, playerAction(s, 'MOVE_TACKLE'), foeAction(s, 'MOVE_SPLASH'))
-    // The sim's cancellation path returns from runMovePipeline before runMoveEnd,
-    // so recordLastUsedMoveBy never runs for the player. (The C's cancel scripts
-    // reach BattleScript_MoveEnd's moveendall and would record it; see REPORT.md.)
-    expect(history.moveHistory[0]).toEqual([null, null, null])
-    expect(history.moveHistoryIndex[0]).toBe(0)
+    // BattleScript_MoveUsedIsParalyzed jumps to BattleScript_MoveEnd
+    // (data/battle_scripts_1.s:8700-8706), whose `moveendall` (:2883-2885) walks
+    // Cmd_moveend through case 21 and runs
+    // `RecordLastUsedMoveBy(gBattlerAttacker, gCurrentMove)` (battle_script_commands.c:4820).
+    expect(history.moveHistory[0]![1]).toBe('MOVE_TACKLE')
+    expect(history.moveHistoryIndex[0]).toBe(1)
     // The foe still acted and recorded its own move.
     expect(history.moveHistory[1]![1]).toBe('MOVE_SPLASH')
+  })
+
+  it('8. a handled status move (Swords Dance) records through the moveendall tail, exactly once', () => {
+    const s = makeSession({ playerMoves: ['MOVE_SWORDS_DANCE', 'MOVE_TACKLE'], foeMoves: ['MOVE_SPLASH'] })
+    const history = s.state.battleHistory
+
+    stepTurn(s, playerAction(s, 'MOVE_SWORDS_DANCE'), foeAction(s, 'MOVE_SPLASH'))
+    // A handled status move's script ends in `goto BattleScript_MoveEnd`
+    // (e.g. BattleScript_EffectStatChanges, data/battle_scripts_1.s:2881-2885), so the
+    // `moveendall` walk reaches case 21's RecordLastUsedMoveBy (:4820).
+    expect(history.moveHistory[0]![1]).toBe('MOVE_SWORDS_DANCE')
+    expect(history.moveHistoryIndex[0]).toBe(1)
+    expect(history.moveHistory[1]![1]).toBe('MOVE_SPLASH')
+    expect(history.moveHistoryIndex[1]).toBe(1)
+  })
+
+  it('9. an accuracy miss of a single-hit move records: BattleScript_MoveMissed also reaches moveendall', () => {
+    const s = makeSession({ playerMoves: ['MOVE_HYDRO_PUMP', 'MOVE_TACKLE'], foeMoves: ['MOVE_SPLASH'] })
+    const history = s.state.battleHistory
+
+    // Hydro Pump's accuracy is below 100, so `Random() % 100 >= accuracy` misses when the
+    // draw is 99 (battle_script_commands.c:1433). The miss jumps to
+    // BattleScript_MoveMissed -> `goto BattleScript_MoveEnd`
+    // (data/battle_scripts_1.s:3092-3101), whose `moveendall` (:2883-2885) records at :4820.
+    s.state.rng = { random16: () => 99 }
+    const foeHpBefore = s.state.battlers[1]!.mon.hp
+
+    stepTurn(s, playerAction(s, 'MOVE_HYDRO_PUMP'), foeAction(s, 'MOVE_SPLASH'))
+    // Confirms the action really missed rather than landing and recording some other way.
+    expect(s.state.battlers[1]!.mon.hp).toBe(foeHpBefore)
+    expect(history.moveHistory[0]![1]).toBe('MOVE_HYDRO_PUMP')
+    expect(history.moveHistoryIndex[0]).toBe(1)
+    // Recorded once, not once for the miss report and again from a tail.
+    expect(history.moveHistory[0]![2]).toBeNull()
+    expect(history.moveHistoryIndex[1]).toBe(1)
+  })
+
+  it('10. a preFail move (Fake Out on turn 2) records through BattleScript_ButItFailed', () => {
+    const s = makeSession({ playerMoves: ['MOVE_FAKE_OUT', 'MOVE_TACKLE'], foeMoves: ['MOVE_SPLASH'] })
+    const history = s.state.battleHistory
+
+    // Turn 1: Fake Out would be legal, so use Tackle and burn the first-turn flag.
+    stepTurn(s, playerAction(s, 'MOVE_TACKLE'), foeAction(s, 'MOVE_SPLASH'))
+    expect(history.moveHistoryIndex[0]).toBe(1)
+    expect(history.moveHistory[0]![1]).toBe('MOVE_TACKLE')
+
+    // Turn 2: Cmd_jumpifnotfirstturn fails (battle_script_commands.c:9439-9446), so the
+    // script jumps to BattleScript_ButItFailedAtkStringPpReduce -> BattleScript_MoveEnd
+    // (data/battle_scripts_1.s:5938-5945); `moveendall` (:2883-2885) records at :4820.
+    const foeHpBefore = s.state.battlers[1]!.mon.hp
+    stepTurn(s, playerAction(s, 'MOVE_FAKE_OUT'), foeAction(s, 'MOVE_SPLASH'))
+    // A landed Fake Out would have damaged the foe; unchanged HP proves the preFail gate fired.
+    expect(s.state.battlers[1]!.mon.hp).toBe(foeHpBefore)
+    expect(history.moveHistory[0]![2]).toBe('MOVE_FAKE_OUT')
+    expect(history.moveHistoryIndex[0]).toBe(2)
   })
 
   it('7. a revealed move slot feeds a nonzero AI estimate; an unrevealed (blanked) slot estimates 0', () => {

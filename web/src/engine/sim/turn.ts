@@ -289,6 +289,7 @@ import {
 import { runBattleEvents } from './battleEvents'
 import { runLegacyPostHit, runLegacyPreHit } from './hitScripts'
 import { SOUNDPROOF_ABILITIES } from './ai/aiAbilityHelpers'
+import { recordLastUsedMoveBy } from './ai/aiHistory'
 import { getBattlerBattleMoveTargetFlags } from './moveTargetFlags'
 
 /**
@@ -3072,6 +3073,11 @@ export function executeAction(
             deps.dataContext.move(performedMove.id),
             cancelFainted,
           )
+    // Every canceller script jumps to BattleScript_MoveEnd (the list above), whose `moveendall`
+    // (data/battle_scripts_1.s:2883-2885) walks Cmd_moveend through case 21 and runs
+    // `RecordLastUsedMoveBy(gBattlerAttacker, gCurrentMove)` (battle_script_commands.c:4820).
+    // This branch returns before runMoveEnd, so record it here; it is the action's only write.
+    recordLastUsedMoveBy(state, battlerId, performedMove.id)
     return {
       turnOrderIndex: index,
       battlerId,
@@ -5840,6 +5846,9 @@ function runFutureSightCountdown(
       obeys: true,
       fainted,
       clearBits: false,
+      // The tail is `moveendfromto MOVEEND_ITEM_EFFECTS_ALL, MOVEEND_UPDATE_LAST_MOVES` (cases 14-17),
+      // which stops before case 21's RecordLastUsedMoveBy, so this partial walk must not record.
+      recordLastUsedMove: false,
     })
     if (fainted.length > 0) replaceFainted()
   }
