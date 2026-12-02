@@ -13174,7 +13174,7 @@ export function applySecondaryMoveEffects(
           if (partner.mon.hp === 0) {
             state.sides[partnerId & 1].faintedCount++
             // FaintClearSetData, battle_main.c:2957-2962 (wrap) and :3009-3017 (Sky Drop).
-            clearFaintedBattlerCrossLinks(state, partnerId)
+            clearFaintedBattlerCrossLinks(state, partnerId, deps.dataContext)
           }
         }
       }

@@ -228,6 +228,7 @@ import { battlerHasAbility } from '../abilities/dispatch'
 import { isHealingBlocked, isMagicGuardProtected, type EndTurnEffectResult } from './endTurn'
 import { computeBattleOutcome, syncPartyHp } from './outcome'
 import { clearFaintedBattlerCrossLinks } from './statusEffects'
+import { undoMegaEvolution } from './formChange'
 import { dispatchOnTerrainChange, dispatchOnWeatherChange } from './onWeather'
 import {
   hasFlag,
@@ -482,7 +483,14 @@ function sortBattlersBySpeed(state: BattleState, ctx: TurnOrderContext, statStag
 }
 
 /** One residual weather-damage HP change, applied and recorded in `order`. */
-function applyWeatherDamage(state: BattleState, battlerId: number, battler: BattlerState, effect: 'SANDSTORM' | 'HAIL', results: EndTurnEffectResult[]): void {
+function applyWeatherDamage(
+  state: BattleState,
+  battlerId: number,
+  battler: BattlerState,
+  effect: 'SANDSTORM' | 'HAIL',
+  results: EndTurnEffectResult[],
+  dataContext: SimDataContext,
+): void {
   const dmg = Math.max(1, Math.trunc(battler.mon.maxHp / 16))
   const next = Math.max(0, battler.mon.hp - dmg)
   battler.mon.hp = next
@@ -491,7 +499,10 @@ function applyWeatherDamage(state: BattleState, battlerId: number, battler: Batt
   if (fainted) {
     state.sides[battlerId & 1].faintedCount++
     // FaintClearSetData, battle_main.c:2957-2962 (wrap) and :3009-3017 (Sky Drop).
-    clearFaintedBattlerCrossLinks(state, battlerId)
+    clearFaintedBattlerCrossLinks(state, battlerId, dataContext)
+    if ((battlerId & 1) === B_SIDE_PLAYER) {
+      undoMegaEvolution(state, B_SIDE_PLAYER, battler.partyIndex, dataContext)
+    }
   }
   results.push({ battlerId, effect, hpChange: -dmg, fainted })
 }
@@ -661,7 +672,7 @@ export function runFieldEndTurnEffects(
         if (!weatherOk) continue
         if (isMagicGuardProtected(state, battler)) continue
         if (isSandImmune(state, battler, dataContext)) continue
-        applyWeatherDamage(state, battlerId, battler, 'SANDSTORM', results)
+        applyWeatherDamage(state, battlerId, battler, 'SANDSTORM', results, dataContext)
         if (outcomeStopsLoop(state)) break
       }
     }
@@ -699,7 +710,7 @@ export function runFieldEndTurnEffects(
         if (!weatherOk) continue
         if (isMagicGuardProtected(state, battler)) continue
         if (isHailImmune(state, battler, dataContext)) continue
-        applyWeatherDamage(state, battlerId, battler, 'HAIL', results)
+        applyWeatherDamage(state, battlerId, battler, 'HAIL', results, dataContext)
         if (outcomeStopsLoop(state)) break
       }
     }
@@ -889,7 +900,10 @@ export function runFieldEndTurnEffects(
       if (fainted) {
         state.sides[battlerId & 1].faintedCount++
         // FaintClearSetData, battle_main.c:2957-2962 (wrap) and :3009-3017 (Sky Drop).
-        clearFaintedBattlerCrossLinks(state, battlerId)
+        clearFaintedBattlerCrossLinks(state, battlerId, dataContext)
+        if ((battlerId & 1) === B_SIDE_PLAYER) {
+          undoMegaEvolution(state, B_SIDE_PLAYER, battler.partyIndex, dataContext)
+        }
       }
       results.push({ battlerId, effect: 'TOXIC_TERRAIN', hpChange: -dmg, fainted })
       if (outcomeStopsLoop(state)) break

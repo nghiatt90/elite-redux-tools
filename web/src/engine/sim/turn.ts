@@ -150,7 +150,7 @@ import { lookupAbility } from '../abilities/registry'
 import { battlerHasAbility, type AbilitySlots } from '../abilities/dispatch'
 import type { CancelReason } from './attackCanceller'
 import { runAttackCanceller } from './attackCanceller'
-import { clearBattlerLastTakenMove, createFieldBeganThisTurn, createRoundState, createSideBeganThisTurn, createTurnState, createVolatileBeganThisTurn } from './create'
+import { createFieldBeganThisTurn, createRoundState, createSideBeganThisTurn, createTurnState, createVolatileBeganThisTurn } from './create'
 import type { EndTurnEffectResult } from './endTurn'
 import { canBattlerHeal, isMagicGuardProtected, runEndTurnEffects, strikeoutClearFlags } from './endTurn'
 import { runFieldEndTurnEffects } from './fieldEndTurn'
@@ -1710,13 +1710,17 @@ export function applyDamage(
     // reached from cleareffectsonfaint in BattleScript_FaintAttacker/FaintTarget.
     // Callers that still read target status2/statuses3/statStages (Destiny Bond,
     // Grudge, Spectral Thief) before the faint script runs pass deferFaintClear.
-    if (!deferFaintClear) clearFaintedBattlerCrossLinks(state, battlerId)
+    if (!deferFaintClear) {
+      clearFaintedBattlerCrossLinks(state, battlerId, deps?.dataContext)
+      if ((battlerId & 1) === B_SIDE_PLAYER && deps?.dataContext) {
+        undoMegaEvolution(state, B_SIDE_PLAYER, battler.partyIndex, deps.dataContext)
+      }
+    }
     // gFaintedMonCount[side], battle.h:1002 -- the count Soul Harvest and
     // Supreme Overlord read.
     state.sides[battlerId & 1].faintedCount++
     // Cmd_tryfaintmon (src/battle_script_commands.c:3238, 3242): retaliateTimer set to 2 on faint
     state.sides[battlerId & 1].timers.retaliateTimer = 2
-    clearBattlerLastTakenMove(state, battlerId)
     if (deps) latchRecurringNightmareOnFaint(state, battlerId, deps)
   }
   syncPartyHp(state, battlerId)
@@ -2586,7 +2590,10 @@ function runPursuitPreSwitchHit(
     applyDamage(state, attackerId, bondHp, fainted, deps)
   }
   if (switcherHpBefore > 0 && switcher?.mon.hp === 0) {
-    clearFaintedBattlerCrossLinks(state, switcherId)
+    clearFaintedBattlerCrossLinks(state, switcherId, deps.dataContext)
+    if ((switcherId & 1) === B_SIDE_PLAYER) {
+      undoMegaEvolution(state, B_SIDE_PLAYER, switcher.partyIndex, deps.dataContext)
+    }
   }
 
   return { damage: targetDamage, fainted }
@@ -3077,6 +3084,17 @@ export function executeAction(
       statusApplied: cancelDispatch.statusApplied,
       unmodelled,
       fainted: cancelFainted,
+    }
+  }
+
+  let deferredPreFaintClear = false
+  const flushDeferredPreFaintClear = (): void => {
+    if (!deferredPreFaintClear) return
+    deferredPreFaintClear = false
+    clearFaintedBattlerCrossLinks(state, battlerId, deps.dataContext)
+    const atk = state.battlers[battlerId]
+    if ((battlerId & 1) === B_SIDE_PLAYER && atk) {
+      undoMegaEvolution(state, B_SIDE_PLAYER, atk.partyIndex, deps.dataContext)
     }
   }
 
@@ -4113,15 +4131,15 @@ export function executeAction(
     // data/battle_scripts_1.s:3492-3499; BattleScript_EffectMindBlown, :3536-3548), so a miss or a Protect still costs it.
     const preFainted: number[] = []
     let preAttackerDamage = 0
-    let deferredPreFaintClear = false
     if (moveEffect === 'EFFECT_EXPLOSION' && !state.processingExtraAttacks) {
       // Cmd_faintifabilitynotdamp / Cmd_setatkhptozero (battle_script_commands.c:9217-9238):
       // sets hp = 0 before accuracycheck, while FaintClearSetData only runs later in tryfaintmon
-      // (data/battle_scripts_1.s:3497-3511), so accuracycheck still reads attacker's statStages.
+      // BS_ATTACKER after the target loop / on miss (data/battle_scripts_1.s:3526, :3535), so
+      // damagecalc / accuracycheck still read attacker's round counters and statStages.
       preAttackerDamage = attackerBattler.mon.hp
       const preLen = preFainted.length
       applyDamage(state, battlerId, attackerBattler.mon.hp, preFainted, deps, undefined, false, true)
-      deferredPreFaintClear = preFainted.length > preLen
+      if (preFainted.length > preLen) deferredPreFaintClear = true
     } else if (moveEffect === 'EFFECT_MIND_BLOWN') {
       // jumpifabilityflag ROCK_HEAD / jumpifmagicguard skip dmg_1_2_attackerhp (maxHP / 2)
       if (!attackerIsRecoilImmune(state, attackerBattler, battlerId, deps)) {
@@ -4297,10 +4315,6 @@ export function executeAction(
       // A blocked move's script reaches BattleScript_MoveEnd (e.g. BattleScript_EffectHit's
       // JumpIfMoveAffectedByProtect target, data/battle_scripts_1.s:2861-2885), so MOVEEND_ABILITIES
       // (case 5, battle_script_commands.c:4527-4531) runs before the case 9/17 bookkeeping.
-      if (deferredPreFaintClear) {
-        deferredPreFaintClear = false
-        clearFaintedBattlerCrossLinks(state, battlerId)
-      }
       const protectDispatch = dispatchDefenderMoveEnd(currentTargetId, currentMove.id, currentChosenMoveId, moveData, preFainted)
       runMoveEndBookkeeping({
         state,
@@ -4370,11 +4384,6 @@ export function executeAction(
       ? false
       : tryAnticipationMiss(state, battlerId, currentTargetId, currentMove.id, accResult.accuracy, deps, unmodelled) ||
         state.rng.random16() % 100 >= accResult.accuracy
-
-    if (deferredPreFaintClear) {
-      deferredPreFaintClear = false
-      clearFaintedBattlerCrossLinks(state, battlerId)
-    }
 
     // Cmd_clearsemiinvulnerablebit (src/battle_script_commands.c:11568-11571)
     // Cleared on both hit and miss paths: BattleScript_SemiInvulnerableTryHit (:5889) and BattleScript_SemiInvulnerableMiss (:5893).
@@ -4923,7 +4932,10 @@ export function executeAction(
     // Grudge, and seteffectwithchance (BattleScript_EffectHit, data/battle_scripts_1.s:2880-2882),
     // before BattleScript_MoveEnd / post-hit scripts (e.g. Eerie Spell, :4815-4816).
     if (targetHpBefore > 0 && targetBattler?.mon.hp === 0) {
-      clearFaintedBattlerCrossLinks(state, currentTargetId)
+      clearFaintedBattlerCrossLinks(state, currentTargetId, deps.dataContext)
+      if ((currentTargetId & 1) === B_SIDE_PLAYER) {
+        undoMegaEvolution(state, B_SIDE_PLAYER, targetBattler.partyIndex, deps.dataContext)
+      }
     }
 
     // BattleScript_EffectNaturalGift (data/battle_scripts_1.s:3067-3068): `jumpifmovehadnoeffect; removeitem BS_ATTACKER` -- the berry
@@ -5237,7 +5249,10 @@ export function executeAction(
   }
 
   const first = runMovePipeline(performedMove, performedMove, firstTargetId, false)
-  if (!spreadLoopMove) return first
+  if (!spreadLoopMove) {
+    flushDeferredPreFaintClear()
+    return first
+  }
   let current = first
 
   const passes: ActionOutcomeTarget[] = []
@@ -5315,6 +5330,10 @@ export function executeAction(
     allFainted.push(...current.fainted)
     if (current.attackerDamage !== null) allAttackerDamage = (allAttackerDamage ?? 0) + current.attackerDamage
   }
+
+  // BattleScript_EffectExplosion (data/battle_scripts_1.s:3526, :3535): tryfaintmon BS_ATTACKER
+  // runs once after the target loop finishes.
+  flushDeferredPreFaintClear()
 
   // Cases 22-30 of Cmd_moveend, ONCE (:4782-4822). Every pass that still had a target reset moveendState to 0 and re-entered
   // the effect script (:4809-4814), so recoil (:4457-4517), Life Orb / Shell Bell (:4823-4827, battle_util.c:6066-6124),

@@ -15,6 +15,7 @@
 // - Ability hook lists: data/v2.65beta/abilityHooks.json
 
 import { defaultStatStages, type BattleState, type BattlerState } from './state'
+import { clearBattlerLastTakenMove, createRoundState, createVolatileState } from './create'
 import {
   BATTLER_NONE,
   SIDE_STATUS_SAFEGUARD,
@@ -768,12 +769,17 @@ export function releaseSkyDropTargets(state: BattleState, dropperId: number): vo
  * source.
  */
 /**
- * FaintClearSetData's own-battler clears (battle_main.c:2951-2955, :2972-2977,
- * :2981). Does NOT touch `status1` (cleared separately by Cmd_cleareffectsonfaint,
- * battle_script_commands.c:3283-3288), `volatiles`/`round`/`turn`, or `choicedMove`
- * (cleared by `clearBattlerLastTakenMove` in turn.ts).
+ * FaintClearSetData's own-battler clears (battle_main.c:2951-2955, :2967-2970,
+ * :2972-2986, :2990, :2992-2996, :3000-3005). Does NOT touch `status1` (cleared
+ * separately by Cmd_cleareffectsonfaint, battle_script_commands.c:3283-3288),
+ * `gBattleResources->flags`, `UndoFormChange`, or `UndoMegaEvolution` (called by
+ * player-side faint sites that have `formChange` without an import cycle).
  */
-export function clearFaintedBattlerOwnState(state: BattleState, battlerId: number): void {
+export function clearFaintedBattlerOwnState(
+  state: BattleState,
+  battlerId: number,
+  dataContext?: SimDataContext,
+): void {
   const battler = state.battlers[battlerId]
   if (!battler) return
   // battle_main.c:2951-2955
@@ -781,6 +787,9 @@ export function clearFaintedBattlerOwnState(state: BattleState, battlerId: numbe
   battler.mon.status2 = 0
   battler.statuses3 = 0
   battler.statuses4 = 0
+  // battle_main.c:2967-2970 (`createVolatileState` sets `isFirstTurn = 2`)
+  battler.volatiles = createVolatileState()
+  battler.round = createRoundState()
   // battle_main.c:2972-2977, :2981
   battler.lastMove = null
   battler.lastLandedMove = null
@@ -789,11 +798,37 @@ export function clearFaintedBattlerOwnState(state: BattleState, battlerId: numbe
   battler.lastPrintedMove = null
   battler.lastHitBy = BATTLER_NONE
   battler.sameMoveTurns = 0
+  // battle_main.c:2980, :2982-2986, :2992-2996
+  clearBattlerLastTakenMove(state, battlerId)
+  // battle_main.c:2990
+  if (state.stickyWebUser === battlerId) state.stickyWebUser = 0xff
+  // battle_main.c:3000-3002
+  const speciesData = dataContext?.species(battler.mon.speciesId)
+  if (speciesData) {
+    battler.mon.types = [
+      speciesData.types[0] ?? 'MYSTERY',
+      speciesData.types[1] ?? speciesData.types[0] ?? 'MYSTERY',
+      'MYSTERY',
+    ]
+  }
+  // battle_main.c:3004-3005 -> battle_ai_util.c:476-480, :502
+  state.battleHistory.usedMoves[battlerId]?.fill(null)
+  state.battleHistory.moveHistory[battlerId]?.fill(null)
+  if (battlerId < state.battleHistory.moveHistoryIndex.length) {
+    state.battleHistory.moveHistoryIndex[battlerId] = 0
+  }
+  if (battlerId < state.battleHistory.itemEffects.length) {
+    state.battleHistory.itemEffects[battlerId] = 0
+  }
 }
 
-export function clearFaintedBattlerCrossLinks(state: BattleState, battlerId: number): void {
+export function clearFaintedBattlerCrossLinks(
+  state: BattleState,
+  battlerId: number,
+  dataContext?: SimDataContext,
+): void {
   // Own state is cleared before the cross-link loop (battle_main.c:2951-2955 vs :2957-2961).
-  clearFaintedBattlerOwnState(state, battlerId)
+  clearFaintedBattlerOwnState(state, battlerId, dataContext)
   // battle_main.c:2957-2961.
   for (let i = 0; i < state.battlersCount; i++) {
     const linked = state.battlers[i]
