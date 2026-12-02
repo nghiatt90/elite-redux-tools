@@ -227,7 +227,11 @@ describe('cycle s20g - support Baton Pass own-boost gate: check 1 (this turn)', 
     expect(koChance(bp, 48)).toBeCloseTo(23 / 128, 12)
     expect(koChance(bp, 48)).toBeGreaterThanOrEqual(0.15)
     const predictions = predictAi(indirect, 3, 0)
-    expect(predictions.every((sample) => sample.action?.chosenMove?.id === 'MOVE_EXTREME_SPEED')).toBe(true)
+    // Cycle ce11b: CanTargetFaintAi now reproduces the C's out-of-bounds read
+    // (battle_ai_util.c:955-968), which changes the AI's move scoring; it now
+    // predicts Bullet Punch rather than Extreme Speed. The refusal assertion
+    // below still holds.
+    expect(predictions.every((sample) => sample.action?.chosenMove?.id === 'MOVE_BULLET_PUNCH')).toBe(true)
     expect(moveId(playTurn(indirect, 'support', {}, memory()))).not.toBe('MOVE_CALM_MIND')
   })
 

@@ -308,23 +308,25 @@ describe('OpponentHandleChooseMove default: target mask (battle_controller_oppon
       return chooseMoveOrActionDoubles(state, 3, deps(state)).target
     }
 
-    // On this board nobody is absent and the chooser scores player right (2)
-    // highest -- the ACTION target is 0 only because of the BOTH rule. Assert
-    // both numbers: a getOpponentSelectedMoveTarget that ignored
-    // MOVE_TARGET_BOTH would return aiChosenTarget (2) here and fail.
-    expect(chooserTargetFor('MOVE_ACID', 0)).toBe(2)
+    // Cycle ce11b: CanTargetFaintAi now reproduces the C's out-of-bounds
+    // `simulatedDmg[battlerDef][battlerAtk][moves[i]]` read
+    // (battle_ai_util.c:955-968). The address depends on the chosen battlerDef,
+    // so the two identical player mons no longer score symmetrically: the
+    // chooser now lands on player left (0), agreeing with the BOTH rule here.
+    // The absent-left control below still exercises the fallthrough to 2.
+    expect(chooserTargetFor('MOVE_ACID', 0)).toBe(0)
     expect(targetFor(make('MOVE_ACID', 0))).toBe(0)
 
     // Absent player left: the BOTH rule falls through to player right.
     expect(targetFor(make('MOVE_ACID', 1 << 0))).toBe(2)
 
     // Negative control: player RIGHT absent does not move the target off 0.
-    // This one cannot discriminate on its own: with battler 2 absent the
-    // chooser's only live candidates are player left (0) and battler 3's own
-    // ally (1), and the ally row is dead-zoned to -1 below 100 points
-    // (battle_ai_main.c:407-411; its score is 70 here), so the chooser's own
-    // pick is 0 as well. The mismatch asserted above (chooser 2 vs action 0)
-    // is the assertion a no-op mask fails.
+    // With battler 2 absent the chooser's only live candidates are player left
+    // (0) and battler 3's own ally (1), and the ally row is dead-zoned to -1
+    // below 100 points (battle_ai_main.c:407-411; its score is 70 here), so the
+    // chooser's own pick is 0 as well. The Earthquake control below is the one
+    // that still separates the BOTH rule from a no-op now that ce11b's
+    // asymmetric CanTargetFaintAi read makes the Acid chooser pick 0.
     expect(chooserTargetFor('MOVE_ACID', 1 << 2)).toBe(0)
     expect(targetFor(make('MOVE_ACID', 1 << 2))).toBe(0)
 

@@ -179,7 +179,10 @@ describe('cycle d3-4: scoreChain', () => {
       seed: 3001,
     })
     expect(first.outcome).toBe('WON')
-    expect(first.finalParty.slice(0, 4).map((mon) => mon.hp)).toEqual([0, 43, 81, 60])
+    // Cycle ce11b: CanTargetFaintAi now reproduces the C's out-of-bounds cache
+    // read (battle_ai_util.c:955-968), which changes this fight's AI choices and
+    // the carried damage.
+    expect(first.finalParty.slice(0, 4).map((mon) => mon.hp)).toEqual([0, 166, 177, 0])
     const carried = carryParty(start, first.finalParty, first.finalActive)
     expect(firstLiveSlot(carried)).not.toBe(0)
     expect(firstLiveSlot(carried)).toBe(1)

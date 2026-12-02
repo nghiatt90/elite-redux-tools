@@ -97,7 +97,18 @@ describe('real session', () => {
   // admission, so it keeps this gate test's coverage intact.
   it('MINION_CONTROL raises an id-less gap note: unattributed, uncovered without an allowance, covered by the seeded list', () => {
     const data = loadSimData()
-    const trainer = data.trainersById.get('TRAINER_SAWYER_1')!
+    const baseTrainer = data.trainersById.get('TRAINER_SAWYER_1')!
+    // Cycle ce11b: CanTargetFaintAi now reproduces the C's out-of-bounds read
+    // (battle_ai_util.c:955-968), so the session's old conditional scoring path no
+    // longer calls CanTargetFaintAiWithMod for this fixture. Give the AI lead a
+    // pivot move: ShouldPivot (battle_ai_util.c:1010-1023) calls
+    // CanTargetFaintAiWithMod unconditionally on its else branch, which computes
+    // the Minion-Control player's move through aiCalcDamage and raises the
+    // id-less note this test audits.
+    const trainer = {
+      ...baseTrainer,
+      parties: { ...baseTrainer.parties, elite: baseTrainer.parties.elite.map((m, i) => (i === 0 ? { ...m, moves: ['MOVE_U_TURN', ...m.moves.slice(1)] } : m)) },
+    }
     const collect = (abilityId: string, seed: number): Set<string> => {
       const notes = new Set<string>()
       const party = buildPlayerParty(

@@ -902,16 +902,20 @@ describe('move-effect switch -- representative case-by-case coverage', () => {
     const result = aiCheckViability(s, 0, 1, 'MOVE_LOCK_ON', 100, withOhko)
     expect(result.score).toBe(103)
   })
-  it('EFFECT_DESTINY_BOND rewards +3 when the AI goes first and would otherwise faint', () => {
+  it('EFFECT_DESTINY_BOND: CanTargetFaintAi\'s OOB read is 0 for the default Tackle target, so neither the +3 nor the -20 fires', () => {
     // Destiny Bond's own condition (`GetWhoStrikesFirst==0 && CanTargetFaintAi`)
-    // shares its second half with the pre-switch "player can KO a status move
-    // user" -20 penalty, so BOTH scenarios below carry that -20; only speed
-    // (who goes first) differs, isolating Destiny Bond's own +3.
+    // and the pre-switch "player can KO a status move user" -20 both read
+    // CanTargetFaintAi(battlerDef, battlerAtk). The C indexes
+    // `simulatedDmg[battlerDef][battlerAtk][moves[i]]` (battle_ai_util.c:962),
+    // and both battlers default to Tackle (MoveEnum id 33), whose d=3 cube row
+    // is never filled -> 0. So canFaint is FALSE and only the speed order
+    // differs in name; both scores are the plain 100.
     const aiFirst = state({ rawStats: { atk: 100, def: 90, spatk: 80, spdef: 85, spe: 500 }, hp: 1, maxHp: 100 }, { rawStats: { atk: 500, def: 90, spatk: 80, spdef: 85, spe: 1 } })
     const aiSecond = state({ rawStats: { atk: 100, def: 90, spatk: 80, spdef: 85, spe: 1 }, hp: 1, maxHp: 100 }, { rawStats: { atk: 500, def: 90, spatk: 80, spdef: 85, spe: 500 } })
     const firstResult = check(aiFirst, 'MOVE_DESTINY_BOND', 100)
     const secondResult = check(aiSecond, 'MOVE_DESTINY_BOND', 100)
-    expect(firstResult.score).toBe(secondResult.score + 3)
+    expect(firstResult.score).toBe(100)
+    expect(secondResult.score).toBe(100)
   })
   it('EFFECT_SPITE is a documented no-op (matches the C\'s own unimplemented TODO)', () => {
     const s = state()
@@ -1222,13 +1226,22 @@ describe('EFFECT_SUNNY_DAY (:3253-3260)', () => {
   it('a Fire move, Weather Ball, and each sun-dependent move want sun (+1)', () => {
     expect(sun({ moves: ['MOVE_EMBER', null, null, null] }).score).toBe(101)
     expect(sun({ moves: ['MOVE_WEATHER_BALL', null, null, null] }).score).toBe(101)
-    for (const m of ['MOVE_SOLAR_BEAM', 'MOVE_MORNING_SUN', 'MOVE_SYNTHESIS', 'MOVE_MOONLIGHT', 'MOVE_GROWTH']) {
+    for (const m of ['MOVE_MORNING_SUN', 'MOVE_SYNTHESIS', 'MOVE_MOONLIGHT', 'MOVE_GROWTH']) {
       expect(sun({ moves: [m, null, null, null] }).score, m).toBe(101)
     }
+    // MOVE_SOLAR_BEAM is MoveEnum id 76, so the "already dead" check's
+    // CanTargetFaintAi(state, battlerAtk, battlerDef) (:2538-2546) reads
+    // off = 60 + 4*76 = 364 -- the OOB model's packed moveLimitations word
+    // (battle_ai_util.c:962). It is nonzero, the attacker is slower, and
+    // SUNNY_DAY has no priority, so the check subtracts 1 and cancels the
+    // sun branch's +1.
+    expect(sun({ moves: ['MOVE_SOLAR_BEAM', null, null, null] }).score).toBe(100)
   })
   it('Chloroplast-family abilities cancel the sun-dependent-move clause but not a Fire move', () => {
     for (const id of ['ABILITY_BIG_LEAVES', 'ABILITY_CHLOROPLAST', 'ABILITY_SOLAR_FLARE']) {
-      expect(sun({ moves: ['MOVE_SOLAR_BEAM', null, null, null], abilities: ab(id) }).score, id).toBe(100)
+      // Solar Beam still takes the id-76 moveLimitations -1 (see above), and the
+      // Chloroplast clause drops the +1, leaving 99.
+      expect(sun({ moves: ['MOVE_SOLAR_BEAM', null, null, null], abilities: ab(id) }).score, id).toBe(99)
       expect(sun({ moves: ['MOVE_EMBER', null, null, null], abilities: ab(id) }).score, id).toBe(101)
     }
   })
@@ -1335,10 +1348,13 @@ describe('EFFECT_BELLY_DRUM (:3278-3282)', () => {
     expect(effectDelta(mkState(), 'MOVE_BELLY_DRUM')).toBe(6)
     expect(effectDelta(mkState({}, {}, (s) => stage(s, 0, 1, 9)), 'MOVE_BELLY_DRUM')).toBe(3)
   })
-  it('scores 0 with Contrary, with no Physical move, or when the target can KO the attacker', () => {
+  it('scores 0 with Contrary or no Physical move; the "target can KO" guard is 0 because of the OOB read', () => {
     expect(effectDelta(mkState({ abilities: ab('ABILITY_CONTRARY') }), 'MOVE_BELLY_DRUM')).toBe(0)
     expect(effectDelta(mkState(moves('MOVE_WATER_GUN')), 'MOVE_BELLY_DRUM')).toBe(0)
-    expect(effectDelta(mkState({ hp: 1 }), 'MOVE_BELLY_DRUM')).toBe(0)
+    // CanTargetFaintAi's `simulatedDmg[battlerDef][battlerAtk][moves[i]]`
+    // (battle_ai_util.c:962) reads the default Tackle's id 33 as the cube's d=3
+    // row -> 0, so the guard never bails and the stat-up score (+6) applies.
+    expect(effectDelta(mkState({ hp: 1 }), 'MOVE_BELLY_DRUM')).toBe(6)
   })
 })
 
@@ -1553,7 +1569,10 @@ describe('EFFECT_RAPID_SPIN / EFFECT_DEFOG (:3375-3410)', () => {
 describe('EFFECT_WILL_O_WISP (:3413-3415)', () => {
   it('scores +1 for a burnable target, +2 more when the target has a Physical move and could KO the attacker, +1 for Hex', () => {
     expect(effectDelta(mkState(), 'MOVE_WILL_O_WISP')).toBe(1)
-    expect(effectDelta(mkState({ hp: 1 }), 'MOVE_WILL_O_WISP')).toBe(3)
+    // The +2 "target has a Physical move and could KO the attacker" half needs
+    // CanTargetFaintAi, whose OOB read (battle_ai_util.c:962) is 0 for the
+    // default Tackle target, so only the +1 remains.
+    expect(effectDelta(mkState({ hp: 1 }), 'MOVE_WILL_O_WISP')).toBe(1)
     expect(effectDelta(mkState({ hp: 1 }, moves('MOVE_WATER_GUN')), 'MOVE_WILL_O_WISP')).toBe(1)
     expect(effectDelta(mkState(moves('MOVE_HEX')), 'MOVE_WILL_O_WISP')).toBe(2)
   })
@@ -2155,8 +2174,8 @@ describe('EFFECT_GEOMANCY -> EFFECT_QUIVER_DANCE fallthrough (:3637-3644)', () =
     expect(effectDelta(mkState({ ...dancer, itemId: readsAs('HOLD_EFFECT_POWER_HERB') }, foe), 'MOVE_GEOMANCY')).toBe(16)
     expect(effectDelta(mkState({ ...dancer, itemId: readsAs('HOLD_EFFECT_POWER_HERB') }, foe), 'MOVE_QUIVER_DANCE')).toBe(6)
   })
-  it('the +10 needs the target NOT to be able to KO the AI (a 1-HP attacker facing Tackle scores 0: the stat-ups bail too)', () => {
-    expect(effectDelta(mkState({ ...dancer, hp: 1, itemId: readsAs('HOLD_EFFECT_POWER_HERB') }, foe), 'MOVE_GEOMANCY')).toBe(0)
+  it('the +10 still fires at 1 HP because CanTargetFaintAi\'s OOB read is 0 for the Tackle target (battle_ai_util.c:962)', () => {
+    expect(effectDelta(mkState({ ...dancer, hp: 1, itemId: readsAs('HOLD_EFFECT_POWER_HERB') }, foe), 'MOVE_GEOMANCY')).toBe(12)
   })
   it('no longer names a holdEffects[] param-vs-enum gap when a herb is held', () => {
     const r = aiCheckViability(mkState({ ...dancer, itemId: readsAs('HOLD_EFFECT_POWER_HERB') }, foe)(), 0, 1, 'MOVE_GEOMANCY', 100, deps)
@@ -2524,10 +2543,12 @@ describe('EFFECT_FAIRY_LOCK (:3847-3851) -- !IsBattlerTrapped(def, TRUE) then Sh
   it('+8 for a Stall AI whose target cannot KO it and is not already trapped', () => {
     expect(effectDelta(mkState({}, {}, () => {}, AI_FLAG_STALL), 'MOVE_FAIRY_LOCK')).toBe(8)
   })
-  it('0 without AI_FLAG_STALL, when the target is already trapped, or when the target can KO the AI', () => {
+  it('0 without AI_FLAG_STALL or when already trapped; +8 at 1 HP because the OOB read is 0 for the Tackle target', () => {
     expect(effectDelta(mkState(), 'MOVE_FAIRY_LOCK')).toBe(0)
     expect(effectDelta(mkState({}, { status2: STATUS2_WRAPPED }, () => {}, AI_FLAG_STALL), 'MOVE_FAIRY_LOCK')).toBe(0)
-    expect(effectDelta(mkState({ hp: 1 }, {}, () => {}, AI_FLAG_STALL), 'MOVE_FAIRY_LOCK')).toBe(0)
+    // ShouldTrap's CanTargetFaintAi reads the default Tackle (id 33) as 0
+    // (battle_ai_util.c:962), so it reports the target cannot KO and the +8 applies.
+    expect(effectDelta(mkState({ hp: 1 }, {}, () => {}, AI_FLAG_STALL), 'MOVE_FAIRY_LOCK')).toBe(8)
   })
   it('a Ghost target is not trapped, so it still scores', () => {
     expect(effectDelta(mkState({}, { types: ['GHOST', 'MYSTERY', 'MYSTERY'] }, () => {}, AI_FLAG_STALL), 'MOVE_FAIRY_LOCK')).toBe(8)
@@ -2746,10 +2767,12 @@ describe('EFFECT_SHORE_UP (:3931-3936) -- two ShouldRecover calls when the first
     expect(effectDelta(mkState({ ...FAST, hp: 50 }, {}, sand), 'MOVE_SHORE_UP')).toBe(3)
     expect(effectDelta(mkState({ ...FAST, hp: 50 }, { abilities: ab('ABILITY_CLOUD_NINE') }, sand), 'MOVE_SHORE_UP'), 'weather without effect falls to the 50% call').toBe(2)
   })
-  it('0 at full HP, when slower, or when the target can KO the AI', () => {
+  it('0 at full HP or when slower; +2 at 20% HP because CanTargetFaintAi\'s OOB read is 0 for the Tackle target', () => {
     expect(effectDelta(mkState({ ...FAST, hp: 100 }), 'MOVE_SHORE_UP')).toBe(0)
     expect(effectDelta(mkState({ ...SLOW, hp: 50 }), 'MOVE_SHORE_UP')).toBe(0)
-    expect(effectDelta(mkState({ ...FAST, hp: 20 }), 'MOVE_SHORE_UP')).toBe(0)
+    // ShouldRecover's CanTargetFaintAi reads the default Tackle (id 33) as 0
+    // (battle_ai_util.c:962), so it takes the <60% HP branch and adds +2.
+    expect(effectDelta(mkState({ ...FAST, hp: 20 }), 'MOVE_SHORE_UP')).toBe(2)
   })
   it('RNG: each ShouldRecover draws its own speed-tie and its own `Random() % 3` (2 calls when the first fails, 1 when there is no sandstorm)', () => {
     const draws = (a: Partial<SimBattleMon>, tweak: (s: BattleState) => void) => {
@@ -3020,7 +3043,11 @@ describe('AI_CheckViability -- holdEffects[] is an item param, not a hold effect
   })
 
   it(':3194 IsPinchBerryItemEffect(param): Endure rewards a param-87 item, not the real Liechi Berry (param 4)', () => {
-    const endure = (itemId: string) => mkState({ hp: 100, maxHp: 100, itemId, rawStats: { atk: 100, def: 1, spatk: 80, spdef: 1, spe: 1 } }, { rawStats: { atk: 999, def: 90, spatk: 80, spdef: 85, spe: 999 } })
+    // Endure's +3 sits behind CanTargetFaintAi(battlerDef, battlerAtk). Force it
+    // true through the C's OOB read (battle_ai_util.c:962): the defender's
+    // MOVE_PECK is MoveEnum id 64, so the read lands on off = 108 + 4*64 = 364,
+    // the packed moveLimitations word, which is nonzero.
+    const endure = (itemId: string) => mkState({ hp: 100, maxHp: 100, itemId, rawStats: { atk: 100, def: 1, spatk: 80, spdef: 1, spe: 1 } }, { ...moves('MOVE_PECK'), rawStats: { atk: 999, def: 90, spatk: 80, spdef: 85, spe: 999 } })
     expect(effectDelta(endure(readsAs('HOLD_EFFECT_ATTACK_UP')), 'MOVE_ENDURE') - effectDelta(endure('ITEM_LIECHI_BERRY'), 'MOVE_ENDURE')).toBe(3)
   })
 

@@ -135,14 +135,15 @@ describe('CanBattlerHeal in AI_CheckViability (battle_util.c:8979-8986)', () => 
     expect(delta(mk())).toBe(3)
   })
 
-  it(':8983 opposing Permanence: CanBattlerHeal is FALSE, healAmount drops to 0, +3 gone', () => {
-    // With healAmount 0, CanTargetFaintAiWithMod(def, atk, 0, 0) is true (Tackle ~32 >= 30),
-    // so ShouldRecover falls through to FALSE -- no second branch (target CAN faint).
-    expect(delta(mk({}, withPermanence))).toBe(0)
+  it(':8983 opposing Permanence: CanBattlerHeal is FALSE, healAmount drops to 0; ShouldRecover still returns true via the <60% branch', () => {
+    // CanTargetFaintAi's OOB read (battle_ai_util.c:962) is 0 for the defender's
+    // default Tackle (id 33), so the "target can faint" arm is not taken and
+    // ShouldRecover's `getHealthPercentage < 60 && Random()%3 != 0` branch fires.
+    expect(delta(mk({}, withPermanence))).toBe(3)
   })
 
-  it(':8984 opposing Hemolysis + poisoned attacker: healAmount 0, +3 gone', () => {
-    expect(delta(mk({ status1: STATUS1_POISON }, withHemolysis))).toBe(0)
+  it(':8984 opposing Hemolysis + poisoned attacker: healAmount 0; the <60% branch still returns true', () => {
+    expect(delta(mk({ status1: STATUS1_POISON }, withHemolysis))).toBe(3)
   })
 
   it(':8984 STATUS1_POISON_ANY gate: a healthy attacker ignores opposing Hemolysis, +3 stays', () => {

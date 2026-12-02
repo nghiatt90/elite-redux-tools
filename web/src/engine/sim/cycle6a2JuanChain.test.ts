@@ -98,7 +98,9 @@ describe('cycle 6a2: Juan chain through scoreChain and the solver CLI', () => {
       } else {
         expect(run).toHaveLength(1)
         expect(run[0]!.outcome).toBe('LOST')
-        expect(run[0]!.turns).toBe(5)
+        // Cycle ce11b: CanTargetFaintAi's out-of-bounds read (battle_ai_util.c:955-968)
+        // changes the AI's per-move scores, so the loss takes one more turn.
+        expect(run[0]!.turns).toBe(6)
         expect(run[0]!.partyHp).toEqual([0, 0, 0, 0])
       }
 

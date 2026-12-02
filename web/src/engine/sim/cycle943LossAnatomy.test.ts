@@ -145,10 +145,13 @@ describe('cycle 943: loss anatomy', () => {
     expect(second.finalScore).toBe(first.finalScore)
 
     // Captured from the unmodified expectation on the first run (the summary is
-    // read-only, so these are the same numbers).
+    // read-only, so these are the same numbers). Cycle ce11b changes the AI's
+    // choices: CanTargetFaintAi now reproduces the C's out-of-bounds read
+    // (battle_ai_util.c:955-968), so the TS no longer sees a target KO it cannot
+    // actually see, and this fight runs one turn longer.
     expect(first.outcome).toBe('WON')
-    expect(first.turns).toBe(2)
-    expect(first.finalScore).toBeCloseTo(2.52, 6)
+    expect(first.turns).toBe(3)
+    expect(first.finalScore).toBeCloseTo(2.64, 6)
   })
 
   it('reports the only mon down on a one-mon loss', { timeout: 30_000 }, () => {

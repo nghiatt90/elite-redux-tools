@@ -144,11 +144,15 @@ describe('canIndexMoveFaintTarget / canTargetFaintAi', () => {
     expect(faints).toBe(false)
   })
 
-  it('canTargetFaintAi mirrors canIndexMoveFaintTarget from the OTHER side (uses the slot index, not the C\'s buggy move-id index)', () => {
-    // battlerDef=1 (potential attacker) has Explosion; battlerAtk=0 (the AI) is at 1 HP.
+  it('canTargetFaintAi reproduces the C\'s out-of-bounds read: Explosion in call (1, 0) lands in the zeroed link buffer, so it is FALSE (battle_ai_util.c:962)', () => {
+    // battlerDef=1 (the C's move owner) has Explosion (MoveEnum id 153); battlerAtk=0
+    // is the 1-HP battler whose hp is compared (:962). off = 44 + 4*(16 + 0 + 153) =
+    // 720, past the AiLogicData cube into the AllocZeroed link buffer, so the read is
+    // 0 and 0 >= 1 is FALSE. The slot-indexed reading this test used to pin was the
+    // "evidently intended" behaviour the C never had (measured 50/50 states).
     const s = state({ hp: 1, maxHp: 100 }, { moves: ['MOVE_EXPLOSION', null, null, null] })
     const { canFaint } = canTargetFaintAi(s, 1, 0, deps)
-    expect(canFaint).toBe(true)
+    expect(canFaint).toBe(false)
   })
 
   it('canTargetFaintAi is false when nothing in the potential attacker\'s moveset can faint', () => {

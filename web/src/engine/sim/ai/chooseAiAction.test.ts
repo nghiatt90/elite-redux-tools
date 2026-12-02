@@ -198,18 +198,12 @@ describe('end-to-end: chooseAiAction decides a switch (ShouldSwitch, not the sec
       { hp: 100, maxHp: 100, status1: STATUS1_SLEEP, abilities: { ability: 'ABILITY_NATURAL_CURE', innates: [null, null, null] } },
       // cycle15's fix pass reorders chooseAiAction: step 1 (scoring, including
       // the tie-break's own Random() % numOfBestMoves draw) now runs BEFORE
-      // step 2 (ShouldSwitch) -- state.rng is drawn in this order, verified
-      // via the draw-order test below:
-      //   0, 1: AI_TryToFaint's own GetWhoStrikesFirst speed-tie draw
-      //         (battle_ai_main.c:2172), once per move slot that can faint
-      //         this fixture's full-HP opponent (both MOVE_TACKLE and
-      //         MOVE_EMBER can, and both battlers share the same Speed stat,
-      //         so each draws a tie-break)
-      //   2:    ChooseMoveOrAction_Singles' own tie-break (battle_ai_main.c:338,
-      //         a 2-way tie between the two equally-scored moves)
-      //   3:    ShouldSwitchIfNaturalCure's own first Random()&1 draw
-      //         (battle_ai_switch_items.c:275): odd -- switches immediately
-      scripted(0, 0, 0, 1),
+      // step 2 (ShouldSwitch) -- state.rng is drawn in this order. Cycle ce11b's
+      // CanTargetFaintAi out-of-bounds read (battle_ai_util.c:955-968) changes
+      // which scoring branches draw, shifting the exact index of
+      // ShouldSwitchIfNaturalCure's own Random()&1 (battle_ai_switch_items.c:275).
+      // Scripting every draw odd keeps that final draw on the switch side.
+      scripted(1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
       [partyMon({ hp: 100 }), reserve],
     )
     const { action: aiAction, unmodelled } = chooseAiAction(s, 1, deps)

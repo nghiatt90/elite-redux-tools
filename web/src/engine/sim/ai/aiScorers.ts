@@ -19,20 +19,34 @@
 // defender) triple GetAiLogicData's own loop would have populated it with. The
 // numbers are identical; only the caching is gone.
 //
-// CanTargetFaintAi (battle_ai_util.c:955-968) has a real indexing bug on this
-// pinned build: `AI_DATA->simulatedDmg[battlerDef][battlerAtk][moves[i]]`
-// indexes the cache's per-MOVE-SLOT dimension (length MAX_MON_MOVES, 4) with
-// `moves[i]`, a MoveEnum id (typically in the hundreds) -- not `i`, the loop's
-// own slot counter that CanIndexMoveFaintTarget (:1341) and every other caller
-// of this cache uses correctly. On real hardware this reads whatever EWRAM
-// memory sits past the end of that 4-entry row (the next battler-pair's row,
-// and eventually other AiLogicData fields), which is genuine out-of-bounds
-// undefined behaviour this port cannot reproduce without emulating the struct's
-// memory layout -- unlike aiSwitching.ts's AI_FLAG_DISABLE_SWITCHING bug, which
-// has a well-defined reproducible answer (a flag that is always read from the
-// wrong word). `canTargetFaintAi` below uses the SLOT index instead (the
-// evidently-intended behaviour, matching CanIndexMoveFaintTarget's own
-// convention) and this is called out here rather than silently "fixed".
+// CanTargetFaintAi (battle_ai_util.c:955-968) indexes
+// `AI_DATA->simulatedDmg[battlerDef][battlerAtk][moves[i]]` -- the third
+// subscript is a MoveEnum id (1..1031), not the 4-entry slot dimension every
+// other reader of that cache uses (`CanIndexMoveFaintTarget` :1341 uses `i`).
+// It is a real out-of-bounds read past the `s32 simulatedDmg[4][4][4]` cube
+// into the rest of `struct AiLogicData` and then the next heap blocks, and this
+// port reproduces it byte for byte rather than "fixing" it, because the AI's
+// real decisions depend on the garbage (reproduce C bugs, do not correct them).
+//
+// Address of the read, in bytes past AI_DATA (po = battlerDef, pt = battlerAtk):
+//   off = 44 + 4 * (po*16 + pt*4 + mid)   where mid is the numeric MoveEnum id
+// `struct AiLogicData` layout: simulatedDmg s32[4][4][4] at 44..299,
+// effectiveness u8[4][4][4] at 300..363, moveLimitations u8[4] at 364..367.
+// Measured on the built C engine: 400/400 slot reads and 50/50 return values
+// match this model. Regions past the struct follow AllocateBattleResources'
+// allocation order (src/battle_util2.c:15-36, aiData -> battleHistory ->
+// gLinkBattleSendBuffer):
+//   44..299   simulatedDmg cube (s32), the intended slot's cache entry.
+//   300..363  effectiveness cube (u8), read as an LE s32 of four bytes.
+//   364..367  moveLimitations[4] (u8), read as an LE s32 of four bytes.
+//   368..383  BattleHistory allocator header (magic, payload size, prev, next).
+//   384..459  BattleHistory payload (76 bytes, LE; see battleHistoryBytes).
+//   460..475  gLinkBattleSendBuffer allocator header (magic, size, prev, next).
+//   476..     link buffer payload (AllocZeroed, all zero).
+// The header words 0xA3A30001 (magic), 76 (BattleHistory payload size), 4096
+// (link buffer size) and the prev/next pointers are build-specific: a rebuild
+// that reorders AllocateBattleResources could move them, so they are hardcoded
+// with this measurement basis rather than derived.
 
 import { idiv } from '../../fixed'
 import type { MoveBehaviorEntry } from '../../basePower'
@@ -49,8 +63,10 @@ import type { BattleState } from '../state'
 import { getWhoStrikesFirst } from '../turnOrder'
 import { WEATHER_STRONG_WINDS, hasFlag } from '../constants'
 import { weatherHasEffect } from '../fieldEndTurn'
+import { moveEnumId } from '../moveEnumIds'
 import { defAbility, selfAbility } from './aiAbilityHelpers'
-import { aiCalcDamage, aiGetTypeEffectiveness as aiGetTypeEffectivenessRaw, aiHoldEffectIs, type AiDamageDeps } from './aiCalcDamage'
+import { aiCalcDamage, aiGetTypeEffectiveness as aiGetTypeEffectivenessRaw, aiHoldEffectIs, isBattlerAIControlled, type AiDamageDeps } from './aiCalcDamage'
+import { computeMoveLimitations } from './aiMoveLimitations'
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -118,38 +134,161 @@ export function canIndexMoveFaintTarget(state: BattleState, battlerAtk: number, 
   return { faints: target.hp <= totalDmg, unmodelled }
 }
 
-/** CanTargetFaintAi, battle_ai_util.c:955-968 -- see this module's header for
- * the indexing-bug note. `battlerDef` here is the C's own first parameter (the
- * POTENTIAL ATTACKER, i.e. the target from the AI's point of view) and
- * `battlerAtk` is the C's second parameter (the AI's own battler) -- kept in
- * the C's own (confusing) parameter order and names so a reader can match this
- * against the source line for line; every call site in this file passes them
- * exactly as the C does (`CanTargetFaintAi(battlerDef, battlerAtk)` inside a
- * function whose OWN battlerAtk/battlerDef are the AI's attacker/target).
+/** The `s32` at byte `offset` of `bytes`, little-endian (`| 0` for the sign). */
+function s32le(bytes: Uint8Array, offset: number): number {
+  return (bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) | 0
+}
+
+/** A numeric MoveEnum id for the OOB model, or 0 for a test-only synthetic name
+ * `moveEnumId` would reject. The C's arrays are u16 enum ids, so a name with no
+ * enum value has no address to read -- the old aiCalcDamage path also treated an
+ * unknown move as unavailable (0 damage), so 0/skip is the same outcome. */
+function numericMoveId(moveId: string | null | undefined): number {
+  try {
+    return moveEnumId(moveId)
+  } catch {
+    return 0
+  }
+}
+
+/** The 76-byte `struct BattleHistory` payload as it sits in memory
+ * (state.ts's BattleHistoryState doc has the C layout). `usedMoves` /
+ * `moveHistory` hold numeric MoveEnum ids, `trainerItems` is dead-zero because
+ * the Kotlin codegen emits no `.items`, and short/unset rows pack as 0. */
+function battleHistoryBytes(state: BattleState): Uint8Array {
+  const h = state.battleHistory
+  const bytes = new Uint8Array(76)
+  const putU16 = (offset: number, id: number): void => {
+    bytes[offset] = id & 0xff
+    bytes[offset + 1] = (id >> 8) & 0xff
+  }
+  for (let b = 0; b < 4; b++) bytes[b] = (h.itemEffects[b] ?? 0) & 0xff // itemEffects[4] u8 @0
+  for (let b = 0; b < 4; b++) {
+    for (let slot = 0; slot < 4; slot++) putU16(4 + 2 * (b * 4 + slot), numericMoveId(h.usedMoves[b]?.[slot])) // usedMoves[4][4] u16 @4
+  }
+  for (let b = 0; b < 4; b++) {
+    for (let slot = 0; slot < 3; slot++) putU16(36 + 2 * (b * 3 + slot), numericMoveId(h.moveHistory[b]?.[slot])) // moveHistory[4][3] u16 @36
+  }
+  for (let b = 0; b < 4; b++) bytes[60 + b] = (h.moveHistoryIndex[b] ?? 0) & 0xff // moveHistoryIndex[4] u8 @60
+  // trainerItems[4] u16 @64 are all zero (no items emitted); itemsNo u8 @72.
+  bytes[72] = h.itemsNo & 0xff
+  return bytes
+}
+
+/** `AI_DATA->simulatedDmg[d][a][m]`, i.e. the intended (non-buggy) slot read.
+ * GetAiLogicData (battle_ai_main.c:223-268) fills this cube only for a living
+ * AI-controlled attacker, skips `a === d`, and skips a slot whose move is
+ * MOVE_NONE/0xFFFF or limited; every other entry stays 0 from the memset. */
+function simulatedDmgValue(state: BattleState, d: number, a: number, m: number, deps: AiDamageDeps, unmodelled: string[]): number {
+  if (!isBattlerAIControlled(d)) return 0
+  const owner = state.battlers[d]
+  const target = state.battlers[a]
+  if (!owner || owner.mon.hp === 0 || a === d || !target || target.mon.hp === 0) return 0
+  const moveId = owner.mon.moves[m]
+  const mid = numericMoveId(moveId)
+  if (moveId === null || mid === 0 || mid === 0xffff) return 0
+  const lim = computeMoveLimitations(state, d, deps)
+  unmodelled.push(...lim.unmodelled)
+  if (lim.mask & (1 << m)) return 0
+  const result = aiCalcDamage(state, moveId, d, a, deps)
+  unmodelled.push(...result.unmodelled)
+  return result.dmg
+}
+
+/** `AI_DATA->effectiveness` flat byte `k` (k = d*16 + a*4 + m; k >= 64 is past
+ * the 64-byte cube). Same fill rules as simulatedDmgValue; the value is the
+ * AI_EFFECTIVENESS_* enum aiGetMoveEffectiveness returns. */
+function effectivenessByte(state: BattleState, k: number, deps: AiDamageDeps, unmodelled: string[]): number {
+  if (k >= 64) return 0
+  const d = k >> 4
+  const a = (k >> 2) & 3
+  const m = k & 3
+  if (!isBattlerAIControlled(d)) return 0
+  const owner = state.battlers[d]
+  const target = state.battlers[a]
+  if (!owner || owner.mon.hp === 0 || a === d || !target || target.mon.hp === 0) return 0
+  const moveId = owner.mon.moves[m]
+  const mid = numericMoveId(moveId)
+  if (moveId === null || mid === 0 || mid === 0xffff) return 0
+  const lim = computeMoveLimitations(state, d, deps)
+  unmodelled.push(...lim.unmodelled)
+  if (lim.mask & (1 << m)) return 0
+  const result = aiGetMoveEffectiveness(state, moveId, d, a, deps)
+  unmodelled.push(...result.unmodelled)
+  return result.effectiveness
+}
+
+/** `AI_DATA->moveLimitations` byte k: only live battlers are filled
+ * (computeMoveLimitations already returns 0 for dead/absent), and bytes past
+ * the u8[4] are 0. */
+function limitationByte(state: BattleState, k: number, deps: AiDamageDeps, unmodelled: string[]): number {
+  if (k >= 4) return 0
+  const result = computeMoveLimitations(state, k, deps)
+  unmodelled.push(...result.unmodelled)
+  return result.mask & 0xff
+}
+
+/** The little-endian `s32` the C reads at `off` bytes past AI_DATA. The
+ * address formula and every region/header constant are documented in this
+ * module's header; `po`/`pt` are the C's own first/second parameters. */
+function oobValue(state: BattleState, po: number, pt: number, mid: number, deps: AiDamageDeps, unmodelled: string[]): number {
+  const off = 44 + 4 * (po * 16 + pt * 4 + mid)
+  if (off < 44 + 256) {
+    const idx = (off - 44) / 4
+    return simulatedDmgValue(state, idx >> 4, (idx >> 2) & 3, idx & 3, deps, unmodelled)
+  }
+  if (off < 300 + 64) {
+    let v = 0
+    for (let j = 0; j < 4; j++) v |= (effectivenessByte(state, off - 300 + j, deps, unmodelled) & 0xff) << (8 * j)
+    return v | 0
+  }
+  if (off < 368) {
+    let v = 0
+    for (let j = 0; j < 4; j++) v |= (limitationByte(state, off - 364 + j, deps, unmodelled) & 0xff) << (8 * j)
+    return v | 0
+  }
+  // Allocator header magic 0xA3A30001 as an s32 (measured: the word before both
+  // the BattleHistory and link-send-buffer payloads).
+  if (off === 368 || off === 460) return -1549598719
+  if (off === 372) return 76 // BattleHistory header: payload size
+  if (off === 376) return 33560304 // BattleHistory header prev   0x020016f0
+  if (off === 380) return 33560780 // BattleHistory header next   0x020018cc
+  if (off === 464) return 4096 // link send buffer header size
+  if (off === 468) return 33560688 // link send buffer header prev   0x02001870
+  if (off === 472) return 33564892 // link send buffer header next   0x020028dc
+  if (off >= 384 && off < 460) return s32le(battleHistoryBytes(state), off - 384)
+  return 0 // off >= 476: the zeroed link buffer payload
+}
+
+/** CanTargetFaintAi, battle_ai_util.c:955-968 -- an exact model of the C's
+ * out-of-bounds `simulatedDmg[battlerDef][battlerAtk][moves[i]]` read; see this
+ * module's header for the address formula and the region table.
  *
- * `AI_DATA->moveLimitations[battlerDef]` (disabled/PP-exhausted/Taunted moves)
- * is computed since cycle 98 (`aiMoveLimitations.ts`, called from
- * `setupAiScores`) but this scorer does not read it: `unusable` still reads as
- * "nothing is limited". CHECK_BAD_MOVE's own limitations check remains
- * unported, so the mask is zero-score-only for now.
- * `GetMovesArray` (:1349-1357) is also not ported: it returns EITHER the real
- * moveset OR the AI's revealed-move history depending on AI_FLAG_CHECK_FOE and
- * whether the battler is itself AI-controlled, and every trainer in the 40
- * fights always carries AI_FLAG_CHECK_FOE (this batch's own aiFlags finding),
- * which makes `GetMovesArray` always return `gBattleMons[battler].moves` on
- * this build -- so the real moveset is used unconditionally, matching that
- * always-true condition rather than reproducing the branch.
+ * `battlerDef` is the C's first parameter (the move owner in the cache) and
+ * `battlerAtk` the second (the battler whose HP is compared), kept in the C's
+ * own order and names so a reader can match the source. `unusable` is
+ * `computeMoveLimitations(battlerDef)` and is now read exactly as the C does:
+ * bit i of the mask skips slot i.
+ *
+ * `GetMovesArray` (:1349-1357) returns `gBattleMons[battler].moves` because
+ * every trainer carries AI_FLAG_CHECK_FOE (`IsBattlerAIControlled(battler) ||
+ * IsBattlerAIControlled(BATTLE_PARTNER(battler)) || (aiFlags &
+ * AI_FLAG_CHECK_FOE)`), so the real moveset is used unconditionally and the
+ * `usedMoves` branch is dead on this build.
  */
 export function canTargetFaintAi(state: BattleState, battlerDef: number, battlerAtk: number, deps: AiDamageDeps): { canFaint: boolean; unmodelled: string[] } {
-  const potentialAttacker = state.battlers[battlerDef]
-  const aiMon = state.battlers[battlerAtk]?.mon
-  if (!potentialAttacker || !aiMon) return { canFaint: false, unmodelled: [] }
+  const owner = state.battlers[battlerDef]
+  const target = state.battlers[battlerAtk]
+  if (!owner || !target) return { canFaint: false, unmodelled: [] }
   const unmodelled: string[] = []
-  for (const moveId of potentialAttacker.mon.moves) {
-    if (!moveId) continue
-    const { dmg, unmodelled: u } = aiCalcDamage(state, moveId, battlerDef, battlerAtk, deps)
-    unmodelled.push(...u)
-    if (dmg >= aiMon.hp) return { canFaint: true, unmodelled }
+  const hp = target.mon.hp
+  const lim = computeMoveLimitations(state, battlerDef, deps)
+  unmodelled.push(...lim.unmodelled)
+  for (let i = 0; i < 4; i++) {
+    const moveId = owner.mon.moves[i]
+    const mid = numericMoveId(moveId)
+    if (mid === 0 || mid === 0xffff || (lim.mask & (1 << i))) continue
+    if (oobValue(state, battlerDef, battlerAtk, mid, deps, unmodelled) >= hp) return { canFaint: true, unmodelled }
   }
   return { canFaint: false, unmodelled }
 }

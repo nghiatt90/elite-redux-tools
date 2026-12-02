@@ -1198,8 +1198,12 @@ describe('cycle17 (part 2) -- case-by-case coverage', () => {
     expect(check(s2, 'MOVE_TRICK_OR_TREAT').score).toBe(90)
   })
 
-  it('EFFECT_TWO_TURNS_ATTACK: -6 when the attacker can be knocked out before the charge move fires (no real move carries this effect on this snapshot -- exercised via a synthetic move)', () => {
-    const s = state({ hp: 1, maxHp: 1 })
+  it('EFFECT_TWO_TURNS_ATTACK: -6 when CanTargetFaintAi\'s OOB read is positive (the defender\'s MOVE_PECK id 64 lands on moveLimitations)', () => {
+    // CanTargetFaintAi(battlerDef=1, battlerAtk=0) scans the defender's moves;
+    // MOVE_PECK is MoveEnum id 64, so off = 108 + 4*64 = 364, the packed
+    // moveLimitations word in battle_ai_util.c:962's out-of-bounds read, which
+    // is nonzero -> canFaint -> -6.
+    const s = state({ hp: 1, maxHp: 1 }, { moves: ['MOVE_PECK', null, null, null] })
     const r = aiCheckBadMove(s, 0, 1, 'MOVE_SYNTHETIC_EFFECT', 100, depsWithSyntheticEffect('EFFECT_TWO_TURNS_ATTACK'))
     expect(r.score).toBe(94)
   })
@@ -1382,7 +1386,10 @@ describe('AI_CheckBadMove -- holdEffects[] is an item param, not a hold effect',
 
   it('EFFECT_TWO_TURNS_ATTACK (:1551): the real Power Herb still takes -6 when the attacker can faint; a param-15 item does not', () => {
     const d = depsWithSyntheticEffect('EFFECT_TWO_TURNS_ATTACK')
-    const run = (itemId: string) => aiCheckBadMove(state({ itemId, hp: 1 }), 0, 1, 'MOVE_SYNTHETIC_EFFECT', 100, d).score
+    // Force CanTargetFaintAi true via the C's OOB read (battle_ai_util.c:962):
+    // the defender's MOVE_PECK is MoveEnum id 64 -> off = 108 + 4*64 = 364, the
+    // packed moveLimitations word, which is nonzero.
+    const run = (itemId: string) => aiCheckBadMove(state({ itemId, hp: 1 }, { moves: ['MOVE_PECK', null, null, null] }), 0, 1, 'MOVE_SYNTHETIC_EFFECT', 100, d).score
     expect(run('ITEM_POWER_HERB')).toBe(94)
     expect(run('ITEM_MUSCLE_BAND')).toBe(100)
   })
