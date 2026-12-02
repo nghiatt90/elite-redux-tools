@@ -32,13 +32,14 @@ const classifyMonochamp = (files: SourceFile[]) =>
   )
 
 /**
- * The eleven sites whose branch the sim already implements, cited in each
- * unit's scope. The other 16 sites have no sim port, so a synthetic driver
+ * The twelve sites whose branch the sim already implements, cited in each
+ * unit's scope. The other 15 sites have no sim port, so a synthetic driver
  * feed must not flip them.
  */
 const CONDITIONAL_PORT_KEYS = [
   'monochamp:battle_util.c:2238',
   'monochamp:battle_util.c:4850',
+  'monochamp:battle_util.c:4971',
   'monochamp:battle_util.c:6656',
   'monochamp:battle_util.c:7861',
   'monochamp:battle_util.c:7863',

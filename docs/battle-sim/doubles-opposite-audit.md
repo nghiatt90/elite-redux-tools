@@ -14,6 +14,7 @@ This audit sizes and categorises all opposite-battler and side-flip idioms to pl
 | file:line | expression (trimmed) | class | C citation (file:line) | doubles fix needed? (none / all foes / chosen target / AI item dbl-4x) | note |
 | --- | --- | --- | --- | --- | --- |
 | web/src/engine/sim/ai/aiCheckBadMove.ts:242 | `return battlerId ^ 1` | singles-only-ai | battle_ai_main.c:1296 | AI item dbl-4c | AI_CheckBadMove (EFFECT_PERISH_SONG): singles-only branch of FOE(battler) macro (battle_ai_main.c:1296, include/battle_ai_util.h:10). Doubles branch at battle_ai_main.c:1282-1292 handles both foes. |
+| web/src/engine/sim/ai/aiMoveLimitations.ts:119 | `return isSleepDisabled(state, battlerId ^ 1, deps)` | single-foe-by-design | battle_util.c:4978 | none | IsSleepClauseDisablingMove: `target = BATTLE_OPPOSITE(battlerId)` is the C's own raw opposite, doubles semantics identical. |
 | web/src/engine/sim/ai/aiPipeline.ts:78 | `* `targets[side][0]`, equal to `battlerId ^ 1` in singles. No RNG draw.` | comment-only | battle_util.c:6337 | none | Docstring comment for setupAiScores explaining SetRandomTarget singles behaviour. |
 | web/src/engine/sim/ai/aiPipeline.ts:97 | `return battlerAtk ^ 1` | singles-only-ai | battle_util.c:6337 | AI item dbl-4a | setRandomTargetSingles: singles-only else branch of SetRandomTarget (battle_util.c:6337) used in BattleAI_ChooseMoveOrAction (battle_ai_main.c:186). Doubles uses ChooseMoveOrAction_Doubles (battle_ai_main.c:341-440). |
 | web/src/engine/sim/ai/aiShouldSwitch.ts:112 | `const opposingId = battlerId ^ 1` | singles-only-ai | battle_ai_switch_items.c:328 | AI item dbl-4c | HasSuperEffectiveMoveAgainstOpponents: singles-only first foe (battle_ai_switch_items.c:328); doubles partner check at :346-360 is skipped. |
@@ -97,13 +98,13 @@ This audit sizes and categorises all opposite-battler and side-flip idioms to pl
 ## Summary by Class
 
 - `side-flip`: 38
-- `single-foe-by-design`: 30
+- `single-foe-by-design`: 31
 - `needs-all-foes`: 0
 - `needs-chosen-target`: 0
 - `singles-only-ai`: 5
 - `comment-only`: 7
 - `wrong-battler-singles-bug`: 0
-- **Total**: 80
+- **Total**: 81
 
 ## Follow-up items
 

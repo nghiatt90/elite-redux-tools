@@ -113,7 +113,7 @@ const DISTINCT_SCRIPTS = 322
  * Cycle s20nb: 229 -> 228 (and 109 -> 108). `cycles20nbRoleAccuracy.test.ts` runs
  * `MOVE_ENERGY_WAVE`, so its effect-less pair leaves unported and registered-but-untested.
  */
-export const UNPORTED_PAIR_COUNT = 228
+export const UNPORTED_PAIR_COUNT = 227
 
 /**
  * Pinned today -- this number should only go DOWN. Cycle 151b rework 2: 124 -> 1315. The
@@ -152,7 +152,7 @@ export const UNPORTED_PAIR_COUNT = 228
  * Cycle s20nb: 229 -> 228 (and 109 -> 108). `cycles20nbRoleAccuracy.test.ts` runs
  * `MOVE_ENERGY_WAVE`, so its effect-less pair leaves unported and registered-but-untested.
  */
-export const REGISTERED_UNTESTED_PAIR_COUNT = 108
+export const REGISTERED_UNTESTED_PAIR_COUNT = 107
 
 /** Pinned today at 0 -- this number should only go DOWN. */
 export const UNCLASSIFIED_PAIR_COUNT = 0

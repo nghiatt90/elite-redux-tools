@@ -25,12 +25,13 @@ const productionFiles = loadEngineProductionFiles()
 const testFiles = loadEngineTestFiles()
 
 /**
- * The eleven sites whose branch the sim already implements. The other 16 have no
+ * The twelve sites whose branch the sim already implements. The other 15 have no
  * sim port, so a synthetic driver feed must not flip them.
  */
 const CONDITIONAL_PORT_KEYS: readonly string[] = [
   'monochamp:battle_util.c:2238',
   'monochamp:battle_util.c:4850',
+  'monochamp:battle_util.c:4971',
   'monochamp:battle_util.c:6656',
   'monochamp:battle_util.c:7861',
   'monochamp:battle_util.c:7863',
@@ -130,6 +131,7 @@ describe('cycle 154c Monotype Champion per-site evidence', () => {
     const expected: Record<string, string> = {
       'monochamp:battle_util.c:2238': OWN_FILE,
       'monochamp:battle_util.c:4850': 'web/src/engine/sim/escape.test.ts',
+      'monochamp:battle_util.c:4971': 'web/src/engine/sim/cyclece11dMoveLimitations.test.ts',
       'monochamp:battle_util.c:6656': 'web/src/engine/sim/turn.test.ts',
       'monochamp:battle_util.c:7861': 'web/src/engine/sim/ai/cycle150fbMulByTypeEffectiveness.test.ts',
       'monochamp:battle_util.c:7863': 'web/src/engine/sim/ai/cycle150fbMulByTypeEffectiveness.test.ts',
