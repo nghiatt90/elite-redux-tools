@@ -10099,7 +10099,6 @@ export function handleWaterlog(ctx: MoveEffectContext): ActionOutcome {
     return outcome(ctx, { targetId })
   }
 
-  const battler = state.battlers[battlerId]!
   const target = state.battlers[targetId]!
   const moveId = action.chosenMove!.id
   const moveEffect = action.chosenMove!.effect
@@ -10136,18 +10135,10 @@ export function handleWaterlog(ctx: MoveEffectContext): ActionOutcome {
     unmodelled,
     resolvedMoveType,
   )
-  // Cmd_seteffectwithchance's Minion Control no-op, battle_script_commands.c:3110-3112:
-  //   } else if (gTurnStructs[attacker].parentalBondTrigger == ABILITY_MINION_CONTROL &&
-  //              gTurnStructs[attacker].parentalBondOn < gTurnStructs[attacker].parentalBondInitialCount) {
-  //       // No-op
-  // i.e. on a BONUS hit of a Minion Control sequence neither the `Random() % 100`
-  // draw (:3113) nor the effect happens. The sim stores the trigger as
-  // 'ABILITY_' + the ability id, which is why the comparison adds the prefix.
-  const minionControlBonusHit =
-    battler.turn.parentalBondTrigger === 'ABILITY_MINION_CONTROL' &&
-    battler.turn.parentalBondOn < battler.turn.parentalBondInitialCount
-
-  if (!minionControlBonusHit && state.rng.random16() % 100 < percentChance) {
+  // Cmd_seteffectwithchance (:3110-3113): the C's `parentalBondTrigger == ABILITY_MINION_CONTROL`
+  // branch (:3110-3112) is dead code (MultihitType 13 != AbilityEnum 592), so every hit
+  // falls through to `Random() % 100 < percentChance` (:3113).
+  if (state.rng.random16() % 100 < percentChance) {
     // SetMoveEffect(isStatus = TRUE, 0) (:2361, 2364, 2388, 3031-3036)
     if (
       !testSheerForceFlag(state, battlerId, moveId, deps) &&
@@ -12478,22 +12469,15 @@ export function applySecondaryMoveEffects(
       // Cmd_seteffectsecondary (:3132-3135): SetMoveEffect(FALSE, 0) -- no chance draw and no NO_EFFECT test.
       chancePasses = true
     } else if (spec.certain) {
-      // MOVE_EFFECT_CERTAIN skips the RNG draw. The C tests it BEFORE the
-      // Minion Control no-op below (:3107-3109 vs :3110-3112), so a certain
-      // effect still applies on a bonus hit.
+      // MOVE_EFFECT_CERTAIN skips the RNG draw (first branch of Cmd_seteffectwithchance,
+      // battle_script_commands.c:3107-3109).
       chancePasses = !isImmune
-    } else if (
-      // Cmd_seteffectwithchance, battle_script_commands.c:3110-3112: on a Minion
-      // Control bonus hit (`parentalBondOn < parentalBondInitialCount` and the
-      // trigger is MINION_CONTROL) the command is a no-op -- neither the
-      // `Random() % 100` draw nor the effect happens. The guard sits after
-      // GetMoveEffectChance (:3106), which draws nothing.
-      state.battlers[attackerId]?.turn.parentalBondTrigger === 'ABILITY_MINION_CONTROL' &&
-      (state.battlers[attackerId]?.turn.parentalBondOn ?? 0) < (state.battlers[attackerId]?.turn.parentalBondInitialCount ?? 0)
-    ) {
-      chancePasses = false
     } else {
-      // Real RNG draw: Random() % 100 < percentChance
+      // Real RNG draw: Random() % 100 < percentChance (battle_script_commands.c:3113).
+      // Note: the C's `else if (parentalBondTrigger == ABILITY_MINION_CONTROL && ...)`
+      // at :3110-3112 is dead code because parentalBondTrigger stores a MultihitType
+      // (PARENTAL_BOND_MINION_CONTROL = 13, abilities.hh:51) while ABILITY_MINION_CONTROL
+      // is AbilityEnum 592 (13 != 592), so bonus hits fall through to this draw.
       const roll = state.rng.random16() % 100
       chancePasses = roll < percentChance && !isImmune
     }

@@ -5,7 +5,7 @@
 // parentalBondInitialCount, so no bonus hit could happen. This file exercises
 // Cmd_attackcanceler's setup (battle_script_commands.c:1082-1091), the per-hit
 // decrement (MOVEEND_MULTIHIT_MOVE, :4898-4906), AdjustFixedDamageForParentalBond
-// (:10615-10624) and the Minion Control no-op on secondary effects (:3110-3112).
+// (:10615-10624) and the dead-code Minion Control no-op on secondary effects (:3110-3113).
 //
 // Every expected number is hand-derived from the C in a comment next to it.
 
@@ -573,13 +573,16 @@ describe('Per-hit consumers of parentalBondOn', () => {
     expect(state.battlers[0]!.volatiles.rolloutCounter).toBe(1)
   })
 
-  it('Minion Control skips the secondary-effect roll on bonus hits (c:3110-3112), so the RNG draw count is 9, not 11', () => {
-    // Bite, 3 hits (party: active + two eligible). Draws: accuracy, hit-0 crit,
-    // hit-0 roll, hit-0 secondary, gCritRoll, hit-1 roll, gCritRoll, hit-2 roll,
-    // gCritRoll = 9. Without the :3110 no-op each bonus hit would also draw its
-    // own `Random() % 100` (11 total).
+  it('Minion Control rolls the secondary-effect check on every hit (c:3110-3113), so the RNG draw count is 11', () => {
+    // Bite, 3 hits (party: active + two eligible). The C's :3110-3112 branch
+    // compares MultihitType (13) against AbilityEnum (592), so it is dead code
+    // and every hit falls through to :3113 (`Random() % 100`).
+    // Draws: accuracy (0), hit-0 crit (5), hit-0 roll (0), hit-0 secondary (99),
+    // gCritRoll (5), hit-1 roll (0), hit-1 secondary (99), gCritRoll (5),
+    // hit-2 roll (0), hit-2 secondary (99), gCritRoll (5) = 11.
+    // Note: flinch has chance 0 on bonus hits (:3073), but the draw still runs.
     const party = [partyMon('SPECIES_MUDKIP', 100), partyMon('SPECIES_MUDKIP', 100), partyMon('SPECIES_MUDKIP', 100)]
-    const rng = scriptedRng([0, 5, 0, 99, 5, 0, 5, 0, 5])
+    const rng = scriptedRng([0, 5, 0, 99, 5, 0, 99, 5, 0, 99, 5])
     const state = battle(
       [{ abilities: hasAbility('ABILITY_MINION_CONTROL'), types: WATER, atk: 200, moves: slot('MOVE_BITE'), pp: pps, hp: 300, maxHp: 300 }, { types: WATER, hp: 300, maxHp: 300 }],
       rng,
@@ -588,7 +591,7 @@ describe('Per-hit consumers of parentalBondOn', () => {
     const damage = recordingResolver(bridgeDamage(rng))
     executeTurn(state, [useMove(1, move('MOVE_BITE')), null], testDeps(damage))
     expect(damage.hits.length).toBe(3)
-    expect(rng.calls).toBe(9)
+    expect(rng.calls).toBe(11)
     expect(hasFlag(state.battlers[1]!.mon.status2, STATUS2_FLINCHED)).toBe(false)
   })
 })
