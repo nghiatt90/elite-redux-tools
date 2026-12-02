@@ -176,14 +176,15 @@ function battleHistoryBytes(state: BattleState): Uint8Array {
 }
 
 /** `AI_DATA->simulatedDmg[d][a][m]`, i.e. the intended (non-buggy) slot read.
- * GetAiLogicData (battle_ai_main.c:223-268) fills this cube only for a living
- * AI-controlled attacker, skips `a === d`, and skips a slot whose move is
- * MOVE_NONE/0xFFFF or limited; every other entry stays 0 from the memset. */
+ * GetAiLogicData (battle_ai_main.c:239-267) fills this cube only for a living
+ * AI-controlled attacker, skips `a === d` (it does NOT skip a fainted
+ * battlerDef), and skips a slot whose move is MOVE_NONE/0xFFFF or limited;
+ * every other entry stays 0 from the memset. */
 function simulatedDmgValue(state: BattleState, d: number, a: number, m: number, deps: AiDamageDeps, unmodelled: string[]): number {
   if (!isBattlerAIControlled(d)) return 0
   const owner = state.battlers[d]
   const target = state.battlers[a]
-  if (!owner || owner.mon.hp === 0 || a === d || !target || target.mon.hp === 0) return 0
+  if (!owner || owner.mon.hp === 0 || a === d || !target) return 0
   const moveId = owner.mon.moves[m]
   const mid = numericMoveId(moveId)
   if (moveId === null || mid === 0 || mid === 0xffff) return 0
@@ -196,8 +197,11 @@ function simulatedDmgValue(state: BattleState, d: number, a: number, m: number, 
 }
 
 /** `AI_DATA->effectiveness` flat byte `k` (k = d*16 + a*4 + m; k >= 64 is past
- * the 64-byte cube). Same fill rules as simulatedDmgValue; the value is the
- * AI_EFFECTIVENESS_* enum aiGetMoveEffectiveness returns. */
+ * the 64-byte cube). Same fill rules as simulatedDmgValue; GetAiLogicData
+ * (:260) calls AI_CalcDamage, whose effectiveness out-parameter
+ * (battle_ai_util.c:756,762) runs CalcTypeEffectivenessMultiplier +
+ * AI_GetEffectiveness for every move including status moves (no SPLIT_STATUS
+ * early return). */
 function effectivenessByte(state: BattleState, k: number, deps: AiDamageDeps, unmodelled: string[]): number {
   if (k >= 64) return 0
   const d = k >> 4
@@ -206,16 +210,16 @@ function effectivenessByte(state: BattleState, k: number, deps: AiDamageDeps, un
   if (!isBattlerAIControlled(d)) return 0
   const owner = state.battlers[d]
   const target = state.battlers[a]
-  if (!owner || owner.mon.hp === 0 || a === d || !target || target.mon.hp === 0) return 0
+  if (!owner || owner.mon.hp === 0 || a === d || !target) return 0
   const moveId = owner.mon.moves[m]
   const mid = numericMoveId(moveId)
   if (moveId === null || mid === 0 || mid === 0xffff) return 0
   const lim = computeMoveLimitations(state, d, deps)
   unmodelled.push(...lim.unmodelled)
   if (lim.mask & (1 << m)) return 0
-  const result = aiGetMoveEffectiveness(state, moveId, d, a, deps)
+  const result = aiGetTypeEffectivenessRaw(state, moveId, d, a, deps)
   unmodelled.push(...result.unmodelled)
-  return result.effectiveness
+  return aiGetEffectivenessEnum(result.effectiveness)
 }
 
 /** `AI_DATA->moveLimitations` byte k: only live battlers are filled
