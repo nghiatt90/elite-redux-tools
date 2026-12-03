@@ -109,6 +109,9 @@ export interface RoleParams {
   targetStage?: 1 | 2 | 3 | 6
   /** staller: heal below this percentage of max HP. Default 50. */
   healThreshold?: 33 | 50 | 66
+  /** support: true (the default) keeps the support effect first; false takes an
+   * attacker KO before any support effect. */
+  supportOverKo?: boolean
 }
 
 /** Per-battler state the caller owns and persists across turns. `lastMove` is
@@ -975,6 +978,30 @@ interface RoleDecision {
   subTag?: string
 }
 
+/** An off-turn EFFECT_FAKE_OUT cannot work: BattleScript_EffectFakeOut's
+ * jumpifnotfirstturn gate (data/battle_scripts_1.s:5930-5934). */
+function moveWorksThisTurn(session: BattleSession, info: MoveChoiceInfo): boolean {
+  const effect = session.data.dataContext.move(info.moveId)?.effect
+  return effect !== 'EFFECT_FAKE_OUT' || !!session.state.battlers[0]?.volatiles.isFirstTurn
+}
+
+/** The moves that finish `hp` this turn: a non-immune range whose lowest roll
+ * reaches it, and which can actually be used now. Shared by chooseAttacker's
+ * KO list and the support's supportOverKo gate. */
+function guaranteedKoMoves(
+  session: BattleSession,
+  moves: MoveChoiceInfo[],
+  hp: number,
+): MoveChoiceInfo[] {
+  return moves.filter(
+    (info) =>
+      info.range !== null &&
+      !info.range.isImmune &&
+      moveWorksThisTurn(session, info) &&
+      guaranteedKo(info.range, hp),
+  )
+}
+
 /** attacker: Fake Out on its first turn in; else a guaranteed KO, highest
  * accuracy first then the highest lowest roll (a priority KO first when slower
  * and threatened); else the best accuracy-weighted damage (decision 14, plan
@@ -1002,16 +1029,7 @@ function chooseAttacker(
   // EFFECT_FAKE_OUT cannot work (BattleScript_EffectFakeOut's
   // jumpifnotfirstturn, data/battle_scripts_1.s:5930-5934), so it is not a KO
   // move -- the same gate teamLayer.ts's isKoMove applies.
-  const firstTurn = session.state.battlers[0]?.volatiles.isFirstTurn
-  const canUseMove = (info: MoveChoiceInfo): boolean => {
-    const effect = session.data.dataContext.move(info.moveId)?.effect
-    return effect !== 'EFFECT_FAKE_OUT' || !!firstTurn
-  }
-  const kos = moves.filter((info) => {
-    if (!info.range || info.range.isImmune) return false
-    if (!canUseMove(info)) return false
-    return guaranteedKo(info.range, hp)
-  })
+  const kos = guaranteedKoMoves(session, moves, hp)
 
   // MODEL CHOICE (policy, not a game fact): when an incoming move can KO us and
   // no bench slot is predicted, a move that acts after it is worth nothing --
@@ -1026,7 +1044,7 @@ function chooseAttacker(
     moves.filter(
       (info) =>
         hasDamage(info.range) &&
-        canUseMove(info) &&
+        moveWorksThisTurn(session, info) &&
         outspeeds(session, info.choice.action, view.predictedAction),
     )
   if (kos.length > 0) {
@@ -1824,6 +1842,12 @@ function chooseSupport(
   memory: RoleMemory,
 ): RoleDecision {
   const moves = evaluateMoves(session, targetSlot)
+
+  // supportOverKo false: an attacker KO comes before any support effect. The
+  // gene defaults to true, so existing measurements keep the effect first.
+  if ((params.supportOverKo ?? true) === false && guaranteedKoMoves(session, moves, hp).length > 0) {
+    return chooseAttacker(session, view, targetSlot, hp)
+  }
 
   // 1. Set the effect.
   const setter = chooseSupportSetter(session, moves, view)
