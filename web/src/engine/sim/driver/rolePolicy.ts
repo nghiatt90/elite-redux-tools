@@ -130,8 +130,8 @@ export const DEFAULT_SAFETY_PCT = 50
 // (2026-11-26), see docs/battle-sim/solver-v2-plan.md decision 14.
 const BATON_BOOST_KO_RISK = 0.15
 // MODEL CHOICE: decision 14's own defaults for the two new roles.
-const DEFAULT_TARGET_STAGE = 2
-const DEFAULT_HEAL_THRESHOLD = 50
+export const DEFAULT_TARGET_STAGE = 2
+export const DEFAULT_HEAL_THRESHOLD = 50
 // Three samples is decision 14's contract (`predictAi(session, 3, seedBase)`).
 export const SAMPLE_COUNT = 3
 // Deterministic probe seeds: the policy is a pure function of the position.
