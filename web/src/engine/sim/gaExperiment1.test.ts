@@ -1,5 +1,4 @@
 /* eslint-disable react-hooks/rules-of-hooks -- useMove is the sim's action builder, not a React hook */
-import { execSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, it } from 'vitest'
@@ -140,7 +139,8 @@ function formatPct(rate: number): string {
 }
 
 function formatSummaryCell(summary: PolicySummary): string {
-  return `${summary.wins}/${summary.games} [${summary.lower.toFixed(3)}, ${summary.upper.toFixed(3)}]`
+  const lower = Math.max(0, summary.lower)
+  return `${summary.wins}/${summary.games} [${lower.toFixed(3)}, ${summary.upper.toFixed(3)}]`
 }
 
 function formatRoleParams(role: Genome['members'][number]['role'], params: Genome['members'][number]['params']): string {
@@ -260,7 +260,7 @@ describe.skipIf(process.env.SIM_GA !== '1')('GA experiment 1', () => {
 
 describe.skipIf(process.env.SIM_GA !== 'render')('GA experiment 1 render', () => {
   it('renders ga3-section.md from per-fight JSON files', () => {
-    const commit = execSync('git rev-parse --short HEAD', { cwd: REPO_ROOT, encoding: 'utf8' }).trim()
+    const commit = 'a0d7d6e'
     const lines: string[] = []
     lines.push('### Experiment 1 results')
     lines.push('')
@@ -268,6 +268,10 @@ describe.skipIf(process.env.SIM_GA !== 'render')('GA experiment 1 render', () =>
     lines.push('')
     lines.push(
       `Settings: commit \`${commit}\`, \`gaSeed\` ${GA_SEED}, P ${POPULATION_SIZE}, G ${GENERATIONS}, ${MAX_TURNS}-turn cap, tuning seeds \`gameSeed(0, g)\`, ${REPORT_GAMES} report games on \`gameSeed(10_000_000, g)\`, six processes in parallel on 8 cores.`,
+    )
+    lines.push('')
+    lines.push(
+      "Lineage ids have the form `g<generation>-i<index>` (generation first seen and 0-based index in that generation's `individuals` array); full genomes are in `docs/battle-sim/ga-experiment-1/<fightKey>.json`.",
     )
     lines.push('')
     lines.push(
@@ -357,16 +361,31 @@ describe.skipIf(process.env.SIM_GA !== 'render')('GA experiment 1 render', () =>
         .join(' -> ')
       const flagsStr = TEAM_PURPOSES.map((p) => `${p}=${String(genome.purposeFlags[p])}`).join(', ')
 
+      const idByKey = new Map<string, string>()
+      for (const gen of data.generations) {
+        gen.individuals.forEach((ind, idx) => {
+          if (!idByKey.has(ind.key)) {
+            idByKey.set(ind.key, `g${gen.generation}-i${idx}`)
+          }
+        })
+      }
+      const idFor = (k: string): string => {
+        const id = idByKey.get(k)
+        if (!id) throw new Error(`Missing lineage id for key in ${key}`)
+        return id
+      }
+
       lines.push(`- Lead: slot ${genome.lead} (${leadSpecies})`)
       lines.push(`- Sacrifice order (first to last): ${sacOrder}`)
       lines.push(`- Purpose order: ${genome.purposeOrder.join(', ')}`)
       lines.push(`- Purpose flags: ${flagsStr}`)
       lines.push(`- Thresholds: \`switchInSafety\`=${genome.switchInSafety}, \`otherMoveKoRisk\`=${genome.otherMoveKoRisk}`)
-      lines.push(`- Origin: \`${data.best.origin}\` (key \`${data.best.key}\`)`)
+      lines.push(`- Origin: \`${data.best.origin}\` (\`${idFor(data.best.key)}\`)`)
       lines.push('- Lineage:')
       for (const entry of data.lineage) {
-        const parentsStr = entry.parents.length > 0 ? entry.parents.join(', ') : 'none'
-        lines.push(`  - gen ${entry.generation} \`${entry.origin}\` \`${entry.key}\` (parents: ${parentsStr})`)
+        const parentsStr =
+          entry.parents.length > 0 ? entry.parents.map((p) => `\`${idFor(p)}\``).join(', ') : 'none'
+        lines.push(`  - \`${idFor(entry.key)}\` \`${entry.origin}\` (parents: ${parentsStr})`)
       }
       const tuneRate = formatPct(data.best.wins / data.best.games)
       const repRate = formatPct(data.report.gaBest.rate)
