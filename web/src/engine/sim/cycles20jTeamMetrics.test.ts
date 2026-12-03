@@ -209,7 +209,7 @@ describe('cycle s20j - team-layer columns, real play', () => {
     patchMon(session.state, 0, 0, { hp: 80 })
 
     const observer = createPolicyObserver({ stayProbe: true })
-    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { preserve: 0 } })
+    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { sacrificePriority: [5, 0, 0, 0, 0, 0] } })
     const trace: PolicyTraceEntry[] = []
     beginTurn(session)
     const choice = observer.wrap(layer.policy)(session, 1, trace)

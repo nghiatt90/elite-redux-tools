@@ -264,7 +264,7 @@ describe('cycles20i: team layer voluntary switching', () => {
 
     const layerA = createTeamLayer({
       roles: ['attacker', 'attacker'],
-      genes: { preserve: 0 },
+      genes: { sacrificePriority: [5, 0, 0, 0, 0, 0] },
     })
     const traceA: PolicyTraceEntry[] = []
     beginTurn(sA)
@@ -294,7 +294,7 @@ describe('cycles20i: team layer voluntary switching', () => {
 
     const layerB = createTeamLayer({
       roles: ['attacker', 'attacker'],
-      genes: { preserve: 0 },
+      genes: { sacrificePriority: [5, 0, 0, 0, 0, 0] },
     })
     const traceB: PolicyTraceEntry[] = []
     beginTurn(sB)

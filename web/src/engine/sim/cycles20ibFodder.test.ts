@@ -8,23 +8,10 @@ import type { PlayerMonSpec } from './driver/buildParty'
 import type { PlayerChoice } from './driver/expectimax'
 import { loadSimData, type TrainerData, type TrainerMonData } from './driver/loadSimData'
 import type { PolicyTraceEntry } from './driver/policyBattle'
-import {
-  highestRoll,
-  lowestRoll,
-  rangeOnOurReserve,
-  readPredictions,
-} from './driver/rolePolicy'
+import { highestRoll, lowestRoll, rangeOnOurReserve } from './driver/rolePolicy'
 import { aiDamageDepsFor, beginTurn, createSession, stepTurn } from './driver/session'
 import type { BattleSession } from './driver/session'
-import {
-  compareUsefulness,
-  createTeamLayer,
-  DEFAULT_TEAM_GENES,
-  isGoodCounter,
-  isStrictlyLessUseful,
-  monUsefulness,
-  scoreBench,
-} from './driver/teamLayer'
+import { createTeamLayer, isGoodCounter, scoreBench } from './driver/teamLayer'
 import { createRandomSource } from './rng'
 import type { BattleState } from './state'
 
@@ -143,168 +130,6 @@ describe('cycle s20ib - team layer fodder: a state, not a role', () => {
     expect(s.state.battlers[0]!.mon.hp).toBe(AGGRON_MAX_HP)
   })
 
-  it('case 2: active is preserve member, least useful bench fodder is switched in, not the counter', () => {
-    // Snorlax (preserve: 0, purposeFlags.preserve: false so preserve purpose does not pre-empt).
-    // Bench: Aggron (slot 1, designated unsafe counter), Donphan (slot 2, bench fodder).
-    const layer = createTeamLayer({
-      roles: ['attacker', 'setupSweeper', 'attacker'],
-      genes: {
-        preserve: 0,
-        purposeFlags: { ...DEFAULT_TEAM_GENES.purposeFlags, preserve: false },
-        switchInSafety: 3,
-      },
-    })
-    const s = session(
-      [OUR_SNORLAX, OUR_AGGRON, { species: 'SPECIES_DONPHAN', level: 50, moves: ['MOVE_TACKLE'] }],
-      [mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)],
-      1,
-    )
-    patchMon(s.state, 1, 0, { hp: 150, maxHp: 150 })
-    patchMon(s.state, 0, 0, { hp: 20 })
-
-    beginTurn(s)
-    // Exception (a) ranks the bench pool by usefulness; the pool is only slot 2.
-    // Slot 2 Donphan at full HP: (165 / 165) * min(1, 25.4375 / 150) = 0.169583
-    // (Tackle's accuracy-weighted mean damage is 25.4375 against foe HP 150),
-    // and Tackle cannot KO, so `capable` is false.
-    const view = readPredictions(s, 50)
-    const donphan = monUsefulness(s, 2, view)
-    expect(donphan.capable).toBe(false)
-    expect(donphan.damageFraction).toBeCloseTo(0.169583, 5)
-
-    const trace: PolicyTraceEntry[] = []
-    const choice = layer.policy(s, 1, trace)
-    expect(trace[0]!.tags).toEqual(['team', 'sacrifice'])
-    expect(choice!.action.action).toBe('SWITCH')
-    expect(choice!.switchTo).toBe(2)
-
-    runChoice(s, choice!)
-    expect(s.state.battlers[0]!.partyIndex).toBe(2)
-    expect(s.state.battlers[0]!.mon.speciesId).toBe('SPECIES_DONPHAN')
-  })
-
-  it('case 3: two non-counter bench mons, first key decides over second key', () => {
-    // Active is Snorlax (preserve: 0, purposeFlags.preserve: false).
-    // Bench:
-    // Slot 1: Aggron (unsafe good counter).
-    // Slot 2: Capable mon with Reflect (pending screen), but very low HP and low
-    //         damage: (5 / 165) * min(1, 25.4375 / 150) = 0.005139.
-    // Slot 3: Non-capable mon with no screen, full HP and moderate damage:
-    //         (235 / 235) * min(1, 69 / 150) = 0.46.
-    // Second key alone would choose slot 2 (0.005139 < 0.46), but first key
-    // makes slot 3 (not capable) the fodder and slot 2 the one to keep.
-    const layer = createTeamLayer({
-      roles: ['attacker', 'setupSweeper', 'support', 'attacker'],
-      genes: {
-        preserve: 0,
-        purposeFlags: { ...DEFAULT_TEAM_GENES.purposeFlags, preserve: false },
-        switchInSafety: 3,
-      },
-    })
-    const s = session(
-      [
-        OUR_SNORLAX,
-        OUR_AGGRON,
-        { species: 'SPECIES_DONPHAN', level: 50, moves: ['MOVE_REFLECT', 'MOVE_TACKLE'] },
-        { species: 'SPECIES_SNORLAX', level: 50, moves: ['MOVE_BODY_SLAM'] },
-      ],
-      [mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)],
-    )
-    patchMon(s.state, 1, 0, { hp: 150, maxHp: 150 })
-    patchMon(s.state, 0, 0, { hp: 20 })
-    // Patch slot 2 to 5 HP (5 / 165 = 0.030 HP ratio)
-    patchMon(s.state, 0, 2, { hp: 5 })
-
-    beginTurn(s)
-    const view = readPredictions(s, 50)
-    // Active Snorlax at 20/235: (20 / 235) * min(1, 69 / 150) = 0.039149.
-    const active = monUsefulness(s, 0, view)
-    expect(active.capable).toBe(false)
-    expect(active.damageFraction).toBeCloseTo(0.039149, 5)
-    // Slot 2 Donphan at 5/165 with Reflect: (5 / 165) * min(1, 25.4375 / 150)
-    // = 0.005139, and Reflect is a pending effect, so it is capable.
-    const donphan = monUsefulness(s, 2, view)
-    expect(donphan.capable).toBe(true)
-    expect(donphan.damageFraction).toBeCloseTo(0.005139, 5)
-    // Slot 3 Snorlax at full 235/235: (235 / 235) * min(1, 69 / 150) = 0.46.
-    const benchSnorlax = monUsefulness(s, 3, view)
-    expect(benchSnorlax.capable).toBe(false)
-    expect(benchSnorlax.damageFraction).toBeCloseTo(0.46, 5)
-    // The second key alone prefers slot 2, but capacity is the first key.
-    expect(donphan.damageFraction).toBeLessThan(benchSnorlax.damageFraction)
-
-    const trace: PolicyTraceEntry[] = []
-    const choice = layer.policy(s, 1, trace)
-    expect(trace[0]!.tags).toEqual(['team', 'sacrifice'])
-    expect(choice!.action.action).toBe('SWITCH')
-    // Slot 3 chosen because it is not capable (first key decides)
-    expect(choice!.switchTo).toBe(3)
-  })
-
-  it('case 4: exception (b) by second key: strictly less useful bench mon switches in; equal or better leaves active in', () => {
-    // Active Snorlax (preserve: null).
-    // Bench: Slot 1 Aggron (unsafe good counter), Slot 2 Donphan (bench fodder).
-    const layer = createTeamLayer({
-      roles: ['attacker', 'setupSweeper', 'attacker'],
-      genes: { switchInSafety: 3 },
-    })
-
-    // Positive: Active Snorlax is at 160/235 HP:
-    //   (160 / 235) * min(1, 69 / 150) = 0.313191, not capable.
-    // Bench Donphan is at 5/165 HP with Tackle:
-    //   (5 / 165) * min(1, 25.4375 / 150) = 0.005139, not capable.
-    // Donphan is strictly less useful than active Snorlax -> switches in Donphan.
-    const sPos = session(
-      [OUR_SNORLAX, OUR_AGGRON, { species: 'SPECIES_DONPHAN', level: 50, moves: ['MOVE_TACKLE'] }],
-      [mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)],
-    )
-    patchMon(sPos.state, 1, 0, { hp: 150, maxHp: 150 })
-    patchMon(sPos.state, 0, 0, { hp: 160 })
-    patchMon(sPos.state, 0, 2, { hp: 5 })
-
-    beginTurn(sPos)
-    const viewPos = readPredictions(sPos, 50)
-    const activePos = monUsefulness(sPos, 0, viewPos)
-    expect(activePos.capable).toBe(false)
-    expect(activePos.damageFraction).toBeCloseTo(0.313191, 5)
-    const donphanPos = monUsefulness(sPos, 2, viewPos)
-    expect(donphanPos.capable).toBe(false)
-    expect(donphanPos.damageFraction).toBeCloseTo(0.005139, 5)
-
-    const tracePos: PolicyTraceEntry[] = []
-    const choicePos = layer.policy(sPos, 1, tracePos)
-    expect(tracePos[0]!.tags).toEqual(['team', 'sacrifice'])
-    expect(choicePos!.action.action).toBe('SWITCH')
-    expect(choicePos!.switchTo).toBe(2)
-
-    // Negative: Active Snorlax is at 5/235 HP:
-    //   (5 / 235) * min(1, 69 / 150) = 0.009787, not capable.
-    // Bench Donphan is at full HP (165/165) with Body Slam:
-    //   (165 / 165) * min(1, 53.1875 / 150) = 0.354583, not capable.
-    // Bench Donphan is MORE useful than active Snorlax -> active Snorlax stays in.
-    const sNeg = session(
-      [OUR_SNORLAX, OUR_AGGRON, { species: 'SPECIES_DONPHAN', level: 50, moves: ['MOVE_BODY_SLAM'] }],
-      [mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)],
-    )
-    patchMon(sNeg.state, 1, 0, { hp: 150, maxHp: 150 })
-    patchMon(sNeg.state, 0, 0, { hp: 5 })
-
-    beginTurn(sNeg)
-    const viewNeg = readPredictions(sNeg, 50)
-    const activeNeg = monUsefulness(sNeg, 0, viewNeg)
-    expect(activeNeg.capable).toBe(false)
-    expect(activeNeg.damageFraction).toBeCloseTo(0.009787, 5)
-    const donphanNeg = monUsefulness(sNeg, 2, viewNeg)
-    expect(donphanNeg.capable).toBe(false)
-    expect(donphanNeg.damageFraction).toBeCloseTo(0.354583, 5)
-    expect(activeNeg.damageFraction).toBeLessThan(donphanNeg.damageFraction)
-
-    const traceNeg: PolicyTraceEntry[] = []
-    const choiceNeg = layer.policy(sNeg, 1, traceNeg)
-    expect(traceNeg[0]!.tags).toEqual(['team', 'sacrifice'])
-    expect(choiceNeg!.action.action).toBe('USE_MOVE')
-  })
-
   it('case 5: counter that can enter safely switches to counter, no sacrifice tag', () => {
     // Default switchInSafety: 20. Aggron takes 5/145 = 3.45% <= 20%, so it enters safely.
     const layer = createTeamLayer({ roles: ['attacker', 'setupSweeper'] })
@@ -381,20 +206,14 @@ describe('cycle s20ib - team layer fodder: a state, not a role', () => {
     expect(choice!.action.action).toBe('USE_MOVE')
   })
 
-  it('case 8: preserve slot is never picked as bench fodder', () => {
-    // Preserve is slot 3 (Jolteon). Slot 2 is Donphan.
-    // Active Snorlax is at 160/235 HP:
-    //   (160 / 235) * min(1, 69 / 150) = 0.313191.
-    // Both bench mons are at 5 HP with Tackle and not capable:
-    //   Donphan (slot 2): (5 / 165) * min(1, 25.4375 / 150) = 0.005139.
-    //   Jolteon (slot 3): (5 / 140) * min(1, 14.3125 / 150) = 0.003408.
-    // Jolteon is the less useful of the two, so it would rank first as fodder
-    // and the lower slot would NOT break the tie; excluding the preserve slot 3
-    // is the only thing that makes the switch land on slot 2.
+  it('case 8: the preserve member (highest sacrifice priority) is not the fodder pick', () => {
+    // Slot 3 (Jolteon) ranks highest (the preserve member). Slot 1 is the good
+    // unsafe counter, so the fodder pool is slots 2 and 3; slot 2 ranks lowest
+    // and is the one switched in.
     const layer = createTeamLayer({
       roles: ['attacker', 'setupSweeper', 'attacker', 'attacker'],
       genes: {
-        preserve: 3,
+        sacrificePriority: [4, 2, 1, 9],
         switchInSafety: 3,
       },
     })
@@ -413,22 +232,6 @@ describe('cycle s20ib - team layer fodder: a state, not a role', () => {
     patchMon(s.state, 0, 3, { hp: 5 })
 
     beginTurn(s)
-    const view = readPredictions(s, 50)
-    const active = monUsefulness(s, 0, view)
-    const donphan = monUsefulness(s, 2, view)
-    const jolteon = monUsefulness(s, 3, view)
-    expect(active.capable).toBe(false)
-    expect(active.damageFraction).toBeCloseTo(0.313191, 5)
-    expect(donphan.capable).toBe(false)
-    expect(donphan.damageFraction).toBeCloseTo(0.005139, 5)
-    expect(jolteon.capable).toBe(false)
-    expect(jolteon.damageFraction).toBeCloseTo(0.003408, 5)
-    // Jolteon would rank first (less useful), and both bench mons are less
-    // useful than the active mon, so exception (b) wants to switch.
-    expect(isStrictlyLessUseful(jolteon, donphan)).toBe(true)
-    expect(isStrictlyLessUseful(donphan, active)).toBe(true)
-    expect(isStrictlyLessUseful(jolteon, active)).toBe(true)
-
     const trace: PolicyTraceEntry[] = []
     const choice = layer.policy(s, 1, trace)
     expect(trace[0]!.tags).toEqual(['team', 'sacrifice'])
@@ -475,33 +278,5 @@ describe('cycle s20ib - team layer fodder: a state, not a role', () => {
 
     const stateAfter = JSON.stringify(s.state, (key, value) => (key === 'rng' ? undefined : value))
     expect(stateAfter).toBe(stateBefore)
-  })
-
-  it('case 10: pure comparator: first key beats second, second decides within first key, lower slot on full tie', () => {
-    // First key beats second: Mon A not capable with high damage (0.9) vs Mon B capable with low damage (0.1)
-    // Mon A ranks before Mon B (< 0) as fodder
-    const a1 = { slot: 2, capable: false, damageFraction: 0.9 }
-    const b1 = { slot: 1, capable: true, damageFraction: 0.1 }
-    expect(compareUsefulness(a1, b1)).toBeLessThan(0)
-    expect(compareUsefulness(b1, a1)).toBeGreaterThan(0)
-    expect(isStrictlyLessUseful(a1, b1)).toBe(true)
-    expect(isStrictlyLessUseful(b1, a1)).toBe(false)
-
-    // Second key decides within a first key: both not capable, Mon A (0.2) vs Mon B (0.5)
-    const a2 = { slot: 2, capable: false, damageFraction: 0.2 }
-    const b2 = { slot: 1, capable: false, damageFraction: 0.5 }
-    expect(compareUsefulness(a2, b2)).toBeLessThan(0)
-    expect(compareUsefulness(b2, a2)).toBeGreaterThan(0)
-    expect(isStrictlyLessUseful(a2, b2)).toBe(true)
-    expect(isStrictlyLessUseful(b2, a2)).toBe(false)
-
-    // Lower slot on a full tie: both not capable, same damageFraction (0.3), slot 1 vs slot 2
-    const a3 = { slot: 1, capable: false, damageFraction: 0.3 }
-    const b3 = { slot: 2, capable: false, damageFraction: 0.3 }
-    expect(compareUsefulness(a3, b3)).toBeLessThan(0)
-    expect(compareUsefulness(b3, a3)).toBeGreaterThan(0)
-    // Between active and bench, slot never counts:
-    expect(isStrictlyLessUseful(a3, b3)).toBe(false)
-    expect(isStrictlyLessUseful(b3, a3)).toBe(false)
   })
 })

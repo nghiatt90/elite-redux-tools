@@ -151,7 +151,7 @@ function counterSession(seed = 1): BattleSession {
 describe('cycle 947 - team layer: purpose order', () => {
   it('checks purposeOrder first: preserve before counter, then the swapped order', () => {
     const s1 = counterSession()
-    const layer1 = createTeamLayer({ roles: ['attacker', 'setupSweeper'], genes: { preserve: 0 } })
+    const layer1 = createTeamLayer({ roles: ['attacker', 'setupSweeper'], genes: { sacrificePriority: [5, 0, 0, 0, 0, 0] } })
     const trace1: PolicyTraceEntry[] = []
     const choice1 = layer1.policy(s1, 1, trace1)
     // Both rules would fire here (the preserve member is the threatened active
@@ -165,7 +165,7 @@ describe('cycle 947 - team layer: purpose order', () => {
     const layer2 = createTeamLayer({
       roles: ['attacker', 'setupSweeper'],
       genes: {
-        preserve: 0,
+        sacrificePriority: [5, 0, 0, 0, 0, 0],
         purposeOrder: ['counter', 'preserve', 'sacrifice', 'doubleSwitch', 'entryAbility', 'support', 'ppLoop'],
       },
     })
@@ -181,7 +181,7 @@ describe('cycle 947 - team layer: purpose order', () => {
     const layer = createTeamLayer({
       roles: ['attacker', 'setupSweeper'],
       genes: {
-        preserve: 0,
+        sacrificePriority: [5, 0, 0, 0, 0, 0],
         purposeFlags: { ...DEFAULT_TEAM_GENES.purposeFlags, preserve: false },
       },
     })
@@ -331,17 +331,21 @@ describe('cycle 947 - team layer: replacement', () => {
     // slot 1 comes in.
     const skipLayer = createTeamLayer({
       roles: ['attacker', 'attacker', 'attacker'],
-      genes: { preserve: 2, switchInSafety: 50 },
+      genes: { sacrificePriority: [0, 0, 5, 0, 0, 0], switchInSafety: 50 },
     })
     skipLayer.policy(s, 1, [])
     patchMon(s.state, 0, 0, { hp: 0 })
     expect(skipLayer.replacement(s.state, 0)).toBe(1)
 
-    // Control: with no preserve member the scoring is unfiltered and Aggron,
-    // the higher scorer, comes in -- so the slot 1 answer above is the skip,
-    // not the score.
+    // Control: with the fainted active slot ranked highest, the preserve member
+    // is not among the candidates, so the scoring is unfiltered and Aggron, the
+    // higher scorer, comes in -- so the slot 1 answer above is the skip, not the
+    // score.
     const controlState = session([OUR_SNORLAX, OUR_MACHAMP, OUR_AGGRON], [mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)])
-    const controlLayer = createTeamLayer({ roles: ['attacker', 'attacker', 'attacker'] })
+    const controlLayer = createTeamLayer({
+      roles: ['attacker', 'attacker', 'attacker'],
+      genes: { sacrificePriority: [5, 0, 0, 0, 0, 0] },
+    })
     controlLayer.policy(controlState, 1, [])
     patchMon(controlState.state, 0, 0, { hp: 0 })
     expect(controlLayer.replacement(controlState.state, 0)).toBe(2)
@@ -352,7 +356,7 @@ describe('cycle 947 - team layer: replacement', () => {
     const strictState = session([OUR_SNORLAX, OUR_MACHAMP, OUR_AGGRON], [mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)])
     const strictLayer = createTeamLayer({
       roles: ['attacker', 'attacker', 'attacker'],
-      genes: { preserve: 2, switchInSafety: 20 },
+      genes: { sacrificePriority: [0, 0, 5, 0, 0, 0], switchInSafety: 20 },
     })
     strictLayer.policy(strictState, 1, [])
     patchMon(strictState.state, 0, 0, { hp: 0 })
@@ -361,7 +365,7 @@ describe('cycle 947 - team layer: replacement', () => {
 
   it('uses the preserve member when it is the only live candidate', () => {
     const s = session([OUR_SNORLAX, OUR_MACHAMP], [mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)])
-    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { preserve: 1 } })
+    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { sacrificePriority: [0, 5, 0, 0, 0, 0] } })
     layer.policy(s, 1, [])
     patchMon(s.state, 0, 0, { hp: 0 })
     expect(layer.replacement(s.state, 0)).toBe(1)
@@ -558,7 +562,7 @@ describe('cycle 947 - team layer: the switch mechanism', () => {
     expect(s.state.battlers[1]!.mon.rawStats.spe).toBe(75)
     expect(s.state.battlers[0]!.mon.rawStats.spe).toBeGreaterThan(s.state.battlers[1]!.mon.rawStats.spe)
     patchMon(s.state, 0, 0, { hp: 40 })
-    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { preserve: 0 } })
+    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { sacrificePriority: [5, 0, 0, 0, 0, 0] } })
     const trace: PolicyTraceEntry[] = []
     const choice = layer.policy(s, 1, trace)
     expect(trace[0]!.tags).toEqual(['team', 'preserve'])
@@ -579,7 +583,7 @@ describe('cycle 947 - team layer: the switch mechanism', () => {
     expect(s.state.battlers[1]!.mon.rawStats.spe).toBe(75)
     expect(s.state.battlers[0]!.mon.rawStats.spe).toBeLessThan(s.state.battlers[1]!.mon.rawStats.spe)
     patchMon(s.state, 0, 0, { hp: 80 })
-    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { preserve: 0 } })
+    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { sacrificePriority: [5, 0, 0, 0, 0, 0] } })
     const trace: PolicyTraceEntry[] = []
     const choice = layer.policy(s, 1, trace)
     expect(trace[0]!.tags).toEqual(['team', 'preserve'])
@@ -590,7 +594,7 @@ describe('cycle 947 - team layer: the switch mechanism', () => {
   it('a non-pivot mon hard-switches', () => {
     const s = session([OUR_SNORLAX, OUR_AGGRON], [mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)])
     patchMon(s.state, 0, 0, { hp: 80 })
-    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { preserve: 0 } })
+    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { sacrificePriority: [5, 0, 0, 0, 0, 0] } })
     const choice = layer.policy(s, 1, [])
     expect(choice!.action.action).toBe('SWITCH')
     expect(choiceMoveId(choice!)).toBeNull()
@@ -609,7 +613,7 @@ describe('cycle 947 - team layer: the switch mechanism', () => {
     expect(s.state.battlers[1]!.mon.rawStats.spe).toBe(70)
     expect(s.state.battlers[0]!.mon.rawStats.spe).toBeGreaterThan(s.state.battlers[1]!.mon.rawStats.spe)
     patchMon(s.state, 0, 0, { hp: 40 })
-    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { preserve: 0 } })
+    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { sacrificePriority: [5, 0, 0, 0, 0, 0] } })
     const trace: PolicyTraceEntry[] = []
     const choice = layer.policy(s, 1, trace)
     expect(trace[0]!.tags).toEqual(['team', 'preserve'])
@@ -658,7 +662,7 @@ describe('cycle 947 - team layer: the switch mechanism', () => {
     expect(s.state.battlers[1]!.mon.rawStats.spe).toBe(75)
     expect(s.state.battlers[0]!.mon.rawStats.spe).toBeGreaterThan(s.state.battlers[1]!.mon.rawStats.spe)
     patchMon(s.state, 0, 0, { hp: 40, status2: STATUS2_ESCAPE_PREVENTION })
-    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { preserve: 0 } })
+    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { sacrificePriority: [5, 0, 0, 0, 0, 0] } })
     const trace: PolicyTraceEntry[] = []
     beginTurn(s)
     const choice = layer.policy(s, 1, trace)
@@ -682,7 +686,7 @@ describe('cycle 947 - team layer: the switch mechanism', () => {
     expect(sSlow.state.battlers[1]!.mon.rawStats.spe).toBe(75)
     expect(sSlow.state.battlers[0]!.mon.rawStats.spe).toBeLessThan(sSlow.state.battlers[1]!.mon.rawStats.spe)
     patchMon(sSlow.state, 0, 0, { hp: 80 })
-    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { preserve: 0 } })
+    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { sacrificePriority: [5, 0, 0, 0, 0, 0] } })
     const choiceSlow = layer.policy(sSlow, 1, [])
     expect(choiceSlow!.action.action).toBe('SWITCH')
     expect(choiceSlow!.switchTo).toBe(1)
@@ -723,7 +727,7 @@ describe('cycle 947 - team layer: the switch mechanism', () => {
     expect(sThreatened.state.battlers[1]!.mon.rawStats.spe).toBe(75)
     expect(sThreatened.state.battlers[0]!.mon.rawStats.spe).toBeGreaterThan(sThreatened.state.battlers[1]!.mon.rawStats.spe)
     patchMon(sThreatened.state, 0, 0, { hp: 40 })
-    const layerPreserve = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { preserve: 0 } })
+    const layerPreserve = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { sacrificePriority: [5, 0, 0, 0, 0, 0] } })
     const choiceThreatened = layerPreserve.policy(sThreatened, 1, [])
     expect(choiceThreatened!.action.action).toBe('SWITCH')
     expect(choiceThreatened!.switchTo).toBe(1)
@@ -765,7 +769,7 @@ describe('cycle 947 - team layer: the switch mechanism', () => {
     expect(s.state.battlers[0]!.mon.rawStats.spe).toBeGreaterThan(s.state.battlers[1]!.mon.rawStats.spe)
     const maxHp = s.state.battlers[0]!.mon.maxHp
     const half = Math.floor(maxHp / 2)
-    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { preserve: 0 } })
+    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { sacrificePriority: [5, 0, 0, 0, 0, 0] } })
 
     // 6a. hp = floor(maxHp / 2): fails Shed Tail HP check (hp <= floor(maxHp/2)), falls back to hard switch
     patchMon(s.state, 0, 0, { hp: half })
@@ -795,7 +799,7 @@ describe('cycle 947 - team layer: the switch mechanism', () => {
     expect(s.state.battlers[0]!.mon.rawStats.spe).toBe(150)
     expect(s.state.battlers[1]!.mon.rawStats.spe).toBe(75)
     expect(s.state.battlers[0]!.mon.rawStats.spe).toBeGreaterThan(s.state.battlers[1]!.mon.rawStats.spe)
-    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { preserve: 0 } })
+    const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { sacrificePriority: [5, 0, 0, 0, 0, 0] } })
 
     // 7a. Both target Attack and Sp. Atk at MIN_STAT_STAGE (0): Parting Shot cannot switch, hard-switches
     patchMon(s.state, 0, 0, { hp: 15 })

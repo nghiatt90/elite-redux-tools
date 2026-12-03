@@ -12,8 +12,6 @@ import type * as SessionModule from './driver/session'
 import {
   createTeamLayer,
   fodderAbilityTriggers,
-  monUsefulness,
-  rankBenchFodder,
 } from './driver/teamLayer'
 import { createRandomSource } from './rng'
 import type { BattleState } from './state'
@@ -205,75 +203,5 @@ describe('cycle s20icb - fodder ability probe, RNG drift and ranking cost', () =
     beginTurn(s)
     const view = readPredictions(s, 50)
     expect(fodderAbilityTriggers(s, 3, view).usable).toContain('ABILITY_FLAME_BODY')
-  })
-
-  it('cost of rankBenchFodder: early return on single slot and single usefulness evaluation on three slots', () => {
-    const { s } = fodderFixture([mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])])
-    patchMon(s.state, 0, 3, { hp: 5, abilities: abilitySlots('ABILITY_FLAME_BODY') })
-    beginTurn(s)
-    const view = readPredictions(s, 50)
-
-    // Single slot whose mon has Flame Body: returns [3] without calling cloneSession or stepTurn
-    vi.mocked(cloneSession).mockClear()
-    vi.mocked(stepTurn).mockClear()
-    expect(rankBenchFodder(s, [3], view)).toEqual([3])
-    expect(vi.mocked(cloneSession)).not.toHaveBeenCalled()
-    expect(vi.mocked(stepTurn)).not.toHaveBeenCalled()
-
-    // Three bench slots with ABILITY_GUTS and null innates
-    const layer5 = createTeamLayer({
-      roles: ['attacker', 'setupSweeper', 'attacker', 'attacker', 'attacker'],
-      genes: { switchInSafety: 3 },
-    })
-    const s5 = session(
-      [
-        OUR_SNORLAX,
-        { species: 'SPECIES_AGGRON', level: 50, moves: ['MOVE_IRON_HEAD'] },
-        OUR_DONPHAN,
-        OUR_DONPHAN,
-        OUR_DONPHAN,
-      ],
-      [mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])],
-      1,
-      layer5.replacement,
-    )
-    patchMon(s5.state, 1, 0, { hp: 150, maxHp: 150 })
-    patchMon(s5.state, 0, 0, { hp: 20 })
-    patchMon(s5.state, 0, 2, { hp: 30, abilities: abilitySlots('ABILITY_GUTS') })
-    patchMon(s5.state, 0, 3, { hp: 10, abilities: abilitySlots('ABILITY_GUTS') })
-    patchMon(s5.state, 0, 4, { hp: 20, abilities: abilitySlots('ABILITY_GUTS') })
-    beginTurn(s5)
-    const view5 = readPredictions(s5, 50)
-
-    vi.mocked(cloneSession).mockClear()
-    vi.mocked(stepTurn).mockClear()
-    const u2 = monUsefulness(s5, 2, view5)
-    const clones2 = vi.mocked(cloneSession).mock.calls.length
-    const steps2 = vi.mocked(stepTurn).mock.calls.length
-
-    vi.mocked(cloneSession).mockClear()
-    vi.mocked(stepTurn).mockClear()
-    const u3 = monUsefulness(s5, 3, view5)
-    const clones3 = vi.mocked(cloneSession).mock.calls.length
-    const steps3 = vi.mocked(stepTurn).mock.calls.length
-
-    vi.mocked(cloneSession).mockClear()
-    vi.mocked(stepTurn).mockClear()
-    const u4 = monUsefulness(s5, 4, view5)
-    const clones4 = vi.mocked(cloneSession).mock.calls.length
-    const steps4 = vi.mocked(stepTurn).mock.calls.length
-
-    expect(u3.damageFraction).toBeLessThan(u4.damageFraction)
-    expect(u4.damageFraction).toBeLessThan(u2.damageFraction)
-
-    const sumClones = clones2 + clones3 + clones4
-    const sumSteps = steps2 + steps3 + steps4
-
-    vi.mocked(cloneSession).mockClear()
-    vi.mocked(stepTurn).mockClear()
-    const ranked = rankBenchFodder(s5, [2, 3, 4], view5)
-    expect(ranked).toEqual([3, 4, 2])
-    expect(vi.mocked(cloneSession)).toHaveBeenCalledTimes(sumClones)
-    expect(vi.mocked(stepTurn)).toHaveBeenCalledTimes(sumSteps)
   })
 })

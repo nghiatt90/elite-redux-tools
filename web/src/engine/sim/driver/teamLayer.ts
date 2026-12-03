@@ -59,7 +59,6 @@ import type { AiPrediction } from './policyInputs'
 import { pivotMoves, predictAi } from './policyInputs'
 import type { MoveChoiceInfo, PredictionView, RoleMemory, RoleName, RoleParams } from './rolePolicy'
 import {
-  accuracyWeightedDamage,
   DEFAULT_SAFETY_PCT,
   SAMPLE_COUNT,
   bestByDamage,
@@ -130,9 +129,12 @@ export interface TeamGenes {
    * candidate and refuses the switch-in. MODEL CHOICE: decision 14's default
    * 0.15 (GA values 0.05 / 0.15 / 0.30). */
   otherMoveKoRisk: number
-  /** Party index of the mon to protect; null means the team has no preserve
-   * member. MODEL CHOICE: the design default is null. */
-  preserve: number | null
+  /** One real number per party slot, indexed by party slot: the sacrifice
+   * priority (random-key encoding, so any real values give a valid order).
+   * LOWER is sacrificed first, ties broken by lower slot. The slot ranked
+   * highest is the team's preserve member. MODEL CHOICE (owner, 2026-12-03):
+   * the default is slot order. */
+  sacrificePriority: number[]
 }
 
 /** Decision 14's defaults: "seven purposes, checked in the GENE order (a
@@ -141,7 +143,8 @@ export interface TeamGenes {
  * The order below is the design's own listing (preserve, sacrifice, counter,
  * double switch, entry ability, bring in support, PP stall loop), every flag on,
  * the 20% switch-in safety line (negligible loss), the 0.15 other-move KO risk,
- * and no preserve member. */
+ * and slot-order sacrifice priority (the last party slot is the preserve
+ * member by default). */
 export const DEFAULT_TEAM_GENES: TeamGenes = {
   purposeOrder: [...TEAM_PURPOSES],
   purposeFlags: {
@@ -155,7 +158,7 @@ export const DEFAULT_TEAM_GENES: TeamGenes = {
   },
   switchInSafety: 20,
   otherMoveKoRisk: 0.15,
-  preserve: null,
+  sacrificePriority: [0, 1, 2, 3, 4, 5],
 }
 
 // Deterministic probe seeds: the layer is a pure function of the position.
@@ -185,6 +188,37 @@ function livingBenchSlots(session: BattleSession): number[] {
     if (mon && mon.speciesId !== null && mon.hp > 0 && !active.has(slot)) slots.push(slot)
   }
   return slots
+}
+
+/** The sacrifice ranking key of a party slot: LOWER is sacrificed first, ties
+ * broken by lower slot. `sacrificePriority` is a random-key encoding, so a
+ * missing entry falls back to the slot index. */
+function sacrificeKey(slot: number, genes: TeamGenes): [number, number] {
+  return [genes.sacrificePriority[slot] ?? slot, slot]
+}
+
+/** Orders two party slots by sacrifice rank: negative when `a` is sacrificed
+ * before `b`. One comparator, used for the fodder pick and the preserve member
+ * alike. */
+function compareSacrificeRank(a: number, b: number, genes: TeamGenes): number {
+  const ka = sacrificeKey(a, genes)
+  const kb = sacrificeKey(b, genes)
+  if (ka[0] !== kb[0]) return ka[0] - kb[0]
+  return ka[1] - kb[1]
+}
+
+/** The party slot ranked HIGHEST by `compareSacrificeRank` among entries that
+ * hold a species, fainted or not: the preserve member. Null when the party has
+ * no species at all. */
+function preserveSlotFor(session: BattleSession, genes: TeamGenes): number | null {
+  const party = session.state.sides[0].party
+  let best: number | null = null
+  for (let slot = 0; slot < party.length; slot++) {
+    const mon = party[slot]
+    if (!mon || mon.speciesId === null) continue
+    if (best === null || compareSacrificeRank(best, slot, genes) < 0) best = slot
+  }
+  return best
 }
 
 function theirActiveHp(session: BattleSession): number {
@@ -480,8 +514,6 @@ function switchChoice(
 const ENTRY_PROBE_SEED = 0
 // The support probe's own clone seed, for the same reason.
 const SUPPORT_PROBE_SEED = 0
-// The fodder probe's clone seed, for the same reason.
-const FODDER_PROBE_SEED = 0
 // The PP loop's switch-in probe seed: its clone takes hazard damage and Toxic
 // Terrain chip, never the real session or its RNG.
 const PP_LOOP_PROBE_SEED = 0
@@ -725,9 +757,9 @@ export function stayTest(
 
 /** preserve: the preserve member is threatened. A bench mon is not hit this
  * turn, so the rule only fires while the preserve member IS the active mon
- * (`battlers[0].partyIndex === genes.preserve`) and the prediction threatens it;
- * then switch to the teammate that takes the predicted move best
- * (`pickBenchSlot`, rolePolicy.ts:767). No preserve gene or no bench slot: no
+ * (`battlers[0].partyIndex === preserveSlotFor(...)`) and the prediction
+ * threatens it; then switch to the teammate that takes the predicted move best
+ * (`pickBenchSlot`, rolePolicy.ts:767). No preserve member or no bench slot: no
  * fire. */
 function rulePreserve(
   session: BattleSession,
@@ -735,8 +767,8 @@ function rulePreserve(
   genes: TeamGenes,
 ): PlayerChoice | null {
   const active = session.state.battlers[0]
-  if (!active || genes.preserve === null) return null
-  if (active.partyIndex !== genes.preserve || !view.threatened) return null
+  if (!active) return null
+  if (active.partyIndex !== preserveSlotFor(session, genes) || !view.threatened) return null
   const slot = pickBenchSlot(session, view.predictedMoveId)
   if (slot === null) return null
   return switchChoice(session, slot, view)
@@ -1185,141 +1217,18 @@ export function fodderAbilityTriggers(
   return { usable, gaps }
 }
 
-/** sacrifice's fodder ranking key: a bench mon whose ability or innate fires
- * usefully when it is HIT, TOUCHED or FAINTS ranks first. MODEL CHOICE (owner,
- * 2026-11-26): the ability exception is one of the three switch reasons of
- * decision 14. */
-function fodderAbilityTrigger(session: BattleSession, slot: number, view: PredictionView): boolean {
-  return fodderAbilityTriggers(session, slot, view).usable.length > 0
-}
-
-/**
- * MODEL CHOICE: Mon usefulness evaluated for fodder ranking.
- * Parameter-free and lexicographic, no weights.
- */
-export interface MonUsefulness {
-  slot: number
-  /** First key: can the mon KO their active mon (>= 50% KO chance) or set a pending effect? */
-  capable: boolean
-  /** Second key: (hp / maxHp) * min(1, bestAccuracyWeightedDamage / theirHp). */
-  damageFraction: number
-}
-
-/**
- * Evaluates the usefulness of a mon (active or bench) against their active mon.
- * MODEL CHOICE: pure function evaluating moves, KO potential, and pending support effects.
- */
-export function monUsefulness(
-  session: BattleSession,
-  slot: number,
-  view: PredictionView,
-): MonUsefulness {
-  const active = session.state.battlers[0]
-  const isActive = active !== null && active !== undefined && active.partyIndex === slot
-
-  let mon: { hp: number; maxHp: number }
-  let probe: BattleSession
-  if (isActive) {
-    mon = active.mon
-    probe = session
-  } else {
-    const reserve = session.state.sides[0].party[slot]
-    if (!reserve || reserve.hp <= 0 || reserve.speciesId === null) {
-      return { slot, capable: false, damageFraction: 0 }
-    }
-    mon = reserve
-    probe = cloneSession(
-      { ...session, state: stateWithReserve(session.state, 0, reserve, slot) },
-      FODDER_PROBE_SEED,
-    )
-  }
-
-  const theirHp = theirActiveHp(probe)
-  const moves = evaluateMoves(probe, null)
-
-  const canKo = moves.some((info) => isKoMove(probe, info, theirHp))
-  const canSetSupport = supportEffectPending(probe, view)
-  const capable = canKo || canSetSupport
-
-  let bestAccuracyWeighted = 0
-  for (const info of moves) {
-    const dmg = accuracyWeightedDamage(info)
-    if (dmg > bestAccuracyWeighted) {
-      bestAccuracyWeighted = dmg
-    }
-  }
-
-  const hpRatio = mon.maxHp > 0 ? mon.hp / mon.maxHp : 0
-  const damageRatio = theirHp > 0 ? Math.min(1, bestAccuracyWeighted / theirHp) : 0
-  const damageFraction = hpRatio * damageRatio
-
-  return { slot, capable, damageFraction }
-}
-
-/**
- * Checks whether bench mon `a` is strictly less useful than active mon `b`.
- * The slot number never counts between active and bench.
- * MODEL CHOICE: first key lower, or equal first key and lower second key.
- */
-export function isStrictlyLessUseful(a: MonUsefulness, b: MonUsefulness): boolean {
-  if (a.capable !== b.capable) {
-    return !a.capable && b.capable
-  }
-  return a.damageFraction < b.damageFraction
-}
-
-/**
- * MODEL CHOICE: Comparator for mon usefulness / bench fodder ranking.
- * Ranks less useful mons first (better fodder); lower slot breaks ties between bench mons.
- * Returns negative if a ranks before b (a is better fodder / less useful),
- * positive if b ranks before a, or 0 if identical.
- */
-export function compareUsefulness(a: MonUsefulness, b: MonUsefulness): number {
-  if (a.capable !== b.capable) {
-    return a.capable ? 1 : -1
-  }
-  if (a.damageFraction !== b.damageFraction) {
-    return a.damageFraction < b.damageFraction ? -1 : 1
-  }
-  if (a.slot !== b.slot) {
-    return a.slot < b.slot ? -1 : 1
-  }
-  return 0
-}
-
-export function rankBenchFodder(
-  session: BattleSession,
-  slots: readonly number[],
-  view: PredictionView,
-): number[] {
-  if (slots.length <= 1) return slots.slice()
-  // Compute the trigger ONCE per slot, not inside the sort comparator: each one
-  // runs the probe over seeds, so a comparator call would multiply the cost.
-  const trigger = new Map<number, boolean>()
-  const usefulness = new Map<number, MonUsefulness>()
-  for (const slot of slots) {
-    trigger.set(slot, fodderAbilityTrigger(session, slot, view))
-    usefulness.set(slot, monUsefulness(session, slot, view))
-  }
-  return slots.slice().sort((slotA, slotB) => {
-    const trigA = trigger.get(slotA)!
-    const trigB = trigger.get(slotB)!
-    if (trigA !== trigB) return trigA ? -1 : 1
-    return compareUsefulness(usefulness.get(slotA)!, usefulness.get(slotB)!)
-  })
-}
-
 /** sacrifice: our active mon is not staying under the stay test, their active mon
  * is alive, at least one living bench slot is a good counter that cannot enter safely,
- * and no good counter can enter safely. Fodder is chosen to either stay and attack
- * (default), or switch in a bench fodder mon if the active is needed later (preserve)
- * or a bench mon is strictly less useful. The faint hands the replacement a free entry.
- * MODEL CHOICE: fodder is a state, not a role. */
+ * and no good counter can enter safely. The fodder pool is every living bench slot
+ * but the designated counter; the lowest-ranked of the pool is switched in unless
+ * the active mon itself ranks lowest, in which case it stays and attacks. The
+ * designated counter is returned so the layer can send it in for free after the
+ * fodder faints. MODEL CHOICE (owner, 2026-12-03): fodder is a state, not a role. */
 function ruleSacrifice(
   session: BattleSession,
   view: PredictionView,
   genes: TeamGenes,
-): PlayerChoice | null {
+): { choice: PlayerChoice; counterSlot: number } | null {
   const theirHp = theirActiveHp(session)
   if (theirHp <= 0) return null
 
@@ -1342,44 +1251,41 @@ function ruleSacrifice(
   if (goodUnsafeCounters.length === 0) return null
 
   const designatedCounter = pickBestBench(goodUnsafeCounters)!
-
-  const benchFodderPool = livingBenchSlots(session).filter(
-    (slot) => slot !== designatedCounter.slot && (genes.preserve === null || slot !== genes.preserve),
-  )
+  const pool = livingBenchSlots(session).filter((slot) => slot !== designatedCounter.slot)
 
   const active = session.state.battlers[0]
   if (!active) return null
 
-  // Exception (a): active mon is needed later (preserve).
-  if (genes.preserve !== null && active.partyIndex === genes.preserve) {
-    if (benchFodderPool.length === 0) return null
-    const ranked = rankBenchFodder(session, benchFodderPool, view)
-    return switchChoice(session, ranked[0]!, view)
+  let lowestPool: number | null = null
+  for (const slot of pool) {
+    if (lowestPool === null || compareSacrificeRank(slot, lowestPool, genes) < 0) lowestPool = slot
   }
 
-  // Exception (b): some pool mon is strictly less useful than active mon.
-  const activeUsefulness = monUsefulness(session, active.partyIndex, view)
-  const strictlyLessUseful = benchFodderPool.filter((slot) => {
-    const benchU = monUsefulness(session, slot, view)
-    return isStrictlyLessUseful(benchU, activeUsefulness)
-  })
-
-  if (strictlyLessUseful.length > 0) {
-    const ranked = rankBenchFodder(session, strictlyLessUseful, view)
-    return switchChoice(session, ranked[0]!, view)
+  if (lowestPool === null || compareSacrificeRank(active.partyIndex, lowestPool, genes) <= 0) {
+    // Active mon ranks lowest: it stays and attacks.
+    const moves = evaluateMoves(session, null)
+    const damaging = moves.filter((info) => info.range !== null && !info.range.isImmune)
+    const choice =
+      damaging.length > 0
+        ? bestByDamage(damaging).choice
+        : moves.find(
+            (info) =>
+              info.moveId !== '' &&
+              statusMoveWorks(
+                session,
+                info.moveId,
+                session.data.dataContext.move(info.moveId)?.effect ?? '',
+              ),
+          )?.choice ??
+          moves[0]?.choice ??
+          legalChoices(session)[0] ??
+          null
+    return choice ? { choice, counterSlot: designatedCounter.slot } : null
   }
 
-  // Default 1: active mon stays and attacks.
-  const moves = evaluateMoves(session, null)
-  const damaging = moves.filter((info) => info.range !== null && !info.range.isImmune)
-  if (damaging.length > 0) return bestByDamage(damaging).choice
-  const status = moves.find(
-    (info) =>
-      info.moveId !== '' &&
-      statusMoveWorks(session, info.moveId, session.data.dataContext.move(info.moveId)?.effect ?? ''),
-  )
-  if (status) return status.choice
-  return moves[0]?.choice ?? legalChoices(session)[0] ?? null
+  const choice = switchChoice(session, lowestPool, view)
+  if (!choice) return null
+  return { choice, counterSlot: designatedCounter.slot }
 }
 
 /** Whether our active mon "does neither": no move KOes in two AND no move
@@ -1972,6 +1878,17 @@ function describePurpose(purpose: TeamPurpose, choice: PlayerChoice): string {
   return parts.join(' ')
 }
 
+/** The sacrifice purpose's remembered designated counter: who was meant to
+ * faint (`sacrificeSlot`), who was active when the purpose fired (`fromSlot`),
+ * their active party index at that moment (`theirSlot`), and the turn. */
+interface PendingSacrifice {
+  counterSlot: number
+  sacrificeSlot: number
+  fromSlot: number
+  theirSlot: number
+  turn: number
+}
+
 /** Builds the team layer. `roles` is indexed by party index (the same array a
  * solver passes to `chooseRoleAction`); the returned `policy` decides the turn
  * and `replacement` answers a faint, so both can be handed straight to
@@ -1990,7 +1907,9 @@ export function createTeamLayer(config: {
     purposeFlags: { ...DEFAULT_TEAM_GENES.purposeFlags, ...config.genes?.purposeFlags },
     switchInSafety: config.genes?.switchInSafety ?? DEFAULT_TEAM_GENES.switchInSafety,
     otherMoveKoRisk: config.genes?.otherMoveKoRisk ?? DEFAULT_TEAM_GENES.otherMoveKoRisk,
-    preserve: config.genes?.preserve ?? DEFAULT_TEAM_GENES.preserve,
+    sacrificePriority: [
+      ...(config.genes?.sacrificePriority ?? DEFAULT_TEAM_GENES.sacrificePriority),
+    ],
   }
   // A purpose order that is not a permutation of TEAM_PURPOSES is a developer
   // error (a GA gene builder bug), so it throws rather than silently dropping a
@@ -2017,6 +1936,12 @@ export function createTeamLayer(config: {
   // into it: `predictAi` / `cloneSession` rebuild their deps from the state
   // they are handed, so `{ ...lastSession, state }` is a valid probe.
   let lastSession: BattleSession | null = null
+
+  // The sacrifice purpose's remembered designated counter, so the fodder's
+  // faint hands it a free entry instead of re-scoring the bench. A probe clone
+  // shares this callback, so only the live session's own state may read or
+  // clear it (the identity check in `replacement`).
+  let pendingSacrifice: PendingSacrifice | null = null
 
   // The PP loop's stall tracker, updated on EVERY policy call before the
   // purpose loop (whichever purpose fires), as decision 14's stop rule needs.
@@ -2050,6 +1975,54 @@ export function createTeamLayer(config: {
     ppLoopPrevious = current
   }
 
+  // Clears the remembered counter at the start of every `policy` call when the
+  // position moved on without it: a new game on a reused layer, their active
+  // changing, or our active being neither the mon meant to faint nor the mon
+  // that fired the sacrifice. When our active IS the sacrifice target, the
+  // record's `fromSlot` becomes that slot, so a later return to the old mon
+  // counts as another switch.
+  const resetPendingSacrifice = (session: BattleSession, turn: number): void => {
+    const pending = pendingSacrifice
+    if (pending === null) return
+    const ourSlot = session.state.battlers[0]?.partyIndex ?? -1
+    const theirSlot = session.state.battlers[1]?.partyIndex ?? -1
+    if (
+      turn <= pending.turn ||
+      theirSlot !== pending.theirSlot ||
+      (ourSlot !== pending.sacrificeSlot && ourSlot !== pending.fromSlot)
+    ) {
+      pendingSacrifice = null
+      return
+    }
+    if (ourSlot === pending.sacrificeSlot) pending.fromSlot = pending.sacrificeSlot
+  }
+
+  // Sets the record on a sacrifice firing, or clears it on any other switch.
+  const recordPendingSacrifice = (
+    session: BattleSession,
+    turn: number,
+    choice: PlayerChoice | null,
+    counterSlot: number | null,
+  ): void => {
+    if (counterSlot !== null) {
+      if (choice === null) return
+      const active = session.state.battlers[0]
+      if (!active) return
+      const switches = choice.switchTo !== undefined
+      pendingSacrifice = {
+        counterSlot,
+        sacrificeSlot: switches ? choice.switchTo! : active.partyIndex,
+        fromSlot: active.partyIndex,
+        theirSlot: session.state.battlers[1]?.partyIndex ?? -1,
+        turn,
+      }
+      return
+    }
+    if (choice !== null && (choice.action.action === 'SWITCH' || choice.switchTo !== undefined)) {
+      pendingSacrifice = null
+    }
+  }
+
   const policy = (
     session: BattleSession,
     turn: number,
@@ -2057,6 +2030,7 @@ export function createTeamLayer(config: {
   ): PlayerChoice | null => {
     lastSession = session
     observePpLoopStall(session, turn)
+    resetPendingSacrifice(session, turn)
     const active = session.state.battlers[0]
     if (!active || active.mon.hp <= 0) return null
     // A new battler object means a switch-in: start the memory over.
@@ -2074,13 +2048,17 @@ export function createTeamLayer(config: {
         if (!genes.purposeFlags[purpose]) continue
         if (stay.stay && purpose !== 'preserve') continue
         let choice: PlayerChoice | null = null
+        let sacrificeCounterSlot: number | null = null
         switch (purpose) {
           case 'preserve':
             choice = rulePreserve(session, view, genes)
             break
-          case 'sacrifice':
-            choice = ruleSacrifice(session, view, genes)
+          case 'sacrifice': {
+            const fired = ruleSacrifice(session, view, genes)
+            choice = fired?.choice ?? null
+            sacrificeCounterSlot = fired?.counterSlot ?? null
             break
+          }
           case 'counter':
             choice = ruleCounter(session, view, genes)
             break
@@ -2102,6 +2080,7 @@ export function createTeamLayer(config: {
           // call's `usedProtectionLastTurn` fallback would see the stale one.
           memory.turn = session.state.turnCount + 1
           memory.lastMove = moveIdOf(choice)
+          recordPendingSacrifice(session, turn, choice, sacrificeCounterSlot)
           trace.push({ turn, choice: describePurpose(purpose, choice), tags: ['team', purpose] })
           return choice
         }
@@ -2109,13 +2088,15 @@ export function createTeamLayer(config: {
     }
 
     const partyIndex = active.partyIndex
-    return chooseRoleAction(
+    const roleChoice = chooseRoleAction(
       session,
       roles[partyIndex] ?? 'attacker',
       roleParams?.[partyIndex] ?? {},
       memory,
       trace,
     )
+    recordPendingSacrifice(session, turn, roleChoice, null)
+    return roleChoice
   }
 
   const replacement = (state: BattleState, battlerId: number): number => {
@@ -2130,6 +2111,31 @@ export function createTeamLayer(config: {
     // live position has (the substituted states put a candidate in slot 0,
     // which would make that slot read as active instead of benched).
     const probe: BattleSession = { ...session, state }
+
+    // The callback is used for non-faint switches too (Eject Button, Emergency
+    // Exit, a SWITCH with no slot set): those clear the remembered counter and
+    // score as usual. A clone probe shares this callback but its state is not
+    // the live one, so it may neither consume nor clear the record.
+    if (state === session.state) {
+      const isFaint = (state.battlers[battlerId]?.mon.hp ?? 0) <= 0
+      if (!isFaint) {
+        pendingSacrifice = null
+      } else {
+        const pending = pendingSacrifice
+        pendingSacrifice = null
+        if (pending !== null) {
+          const faintedSlot = state.battlers[battlerId]?.partyIndex ?? -1
+          const theirSlot = state.battlers[1]?.partyIndex ?? -1
+          if (
+            (faintedSlot === pending.sacrificeSlot || faintedSlot === pending.fromSlot) &&
+            theirSlot === pending.theirSlot &&
+            livingBenchSlots(probe).includes(pending.counterSlot)
+          ) {
+            return pending.counterSlot
+          }
+        }
+      }
+    }
 
     const candidates: BenchScore[] = []
     for (const slot of livingBenchSlots(probe)) {
@@ -2160,13 +2166,14 @@ export function createTeamLayer(config: {
     if (candidates.length === 0) return firstLiveReplacement(state, battlerId)
 
     let pool = candidates
-    if (genes.preserve !== null) {
+    const preserve = preserveSlotFor(probe, genes)
+    if (preserve !== null) {
       const otherAcceptable = candidates.some(
-        (candidate) => candidate.slot !== genes.preserve && candidate.acceptable,
+        (candidate) => candidate.slot !== preserve && candidate.acceptable,
       )
       // Skip the preserve member only while another candidate is acceptable;
       // when it is the only option it is used.
-      if (otherAcceptable) pool = candidates.filter((candidate) => candidate.slot !== genes.preserve)
+      if (otherAcceptable) pool = candidates.filter((candidate) => candidate.slot !== preserve)
     }
     const best = pickBestBench(pool)
     return best ? best.slot : firstLiveReplacement(state, battlerId)
