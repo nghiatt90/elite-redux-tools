@@ -7,7 +7,9 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_STAT_STAGE, PARTY_SIZE, STAT_DEF, WEATHER_FOG_PERMANENT } from './constants'
 import { buildPlayerParty } from './driver/buildParty'
 import type { PlayerMonSpec } from './driver/buildParty'
+import type { PlayerChoice } from './driver/expectimax'
 import { loadSimData, type TrainerData, type TrainerMonData } from './driver/loadSimData'
+import type { PolicyTraceEntry } from './driver/policyBattle'
 import { highestRoll, rangeOnOurReserve, readPredictions, stateWithReserve } from './driver/rolePolicy'
 import type { PredictionView } from './driver/rolePolicy'
 import { beginTurn, cloneSession, createSession, stepTurn } from './driver/session'
@@ -73,6 +75,9 @@ function patchMon(state: BattleState, side: 0 | 1, partyIndex: number, patch: Re
   if (active && active.partyIndex === partyIndex) Object.assign(active.mon, patch)
 }
 
+const choiceMoveId = (choice: PlayerChoice): string | null =>
+  choice.action.chosenMove?.id ?? choice.action.moveToBeUsed?.id ?? null
+
 const OUR_SNORLAX: PlayerMonSpec = { species: 'SPECIES_SNORLAX', level: 50, moves: ['MOVE_BODY_SLAM'] }
 const OUR_DONPHAN: PlayerMonSpec = { species: 'SPECIES_DONPHAN', level: 50, moves: ['MOVE_TACKLE'] }
 const MACHAMP_BODY_SLAM = ['MOVE_BODY_SLAM']
@@ -96,7 +101,7 @@ interface FodderFixture {
 function fodderFixture(foeMons: TrainerMonData[], aggronMoves: string[] = ['MOVE_IRON_HEAD']): FodderFixture {
   const layer = createTeamLayer({
     roles: ['attacker', 'setupSweeper', 'attacker', 'attacker'],
-    genes: { switchInSafety: 3 },
+    genes: { sacrificePriority: [2, 5, 0, 1], switchInSafety: 3 },
   })
   const s = session(
     [OUR_SNORLAX, { species: 'SPECIES_AGGRON', level: 50, moves: aggronMoves }, OUR_DONPHAN, OUR_DONPHAN],
@@ -109,6 +114,12 @@ function fodderFixture(foeMons: TrainerMonData[], aggronMoves: string[] = ['MOVE
   // Active Snorlax at 20 HP: Body Slam is a KO threat and Snorlax cannot KO them.
   patchMon(s.state, 0, 0, { hp: 20 })
   return { layer, s }
+}
+
+function fodderChoice(fixture: FodderFixture): { tags: string[]; choice: PlayerChoice } {
+  const trace: PolicyTraceEntry[] = []
+  const choice = fixture.layer.policy(fixture.s, 1, trace)
+  return { tags: trace[0]!.tags, choice: choice! }
 }
 
 // ---------------------------------------------------------------------------
@@ -124,7 +135,7 @@ describe('cycle s20ic - team layer fodder: the ability hooks', () => {
     // Body Slam is a contact physical move (moves.json flags.contact), so the
     // contact roll is 30% per seed; FODDER_ABILITY_SEEDS = 32 makes a firing seed
     // overwhelmingly likely, and the sim loop stops at the first one.
-    const { s } = fodderFixture([mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)])
+    const { layer, s } = fodderFixture([mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)])
     patchMon(s.state, 0, 2, { hp: 5, abilities: abilitySlots('ABILITY_GUTS') })
     patchMon(s.state, 0, 3, { hp: 5, abilities: abilitySlots('ABILITY_FLAME_BODY') })
     beginTurn(s)
@@ -143,6 +154,29 @@ describe('cycle s20ic - team layer fodder: the ability hooks', () => {
 
     expect(fodderAbilityTriggers(s, 3, view).usable).toContain('ABILITY_FLAME_BODY')
     expect(fodderAbilityTriggers(s, 2, view).usable).toEqual([])
+
+    const { tags, choice } = fodderChoice({ layer, s })
+    expect(tags).toEqual(['team', 'sacrifice'])
+    expect(choice.action.action).toBe('SWITCH')
+    expect(choiceMoveId(choice)).toBeNull()
+    expect(choice.switchTo).toBe(3)
+  })
+
+  it('case 1b: the trigger outranks a lower-ranked non-gaining mon', () => {
+    // Priority [2,5,0,1] ranks slot 2 lowest and slot 3 next, so without the
+    // trigger slot 2 would be the fodder. Slot 3 gains Flame Body, so it is
+    // switched in instead even though it ranks higher in the pool.
+    const { layer, s } = fodderFixture([mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)])
+    patchMon(s.state, 0, 2, { hp: 5, abilities: abilitySlots('ABILITY_GUTS') })
+    patchMon(s.state, 0, 3, { hp: 10, abilities: abilitySlots('ABILITY_FLAME_BODY') })
+    beginTurn(s)
+    const view = readPredictions(s, 50)
+    expect(fodderAbilityTriggers(s, 2, view).usable).toEqual([])
+    expect(fodderAbilityTriggers(s, 3, view).usable).toContain('ABILITY_FLAME_BODY')
+
+    const { tags, choice } = fodderChoice({ layer, s })
+    expect(tags).toEqual(['team', 'sacrifice'])
+    expect(choice.switchTo).toBe(3)
   })
 
   it('case 2: a Fire-type attacker cannot be burned, so Flame Body is not usable', () => {
@@ -150,7 +184,7 @@ describe('cycle s20ic - team layer fodder: the ability hooks', () => {
     // (src/battle_util.c:5061-5070), and Flame Body needs CanBeBurned. Brick
     // Break is contact (moves.json), so this is not a contact-only shortcut:
     // the burn is impossible for type reasons.
-    const { s } = fodderFixture([mon('SPECIES_MAGMAR', ['MOVE_BRICK_BREAK'])], ['MOVE_ROCK_SLIDE'])
+    const { layer, s } = fodderFixture([mon('SPECIES_MAGMAR', ['MOVE_BRICK_BREAK'])], ['MOVE_ROCK_SLIDE'])
     patchMon(s.state, 0, 2, { hp: 5, abilities: abilitySlots('ABILITY_GUTS') })
     patchMon(s.state, 0, 3, { hp: 5, abilities: abilitySlots('ABILITY_FLAME_BODY') })
     beginTurn(s)
@@ -160,6 +194,11 @@ describe('cycle s20ic - team layer fodder: the ability hooks', () => {
     expect(s.state.battlers[1]!.mon.types).toContain('FIRE')
 
     expect(fodderAbilityTriggers(s, 3, view).usable).toEqual([])
+
+    const { tags, choice } = fodderChoice({ layer, s })
+    expect(tags).toEqual(['team', 'sacrifice'])
+    // No trigger, so the lower-ranked pool slot (2) wins.
+    expect(choice.switchTo).toBe(2)
   })
 
   it('case 3: a contact-only ability fires on a contact move and not on a non-contact one', () => {
@@ -173,6 +212,7 @@ describe('cycle s20ic - team layer fodder: the ability hooks', () => {
     beginTurn(contact.s)
     const contactView = readPredictions(contact.s, 50)
     expect(fodderAbilityTriggers(contact.s, 3, contactView).usable).toContain('ABILITY_ROUGH_SKIN')
+    expect(fodderChoice(contact).choice.switchTo).toBe(3)
 
     // Water Gun is not contact (moves.json has no contact flag), so Rough Skin's
     // CHECK(IsMoveMakingContact) refuses and the run must show no gain.
@@ -184,6 +224,7 @@ describe('cycle s20ic - team layer fodder: the ability hooks', () => {
     expect(specialView.predictedMoveId).toBe('MOVE_WATER_GUN')
     expect(data.dataContext.move('MOVE_WATER_GUN')!.flags.contact).toBeUndefined()
     expect(fodderAbilityTriggers(special.s, 3, specialView).usable).toEqual([])
+    expect(fodderChoice(special).choice.switchTo).toBe(2)
 
     // Flame Body is explicitly NOT contact-only: abilities.cc:1129 is
     // `chance = IsMoveMakingContact(...) ? 30 : 20`, so the same non-contact
@@ -222,12 +263,13 @@ describe('cycle s20ic - team layer fodder: the ability hooks', () => {
   it('case 5: an innate is counted, not just the ability slot', () => {
     // Ability slot holds GUTS (onStat only, no hit hook); the only trigger is the
     // Flame Body innate, so the candidate comes from `reserve.abilities.innates`.
-    const { s } = fodderFixture([mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)])
+    const { layer, s } = fodderFixture([mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)])
     patchMon(s.state, 0, 2, { hp: 5, abilities: abilitySlots('ABILITY_GUTS') })
     patchMon(s.state, 0, 3, { hp: 5, abilities: abilitySlots('ABILITY_GUTS', ['ABILITY_FLAME_BODY', null, null]) })
     beginTurn(s)
     const view = readPredictions(s, 50)
     expect(fodderAbilityTriggers(s, 3, view).usable).toContain('ABILITY_FLAME_BODY')
+    expect(fodderChoice({ layer, s }).choice.switchTo).toBe(3)
   })
 
   it('case 6a: an onAbsorb ability is usable only against an absorbed type', () => {
@@ -382,7 +424,7 @@ describe('cycle s20ic - team layer fodder: the ability hooks', () => {
     // The foe's own recoil is a cost of the predicted turn, not a gain from the
     // bench mon's ability: Sap Sipper absorbs GRASS only (src/abilities.cc:2232-2241)
     // and does nothing to a Normal move.
-    const { s } = fodderFixture([mon('SPECIES_MACHAMP', ['MOVE_DOUBLE_EDGE'])])
+    const { layer, s } = fodderFixture([mon('SPECIES_MACHAMP', ['MOVE_DOUBLE_EDGE'])])
     patchMon(s.state, 0, 2, { hp: 5, abilities: abilitySlots('ABILITY_GUTS') })
     patchMon(s.state, 0, 3, { hp: 5, abilities: abilitySlots('ABILITY_SAP_SIPPER') })
     beginTurn(s)
@@ -406,6 +448,9 @@ describe('cycle s20ic - team layer fodder: the ability hooks', () => {
 
     // No trigger: Sap Sipper does nothing to a Normal move.
     expect(fodderAbilityTriggers(s, 3, view).usable).toEqual([])
+    const { tags, choice } = fodderChoice({ layer, s })
+    expect(tags).toEqual(['team', 'sacrifice'])
+    expect(choice.switchTo).toBe(2)
   })
 
   it('case 11: a predicted self-stat-drop move is not a benefit of an unrelated bench ability', () => {
@@ -416,7 +461,7 @@ describe('cycle s20ic - team layer fodder: the ability hooks', () => {
     // That drop is the foe's own cost of the predicted turn, not a gain for the
     // bench mon: Rough Skin is contact-only (src/abilities.cc:784-793
     // CHECK(IsMoveMakingContact(move, attacker))) and the move never touches it.
-    const { s } = fodderFixture([mon('SPECIES_MACHAMP', ['MOVE_CLANGING_SCALES'])])
+    const { layer, s } = fodderFixture([mon('SPECIES_MACHAMP', ['MOVE_CLANGING_SCALES'])])
     patchMon(s.state, 0, 2, { hp: 5, abilities: abilitySlots('ABILITY_GUTS') })
     patchMon(s.state, 0, 3, { hp: 5, abilities: abilitySlots('ABILITY_ROUGH_SKIN') })
     beginTurn(s)
@@ -440,5 +485,8 @@ describe('cycle s20ic - team layer fodder: the ability hooks', () => {
     expect(stageAfter).toBe(DEFAULT_STAT_STAGE - 1)
 
     expect(fodderAbilityTriggers(s, 3, view).usable).toEqual([])
+    const { tags, choice } = fodderChoice({ layer, s })
+    expect(tags).toEqual(['team', 'sacrifice'])
+    expect(choice.switchTo).toBe(2)
   })
 })

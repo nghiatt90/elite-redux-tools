@@ -5,6 +5,7 @@ import { PARTY_SIZE } from './constants'
 import { buildPlayerParty } from './driver/buildParty'
 import type { PlayerMonSpec } from './driver/buildParty'
 import { loadSimData, type TrainerData, type TrainerMonData } from './driver/loadSimData'
+import type { PolicyTraceEntry } from './driver/policyBattle'
 import { readPredictions, stateWithReserve } from './driver/rolePolicy'
 import type { BattleSession } from './driver/session'
 import { beginTurn, cloneSession, createSession, stepTurn } from './driver/session'
@@ -203,5 +204,48 @@ describe('cycle s20icb - fodder ability probe, RNG drift and ranking cost', () =
     beginTurn(s)
     const view = readPredictions(s, 50)
     expect(fodderAbilityTriggers(s, 3, view).usable).toContain('ABILITY_FLAME_BODY')
+  })
+
+  it('three fodder slots with one Flame Body holder pick that holder', () => {
+    // Three bench fodder slots (2, 3, 4). Priority [2,9,1,0,2] makes the active
+    // and slot 4 rank 2, slot 2 rank 1, slot 3 rank 0 (the lowest) and slot 1 the
+    // preserve member (and the designated counter, out of the pool). Flame Body
+    // sits on slot 4: not the lowest priority, not the preserve member, so only
+    // the ability preference can choose it over slot 3.
+    const layer = createTeamLayer({
+      roles: ['attacker', 'setupSweeper', 'attacker', 'attacker', 'attacker'],
+      genes: { sacrificePriority: [2, 9, 1, 0, 2], switchInSafety: 3 },
+    })
+    const s = session(
+      [
+        OUR_SNORLAX,
+        { species: 'SPECIES_AGGRON', level: 50, moves: ['MOVE_IRON_HEAD'] },
+        OUR_DONPHAN,
+        OUR_DONPHAN,
+        OUR_DONPHAN,
+      ],
+      [mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])],
+      1,
+      layer.replacement,
+    )
+    patchMon(s.state, 1, 0, { hp: 150, maxHp: 150 })
+    patchMon(s.state, 0, 0, { hp: 20 })
+    for (const slot of [2, 3, 4]) {
+      patchMon(s.state, 0, slot, {
+        hp: 5,
+        abilities: abilitySlots(slot === 4 ? 'ABILITY_FLAME_BODY' : 'ABILITY_GUTS'),
+      })
+    }
+    beginTurn(s)
+    const view = readPredictions(s, 50)
+    expect(fodderAbilityTriggers(s, 4, view).usable).toContain('ABILITY_FLAME_BODY')
+    expect(fodderAbilityTriggers(s, 3, view).usable).toEqual([])
+    expect(fodderAbilityTriggers(s, 2, view).usable).toEqual([])
+
+    const trace: PolicyTraceEntry[] = []
+    const choice = layer.policy(s, 1, trace)!
+    expect(trace[0]!.tags).toEqual(['team', 'sacrifice'])
+    expect(choice.action.action).toBe('SWITCH')
+    expect(choice.switchTo).toBe(4)
   })
 })

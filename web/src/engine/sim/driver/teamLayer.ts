@@ -1220,10 +1220,13 @@ export function fodderAbilityTriggers(
 /** sacrifice: our active mon is not staying under the stay test, their active mon
  * is alive, at least one living bench slot is a good counter that cannot enter safely,
  * and no good counter can enter safely. The fodder pool is every living bench slot
- * but the designated counter; the lowest-ranked of the pool is switched in unless
- * the active mon itself ranks lowest, in which case it stays and attacks. The
- * designated counter is returned so the layer can send it in for free after the
- * fodder faints. MODEL CHOICE (owner, 2026-12-03): fodder is a state, not a role. */
+ * but the designated counter. A pool slot whose ability or innate fires usefully
+ * (the 32-seed probe) is switched in first: the lowest-ranked of those, even when
+ * the active mon ranks lowest, and never the preserve member. With no such slot,
+ * the lowest-ranked pool slot is switched in unless the active mon itself ranks
+ * lowest, in which case it stays and attacks. The designated counter is returned
+ * so the layer can send it in for free after the fodder faints. MODEL CHOICE
+ * (owner, 2026-12-03): fodder is a state, not a role. */
 function ruleSacrifice(
   session: BattleSession,
   view: PredictionView,
@@ -1252,6 +1255,22 @@ function ruleSacrifice(
 
   const designatedCounter = pickBestBench(goodUnsafeCounters)!
   const pool = livingBenchSlots(session).filter((slot) => slot !== designatedCounter.slot)
+
+  // Fodder ability exception: a pool slot whose ability or innate shows a gain
+  // in the 32-seed probe is sacrificed ahead of the priority ranking. The
+  // preserve member is never chosen for its ability. Probing is 32 sim runs per
+  // ability, so walk the pool in ascending sacrifice rank and stop at the first
+  // gain -- the same slot a full scan would pick, without probing the rest.
+  const preserve = preserveSlotFor(session, genes)
+  const byRank = [...pool].sort((a, b) => compareSacrificeRank(a, b, genes))
+  for (const slot of byRank) {
+    if (slot === preserve) continue
+    if (fodderAbilityTriggers(session, slot, view).usable.length > 0) {
+      const choice = switchChoice(session, slot, view)
+      if (!choice) return null
+      return { choice, counterSlot: designatedCounter.slot }
+    }
+  }
 
   const active = session.state.battlers[0]
   if (!active) return null
