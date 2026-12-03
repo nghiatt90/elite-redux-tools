@@ -312,6 +312,7 @@ function record(
     aiSwitchByThing: {},
     playerPartyHp: [1],
     opponentPartyHp: [1],
+    opponentPartyMaxHp: [],
     batonBoostFired: baton.fired,
     batonBoostPasses: baton.passes,
     batonBoostReceived: baton.received,

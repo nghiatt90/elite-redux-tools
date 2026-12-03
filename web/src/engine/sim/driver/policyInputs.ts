@@ -100,7 +100,7 @@ export function predictAi(session: BattleSession, n = 3, seedBase = 0): AiPredic
 /** The move effects that make the user switch out (U-turn family, Baton Pass,
  * Parting Shot, Shed Tail, Chilly Reception, Safe Passage/Teleport, Septic
  * Switch). Verified against data/v2.65beta/moves.json: exactly 12 moves. */
-const PIVOT_EFFECTS: ReadonlySet<string> = new Set([
+export const PIVOT_EFFECTS: ReadonlySet<string> = new Set([
   'EFFECT_HIT_ESCAPE',
   'EFFECT_PARTING_SHOT',
   'EFFECT_SWITCH_ARGUMENT',

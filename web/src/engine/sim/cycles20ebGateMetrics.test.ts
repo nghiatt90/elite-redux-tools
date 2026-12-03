@@ -279,6 +279,7 @@ function record(won: boolean): ComparisonGameRecord {
     aiSwitchByThing: {},
     playerPartyHp: [1],
     opponentPartyHp: [1],
+    opponentPartyMaxHp: [],
   }
 }
 

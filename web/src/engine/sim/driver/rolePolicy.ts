@@ -147,7 +147,7 @@ const MOVE_FAKE_OUT = 'MOVE_FAKE_OUT'
  * -- Spikes < 3 and Toxic Spikes < 2, Stealth Rock once
  * (battle_script_commands.c:9606-9622; Cmd_trysetspikes :11115-11123). Order is
  * the rule's priority: Stealth Rock, then Spikes, then Toxic Spikes. */
-const HAZARD_EFFECTS: readonly { effect: string; max: number }[] = [
+export const HAZARD_EFFECTS: readonly { effect: string; max: number }[] = [
   { effect: 'EFFECT_STEALTH_ROCK', max: 1 },
   { effect: 'EFFECT_SPIKES', max: 3 },
   { effect: 'EFFECT_TOXIC_SPIKES', max: 2 },
@@ -620,7 +620,7 @@ export function boostStatsOf(session: BattleSession, moveId: string): readonly n
  * before it can (`CanBePoisoned` battle_util.c:5042-5050, `CanBeBurned`
  * :5061-5070, `CanBeParalyzed` :5072-5080, `CanSleep` :5032-5039), all ported in
  * statusEffects.ts. Kept small on purpose: the common status moves. */
-const STATUS_EFFECTS: ReadonlySet<string> = new Set([
+export const STATUS_EFFECTS: ReadonlySet<string> = new Set([
   'EFFECT_TOXIC', // BattleScript_EffectToxic, battle_scripts_1.s:3957-3970
   'EFFECT_POISON', // BattleScript_EffectPoison, :4332-4344 (Poison Powder-family)
   'EFFECT_WILL_O_WISP', // BattleScript_EffectWillOWisp, :6090-6103
@@ -861,7 +861,7 @@ export function recoveryMoveWorks(
  * self target. The flag test is what excludes EFFECT_PROTECT moves that are not
  * protection -- MOVE_CRAFTY_SHIELD is effect EFFECT_PROTECT but unflagged and
  * priority 3 in the pinned snapshot. */
-function isProtectionMove(session: BattleSession, moveId: string): boolean {
+export function isProtectionMove(session: BattleSession, moveId: string): boolean {
   const move = session.data.dataContext.move(moveId)
   return (
     !!move &&
@@ -903,7 +903,7 @@ function targetHasResidual(session: BattleSession): boolean {
 
 /** The screens, in the rule's priority order. The side status bit lives on
  * `state.sides[0]` (constants.ts:279-288, state.ts:509-525). */
-const SCREEN_EFFECTS: readonly {
+export const SCREEN_EFFECTS: readonly {
   effect: string
   up: (session: BattleSession) => boolean
 }[] = [
@@ -923,7 +923,7 @@ const SCREEN_EFFECTS: readonly {
 
 /** The four weather moves, keyed by the `*_ANY` mask of the weather they set
  * (constants.ts:338-360), with the shared `field.weatherDuration` countdown. */
-const WEATHER_EFFECTS: readonly { effect: string; mask: number }[] = [
+export const WEATHER_EFFECTS: readonly { effect: string; mask: number }[] = [
   { effect: 'EFFECT_RAIN_DANCE', mask: WEATHER_RAIN_ANY }, // handleRainDance, moveEffects.ts:3344
   { effect: 'EFFECT_SUNNY_DAY', mask: WEATHER_SUN_ANY }, // handleSunnyDay, :3354
   { effect: 'EFFECT_SANDSTORM', mask: WEATHER_SANDSTORM_ANY }, // handleSandstorm, :3364
@@ -932,7 +932,7 @@ const WEATHER_EFFECTS: readonly { effect: string; mask: number }[] = [
 
 /** The five terrains and their `STATUS_FIELD_*_TERRAIN` bits (constants.ts:
  * 313-326), sharing `field.timers.terrainTimer`. */
-const TERRAIN_EFFECTS: readonly { effect: string; flag: number }[] = [
+export const TERRAIN_EFFECTS: readonly { effect: string; flag: number }[] = [
   { effect: 'EFFECT_ELECTRIC_TERRAIN', flag: STATUS_FIELD_ELECTRIC_TERRAIN }, // handleElectricTerrain, moveEffects.ts:3418
   { effect: 'EFFECT_GRASSY_TERRAIN', flag: STATUS_FIELD_GRASSY_TERRAIN }, // handleGrassyTerrain, :3422
   { effect: 'EFFECT_MISTY_TERRAIN', flag: STATUS_FIELD_MISTY_TERRAIN }, // handleMistyTerrain, :3426

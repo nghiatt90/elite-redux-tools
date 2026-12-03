@@ -23,6 +23,7 @@ import {
   STATUS1_SLEEP,
   STATUS1_TOXIC_POISON,
 } from '../constants'
+import { createRandomSource } from '../rng'
 import type { ChosenAction } from '../turnOrder'
 import type { TurnOutcome } from '../turn'
 import type { BattlerState, SimPartyMon } from '../state'
@@ -35,12 +36,25 @@ import { fightSpecFor, type FightSpec } from './fightSpec'
 import { levelCapForTrainer } from './fights'
 import type { SimDataBundle, TrainerData } from './loadSimData'
 import type { PolicyTraceEntry } from './policyBattle'
+import { PIVOT_EFFECTS } from './policyInputs'
 import { playPolicyBattle, type PolicyBattleResult } from './policyBattle'
 import type { RoleName, RoleParams } from './rolePolicy'
-import { DEFAULT_SAFETY_PCT, boostStatsOf, readPredictions } from './rolePolicy'
+import {
+  DEFAULT_SAFETY_PCT,
+  HAZARD_EFFECTS,
+  RECOVERY_EFFECTS,
+  SCREEN_EFFECTS,
+  STATUS_EFFECTS,
+  TERRAIN_EFFECTS,
+  WEATHER_EFFECTS,
+  boostStatsOf,
+  isProtectionMove,
+  readPredictions,
+} from './rolePolicy'
 import type { StepResult } from './session'
 import type { BattleSession } from './session'
-import type { StayDecision, TeamPurpose } from './teamLayer'
+import { createSession } from './session'
+import type { StayDecision, TeamGenes, TeamPurpose } from './teamLayer'
 import { DEFAULT_TEAM_GENES, TEAM_PURPOSES, createTeamLayer, stayTest } from './teamLayer'
 import { wilsonInterval } from './wilson'
 
@@ -608,6 +622,10 @@ export type PolicyKind = 'role' | 'expectimax'
 export interface ComparisonGameOptions {
   maxTurns?: number
   collectLog?: boolean
+  roles?: RoleName[]
+  roleParams?: RoleParams[]
+  genes?: Partial<TeamGenes>
+  leadIndex?: number
 }
 
 export interface ComparisonGameRecord {
@@ -626,6 +644,7 @@ export interface ComparisonGameRecord {
   aiSwitchByThing: Record<string, number>
   playerPartyHp: number[]
   opponentPartyHp: number[]
+  opponentPartyMaxHp: number[]
   /** Optional because older record literals and the committed per-fight JSON
    * files predate the Baton Pass counters (cycle s20h). */
   batonBoostFired?: number
@@ -642,10 +661,11 @@ export interface ComparisonGameRecord {
   log?: string
 }
 
-/** Every non-empty party slot's live HP. The active mon keeps its live HP on
- * the battler, not on its stale party slot (session.ts's `switchBattlerOut`
- * note), so the battler wins when it is the one on the field. */
-export function partyHp(session: BattleSession, side: 0 | 1): number[] {
+function readPartyHp(
+  session: BattleSession,
+  side: 0 | 1,
+  pick: (mon: SimPartyMon | BattlerState['mon']) => number,
+): number[] {
   const { state } = session
   return state.sides[side].party.map((mon, slot) => {
     if (!mon || mon.speciesId === null) return 0
@@ -653,8 +673,98 @@ export function partyHp(session: BattleSession, side: 0 | 1): number[] {
       (battler): battler is BattlerState =>
         battler !== null && (battler.id & 1) === side && battler.partyIndex === slot,
     )
-    return active ? active.mon.hp : mon.hp
+    return pick(active ? active.mon : mon)
   })
+}
+
+/** Every non-empty party slot's live HP. The active mon keeps its live HP on
+ * the battler, not on its stale party slot (session.ts's `switchBattlerOut`
+ * note), so the battler wins when it is the one on the field. */
+export function partyHp(session: BattleSession, side: 0 | 1): number[] {
+  return readPartyHp(session, side, (mon) => mon.hp)
+}
+
+function partyMaxHp(session: BattleSession, side: 0 | 1): number[] {
+  return readPartyHp(session, side, (mon) => mon.maxHp)
+}
+
+export function gradedFitness(
+  record: Pick<ComparisonGameRecord, 'won' | 'opponentPartyHp' | 'opponentPartyMaxHp'>,
+): number {
+  let sumMaxHp = 0
+  let sumHp = 0
+  let kos = 0
+  let n = 0
+  for (let i = 0; i < record.opponentPartyMaxHp.length; i++) {
+    const maxHp = record.opponentPartyMaxHp[i] ?? 0
+    if (maxHp <= 0) continue
+    const hp = record.opponentPartyHp[i] ?? 0
+    sumMaxHp += maxHp
+    sumHp += hp
+    n++
+    if (hp === 0) kos++
+  }
+  const removed = sumMaxHp > 0 ? 1 - sumHp / sumMaxHp : 0
+  return (record.won ? 1 : 0) + removed + (n > 0 ? (0.25 * kos) / n : 0)
+}
+
+export function eligibleRoles(setup: PolicyFightSetup, slot: number): RoleName[] {
+  const member = setup.party[slot]
+  if (!member) return ['attacker']
+  const session = createSession({
+    data: setup.data,
+    playerParty: setup.party,
+    opponentTrainer: setup.trainer,
+    tier: setup.tier,
+    leadIndex: slot,
+    rng: createRandomSource(0),
+    format: setup.fightSpec.format,
+    inverseBattle: setup.fightSpec.inverseBattle,
+    battleEvents: setup.fightSpec.battleEvents,
+    startFieldEffects: setup.fightSpec.startFieldEffects,
+  })
+  const moveIds = member.moves.filter((id): id is string => id !== null)
+  let hasPivot = false
+  let hasHazard = false
+  let hasSetup = false
+  let hasStall = false
+  let hasDirectSupport = false
+  let hasBatonPass = false
+  for (const moveId of moveIds) {
+    const move = setup.data.dataContext.move(moveId)
+    const effect = move?.effect ?? ''
+    if (PIVOT_EFFECTS.has(effect)) hasPivot = true
+    if (HAZARD_EFFECTS.some((row) => row.effect === effect)) hasHazard = true
+    const boostStats = boostStatsOf(session, moveId)
+    if (boostStats !== null && boostStats.length > 0) hasSetup = true
+    if (
+      STATUS_EFFECTS.has(effect) ||
+      RECOVERY_EFFECTS.has(effect) ||
+      effect === 'EFFECT_WISH' ||
+      effect === 'EFFECT_LEECH_SEED' ||
+      effect === 'EFFECT_CURSE' ||
+      isProtectionMove(session, moveId)
+    ) {
+      hasStall = true
+    }
+    if (
+      SCREEN_EFFECTS.some((row) => row.effect === effect) ||
+      WEATHER_EFFECTS.some((row) => row.effect === effect) ||
+      TERRAIN_EFFECTS.some((row) => row.effect === effect) ||
+      effect === 'EFFECT_TRICK_ROOM'
+    ) {
+      hasDirectSupport = true
+    }
+    if (effect === 'EFFECT_BATON_PASS') hasBatonPass = true
+  }
+  const hasSupport = hasDirectSupport || (hasBatonPass && hasSetup)
+  const roles: RoleName[] = ['attacker']
+  if (hasPivot) roles.push('pivot')
+  if (hasHazard) roles.push('leadHazard')
+  if (hasSetup) roles.push('setupSweeper')
+  if (hasStall) roles.push('staller')
+  if (hasSupport) roles.push('support')
+  return roles
 }
 
 export function playComparisonGame(
@@ -674,7 +784,7 @@ export function playComparisonGame(
     opponentTrainer: setup.trainer,
     tier: setup.tier,
     seed,
-    leadIndex: setup.leadIndex,
+    leadIndex: options.leadIndex ?? setup.leadIndex,
     format: setup.fightSpec.format,
     inverseBattle: setup.fightSpec.inverseBattle,
     battleEvents: setup.fightSpec.battleEvents,
@@ -683,23 +793,29 @@ export function playComparisonGame(
     maxTurns,
   }
 
+  let opponentPartyMaxHp: number[] = []
+  const captureMaxHp = (inner: PolicyFn): PolicyFn => (session, turn, trace) => {
+    if (turn === 1) opponentPartyMaxHp = partyMaxHp(session, 1)
+    return inner(session, turn, trace)
+  }
+
   const started = performance.now()
   let result: PolicyBattleResult
   if (policyKind === 'role') {
     const layer = createTeamLayer({
-      roles: setup.roles,
-      roleParams: setup.roleParams,
-      genes: DEFAULT_TEAM_GENES,
+      roles: options.roles ?? setup.roles,
+      roleParams: options.roleParams ?? setup.roleParams,
+      genes: options.genes ?? DEFAULT_TEAM_GENES,
     })
     result = playPolicyBattle({
       ...common,
-      policy: observer.wrap(layer.policy),
+      policy: captureMaxHp(observer.wrap(layer.policy)),
       playerReplacement: layer.replacement,
     })
   } else {
     const policy: PolicyFn = (session, turn) =>
       chooseExpectimaxAction(session, DEFAULT_EXPECTIMAX, (seed * 31 + turn) >>> 0)
-    result = playPolicyBattle({ ...common, policy: observer.wrap(policy) })
+    result = playPolicyBattle({ ...common, policy: captureMaxHp(observer.wrap(policy)) })
   }
   const ms = performance.now() - started - observer.teamCounters.probeMs
 
@@ -719,6 +835,7 @@ export function playComparisonGame(
     aiSwitchByThing: { ...observer.aiSwitchSummary.byThing },
     playerPartyHp: partyHp(result.session, 0),
     opponentPartyHp: partyHp(result.session, 1),
+    opponentPartyMaxHp,
     batonBoostFired: observer.batonCounters.batonBoostFired,
     batonBoostPasses: observer.batonCounters.batonBoostPasses,
     batonBoostReceived: observer.batonCounters.batonBoostReceived,
