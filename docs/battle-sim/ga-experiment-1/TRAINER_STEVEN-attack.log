@@ -1,0 +1,289 @@
+== TRAINER_STEVEN-attack ga-best report game 1 seed 10001000 ==
+Turn 1
+  player: SPECIES_KINGDRA_MEGA HP 235/235 status none
+  opponent: SPECIES_MEWTWO HP 285/285 status none
+  our choice: MOVE_RAIN_DANCE
+  trace: support:weather MOVE_RAIN_DANCE
+  AI action: USE_MOVE MOVE_PSYSTRIKE
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=153 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 2
+  player: SPECIES_KINGDRA_MEGA HP 82/235 status none
+  opponent: SPECIES_MEWTWO_MEGA_Y HP 285/285 status none
+  our choice: MOVE_SNIPE_SHOT
+  trace: support:ko MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_FOCUS_BLAST
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=421 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 3
+  player: SPECIES_KINGDRA_MEGA HP 153/235 status none
+  opponent: SPECIES_ZACIAN_CROWNED_SWORD HP 262/262 status none stages atk+1
+  our choice: MOVE_SNIPE_SHOT
+  trace: support:ko MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_DIAMOND_BLADE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=304 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 4
+  player: SPECIES_KINGDRA_MEGA HP 218/235 status none
+  opponent: SPECIES_METAGROSS HP 243/243 status none stages spa+1
+  our choice: MOVE_SNIPE_SHOT
+  trace: support:ko MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_PSYCHOKINETIC_SLAM
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=399 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 5
+  player: SPECIES_KINGDRA_MEGA HP 235/235 status none
+  opponent: SPECIES_KARTANA_FALLEN HP 370/370 status none
+  our choice: SWITCH -> SPECIES_SCYTHER_MEGA
+  trace: support:switch
+  AI action: USE_MOVE MOVE_LEAF_BLADE
+  action: battler=0 action=SWITCH missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=67 attackerDamage=- fainted=[] statusApplied=none
+Turn 6
+  player: SPECIES_SCYTHER_MEGA HP 160/227 status none
+  opponent: SPECIES_KARTANA_FALLEN HP 370/370 status none
+  our choice: MOVE_FURY_CUTTER
+  trace: attacker:damage MOVE_FURY_CUTTER
+  AI action: USE_MOVE MOVE_AQUA_CUTTER
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=PSYCHIC_TERRAIN targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=386 attackerDamage=- fainted=[0] statusApplied=none
+Turn 7
+  player: SPECIES_KINGDRA_MEGA HP 235/235 status none
+  opponent: SPECIES_KARTANA_FALLEN HP 370/370 status none stages atk+1
+  our choice: MOVE_SNIPE_SHOT
+  trace: support:staller:damage MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_LEAF_BLADE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=216 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=179 attackerDamage=- fainted=[] statusApplied=none
+Turn 8
+  player: SPECIES_KINGDRA_MEGA HP 56/235 status none
+  opponent: SPECIES_KARTANA_FALLEN HP 154/370 status none stages atk+1
+  our choice: MOVE_SNIPE_SHOT
+  trace: support:ko MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_LEAF_BLADE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=211 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 9
+  player: SPECIES_KINGDRA_MEGA HP 94/235 status none
+  opponent: SPECIES_HEATRAN HP 261/261 status none
+  our choice: MOVE_SNIPE_SHOT
+  trace: support:ko MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_EARTH_POWER
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=655 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 10
+  player: SPECIES_KINGDRA_MEGA HP 159/235 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 312/312 status none stages def+1
+  our choice: MOVE_RAIN_DANCE
+  trace: support:weather MOVE_RAIN_DANCE
+  AI action: USE_MOVE MOVE_BODY_PRESS
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=166 attackerDamage=- fainted=[0] statusApplied=none
+Turn 11
+  player: SPECIES_STARMIE_MEGA HP 211/211 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 312/312 status none stages def+1
+  our choice: MOVE_WAVE_CRASH
+  trace: attacker:damage MOVE_WAVE_CRASH
+  AI action: USE_MOVE MOVE_BODY_PRESS
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=117 attackerDamage=39 fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=4 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=119 attackerDamage=- fainted=[] statusApplied=none
+Turn 12
+  player: SPECIES_STARMIE_MEGA HP 53/211 status none stages spe+1
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 191/312 status none stages def+3
+  our choice: MOVE_WAVE_CRASH
+  trace: attacker:damage MOVE_WAVE_CRASH
+  AI action: USE_MOVE MOVE_BODY_PRESS
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=68 attackerDamage=22 fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=2 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=183 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 13
+  player: SPECIES_MR_MIME HP 229/229 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 121/312 status none stages def+5
+  our choice: MOVE_MOONBLAST
+  trace: attacker:damage MOVE_MOONBLAST
+  AI action: USE_MOVE MOVE_DOUBLE_IRON_BASH
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=74 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=45 attackerDamage=- fainted=[] statusApplied=none
+Turn 14
+  player: SPECIES_MR_MIME HP 169/229 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 76/312 status none stages def+6
+  our choice: MOVE_MOONBLAST
+  trace: attacker:damage MOVE_MOONBLAST
+  AI action: USE_MOVE MOVE_DOUBLE_IRON_BASH
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=127 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=FLINCH targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 15
+  player: SPECIES_MR_MIME HP 56/229 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 76/312 status none stages def+6
+  our choice: MOVE_MOONBLAST
+  trace: attacker:damage MOVE_MOONBLAST
+  AI action: USE_MOVE MOVE_DOUBLE_IRON_BASH
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=84 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 16
+  player: SPECIES_KAIOSEA HP 259/259 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 76/312 status none stages def+6
+  our choice: MOVE_AQUA_BASH
+  trace: attacker:damage MOVE_AQUA_BASH
+  AI action: USE_MOVE MOVE_ICE_FANG
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=27 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=34 attackerDamage=- fainted=[] statusApplied=none
+Turn 17
+  player: SPECIES_KAIOSEA HP 241/259 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 49/312 status none stages def+6
+  our choice: MOVE_AQUA_BASH
+  trace: attacker:damage MOVE_AQUA_BASH
+  AI action: USE_MOVE MOVE_BODY_PRESS
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=27 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=284 attackerDamage=- fainted=[0] statusApplied=none
+Turn 18
+  player: SPECIES_SOPRANICE HP 235/235 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 22/312 status none stages def+6
+  our choice: MOVE_SYNCHRONOISE
+  trace: attacker:ko MOVE_SYNCHRONOISE
+  AI action: USE_MOVE MOVE_BODY_PRESS
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=97 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Outcome: WON in 18 turns
+
+== TRAINER_STEVEN-attack ga-best report game 2 seed 10002000 ==
+Turn 1
+  player: SPECIES_KINGDRA_MEGA HP 235/235 status none
+  opponent: SPECIES_MEWTWO HP 285/285 status none
+  our choice: MOVE_RAIN_DANCE
+  trace: support:weather MOVE_RAIN_DANCE
+  AI action: USE_MOVE MOVE_PSYSTRIKE
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=161 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 2
+  player: SPECIES_KINGDRA_MEGA HP 74/235 status none
+  opponent: SPECIES_MEWTWO_MEGA_Y HP 285/285 status none
+  our choice: MOVE_SNIPE_SHOT
+  trace: support:ko MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_FOCUS_BLAST
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=587 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 3
+  player: SPECIES_KINGDRA_MEGA HP 145/235 status none
+  opponent: SPECIES_ZACIAN_CROWNED_SWORD HP 262/262 status none stages atk+1
+  our choice: MOVE_SNIPE_SHOT
+  trace: support:ko MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_PIXIE_SLASH
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=346 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 4
+  player: SPECIES_KINGDRA_MEGA HP 210/235 status none
+  opponent: SPECIES_METAGROSS HP 243/243 status none stages spa+1
+  our choice: MOVE_SNIPE_SHOT
+  trace: support:ko MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_PSYCHOKINETIC_SLAM
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=417 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 5
+  player: SPECIES_KINGDRA_MEGA HP 235/235 status none
+  opponent: SPECIES_KARTANA_FALLEN HP 370/370 status none
+  our choice: SWITCH -> SPECIES_SCYTHER_MEGA
+  trace: support:switch
+  AI action: USE_MOVE MOVE_LEAF_BLADE
+  action: battler=0 action=SWITCH missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=73 attackerDamage=- fainted=[] statusApplied=none
+Turn 6
+  player: SPECIES_SCYTHER_MEGA HP 154/227 status none
+  opponent: SPECIES_KARTANA_FALLEN HP 370/370 status none
+  our choice: MOVE_FURY_CUTTER
+  trace: attacker:damage MOVE_FURY_CUTTER
+  AI action: USE_MOVE MOVE_AQUA_CUTTER
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=PSYCHIC_TERRAIN targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=370 attackerDamage=- fainted=[0] statusApplied=none
+Turn 7
+  player: SPECIES_KINGDRA_MEGA HP 235/235 status none
+  opponent: SPECIES_KARTANA_FALLEN HP 370/370 status none stages atk+1
+  our choice: MOVE_SNIPE_SHOT
+  trace: support:staller:damage MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_LEAF_BLADE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=243 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=252 attackerDamage=- fainted=[0] statusApplied=none
+Turn 8
+  player: SPECIES_KAIOSEA HP 259/259 status none
+  opponent: SPECIES_KARTANA_FALLEN HP 127/370 status none stages atk+2
+  our choice: MOVE_AQUA_BASH
+  trace: attacker:damage MOVE_AQUA_BASH
+  AI action: USE_MOVE MOVE_LEAF_BLADE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=91 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=333 attackerDamage=- fainted=[0] statusApplied=none
+Turn 9
+  player: SPECIES_SOPRANICE HP 235/235 status none
+  opponent: SPECIES_KARTANA_FALLEN HP 36/370 status none stages atk+3
+  our choice: MOVE_BOOMBURST
+  trace: attacker:ko MOVE_BOOMBURST
+  AI action: USE_MOVE MOVE_AQUA_CUTTER
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=311 attackerDamage=18 fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 10
+  player: SPECIES_SOPRANICE HP 217/235 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 312/312 status none stages def+1
+  our choice: MOVE_BOOMBURST
+  trace: attacker:damage MOVE_BOOMBURST
+  AI action: USE_MOVE MOVE_BODY_PRESS
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=75 attackerDamage=37 fainted=[] statusApplied=INFATUATION->1
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=150 attackerDamage=- fainted=[] statusApplied=none
+Turn 11
+  player: SPECIES_SOPRANICE HP 30/235 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 237/312 status none stages def+2
+  our choice: MOVE_BOOMBURST
+  trace: attacker:damage MOVE_BOOMBURST
+  AI action: USE_MOVE MOVE_DOUBLE_IRON_BASH
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=74 attackerDamage=37 fainted=[0] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 12
+  player: SPECIES_MR_MIME HP 229/229 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 163/312 status none stages def+3
+  our choice: MOVE_MOONBLAST
+  trace: attacker:damage MOVE_MOONBLAST
+  AI action: USE_MOVE MOVE_DOUBLE_IRON_BASH
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=71 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=47 attackerDamage=- fainted=[] statusApplied=none
+Turn 13
+  player: SPECIES_MR_MIME HP 172/229 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 116/312 status none stages def+4
+  our choice: MOVE_MOONBLAST
+  trace: attacker:damage MOVE_MOONBLAST
+  AI action: USE_MOVE MOVE_DOUBLE_IRON_BASH
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=75 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=46 attackerDamage=- fainted=[] statusApplied=none
+Turn 14
+  player: SPECIES_MR_MIME HP 111/229 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 70/312 status none stages def+5
+  our choice: MOVE_MOONBLAST
+  trace: attacker:damage MOVE_MOONBLAST
+  AI action: USE_MOVE MOVE_DOUBLE_IRON_BASH
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=78 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=47 attackerDamage=- fainted=[] statusApplied=none
+Turn 15
+  player: SPECIES_MR_MIME HP 47/229 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 23/312 status none stages def+6
+  our choice: MOVE_MOONBLAST
+  trace: attacker:ko MOVE_MOONBLAST
+  AI action: USE_MOVE MOVE_DOUBLE_IRON_BASH
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=80 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 16
+  player: SPECIES_STARMIE_MEGA HP 211/211 status none
+  opponent: SPECIES_ZAMAZENTA_CROWNED_SHIELD HP 23/312 status none stages def+6
+  our choice: MOVE_WAVE_CRASH
+  trace: attacker:ko MOVE_WAVE_CRASH
+  AI action: USE_MOVE MOVE_BODY_PRESS
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=28 attackerDamage=7 fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 17
+  player: SPECIES_STARMIE_MEGA HP 204/211 status none
+  opponent: SPECIES_HEATRAN HP 261/261 status none
+  our choice: MOVE_WAVE_CRASH
+  trace: attacker:ko MOVE_WAVE_CRASH
+  AI action: USE_MOVE MOVE_BURN_UP
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=501 attackerDamage=87 fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Outcome: WON in 17 turns
