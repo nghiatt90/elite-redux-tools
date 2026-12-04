@@ -11,7 +11,7 @@ proportionate to that.
 - Damage calculator — **built** (`web/src/engine/`), singles only
 - Battle simulator + team-build solver — in progress on branch `battle-sim`
   (`web/src/engine/sim/`: turn loop, AI port, Mega/primal forms, singles solver prototype).
-  Plan: `docs/battle-sim/plan.md`; cycle queue: `.omc/team-pilot/STATE.md`. Doubles, tag
+  Plan: `docs/battle-sim/plan.md`; cycle queue: Vikunja project "Battle sim" (id 6). Doubles, tag
   battles, trainer chains and the full solver are not built.
 - Save editor
 - Build recommender — no upstream data source (`recommended_sets.h` is an empty stub).
@@ -118,13 +118,14 @@ proportionate to that.
   script. `docs/battle-sim/boss-fight-coverage.md` shows what the scripts settle that the
   declared data cannot — a 95-power move whose script has no damage step at all.
 - **Battle-sim cycles run through an external driver, not one long session** (a single session's
-  context fills within a few cycles). `.omc/team-pilot/drive.sh` runs one cycle at a time: a fresh
-  `claude -p` writes the brief, `dispatch` hands it to a cheaper worker (agy or DeepSeek) in an
-  isolated worktree, `validate.sh` runs tsc, the full suite, the build and both sim audits and prints
-  one PASS/FAIL line, a second fresh `claude -p` reviews the diff against the C, and the shell
-  fast-forwards and pushes `battle-sim`. The queue and resume state are `.omc/team-pilot/STATE.md`;
-  the role prompts are `iteration.md`. A worker's worktree holds the tracked files plus a copy of
-  `pipeline/.upstream/` and nothing from `.omc/`: briefs use repo-relative paths, workers never run
+  context fills within a few cycles). `.omc/team-pilot/drive.sh` runs one cycle at a time: it
+  takes the top To-Do task of the Vikunja project "Battle sim" (id 6), `dispatch` hands the task
+  description to a cheaper worker (agy or DeepSeek) in an isolated worktree, `validate.sh` runs tsc,
+  the full suite, the build and both sim audits and prints one PASS/FAIL line, a fresh `claude -p`
+  reviews the diff against the C, and the shell fast-forwards and pushes `battle-sim`. Nothing
+  researches a task after it is queued, so its description must be complete. Read
+  `.omc/team-pilot/README.md` before queueing, unblocking or restarting. A worker's worktree holds the tracked files plus a copy of
+  `pipeline/.upstream/` and nothing from `.omc/`: task descriptions use repo-relative paths, workers never run
   `git push/merge/reset/checkout/commit`, and run `npx tsc -b web` plus their own test file only.
   Audit counts are lower bounds (they only count notes the sim raises) and a name appearing in the
   code is not proof of a port, so read the code and the C before claiming a gap or a fix. Keep the
