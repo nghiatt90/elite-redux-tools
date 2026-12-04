@@ -178,17 +178,22 @@ describe('cycle ga3b - Psychic Terrain blocks the role policy pick', () => {
   })
 
   it('never blocks a status move', () => {
-    // Screech is split STATUS and targets the foe, so every other gate holds; only
-    // the split check keeps it unblocked.
+    // Baby-Doll Eyes is split STATUS, targets the foe (SELECTED -> slot 1) and has
+    // declared priority 1 (data/v2.65beta/moves.json), so the real priority is > 0
+    // and every gate except the split check holds. If the `move.split === 'STATUS'`
+    // guard were removed, the canceller would wrongly block it and this would fail.
     const s = session(
-      [{ species: 'SPECIES_SCYTHER_MEGA', level: 50, moves: ['MOVE_SCREECH'] }],
+      [{ species: 'SPECIES_SCYTHER_MEGA', level: 50, moves: ['MOVE_BABY_DOLL_EYES'] }],
       [mon('SPECIES_SNORLAX', ['MOVE_CELEBRATE'])],
     )
     beginTurn(s)
     s.state.field.statuses |= STATUS_FIELD_PSYCHIC_TERRAIN
-    const screech = evaluateMoves(s, null).find((info) => info.moveId === 'MOVE_SCREECH')!
-    expect(screech.choice.action.chosenMove!.split).toBe('STATUS')
-    expect(screech.choice.action.target).toBe(1)
-    expect(screech.blocked).toBe(false)
+    const babyDollEyes = evaluateMoves(s, null).find((info) => info.moveId === 'MOVE_BABY_DOLL_EYES')!
+    // The precondition: this move really does clear the priority gate on its own,
+    // so only the split check keeps it unblocked.
+    expect(getMovePriority(s.state, 0, babyDollEyes.choice.action.chosenMove!, 1)).toBeGreaterThan(0)
+    expect(babyDollEyes.choice.action.chosenMove!.split).toBe('STATUS')
+    expect(babyDollEyes.choice.action.target).toBe(1)
+    expect(babyDollEyes.blocked).toBe(false)
   })
 })
