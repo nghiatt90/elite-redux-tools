@@ -5444,7 +5444,7 @@ export function executeAction(
   }
 }
 
-function buildMoveView(
+export function buildMoveView(
   id: string,
   deps: StatusBlockDeps,
   state: BattleState,

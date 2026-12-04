@@ -222,6 +222,7 @@ import { battlerHasSimAbility } from '../statBuffs'
 import { isMagicGuardProtected } from '../endTurn'
 import { weatherHasEffect } from '../fieldEndTurn'
 import { getWhoStrikesFirst, getBattlerTotalSpeedStat, TOTAL_SPEED_FULL } from '../turnOrder'
+import { effectiveMovePriority } from '../priority'
 import { buildFieldFacts, gapsToUnmodelled } from '../bridge'
 import { buildAccuracyInputs } from '../accuracyBridge'
 import { getTotalAccuracy, SUPER_EFFECTIVE_MULTIPLIER } from '../accuracy'
@@ -1169,11 +1170,16 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       if (built) {
         if (computeIsAbsorbed(defender.mon.abilities, built, atkMoldBreaker)) return { score: score - 20, unmodelled } // TestAbsorbingAbilitiesOnly
         const weather = buildFieldFacts(state, deps).weather
+        // TestImmunityAbilitiesOnly -> GetMovePriority(attacker, move, target),
+        // battle_main.c:4257-4292; Queenly Majesty reads it at abilities.cc:2981-2991.
+        const movePriority = move
+          ? effectiveMovePriority(state, battlerAtk, battlerDef, moveId, resolvedType ?? 'NORMAL', deps)
+          : 0
         if (
           computeIsImmune(
             defender.mon.abilities,
             attacker.mon.abilities,
-            { moveType: built.moveType, declaredMoveType: built.declaredMoveType, moveFlags: built.moveFlags, moveSplit: (move?.split ?? 'STATUS') as 'PHYSICAL' | 'SPECIAL' | 'STATUS', weather, movePriority: move?.priority ?? 0 },
+            { moveType: built.moveType, declaredMoveType: built.declaredMoveType, moveFlags: built.moveFlags, moveSplit: (move?.split ?? 'STATUS') as 'PHYSICAL' | 'SPECIAL' | 'STATUS', weather, movePriority },
             atkMoldBreaker,
           )
         ) {

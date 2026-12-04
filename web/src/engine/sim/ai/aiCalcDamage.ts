@@ -39,6 +39,7 @@ import { B_SIDE_OPPONENT } from '../constants'
 import { getBattlerBattleMoveTargetFlags } from '../moveTargetFlags'
 import { getMoveTargetCount } from '../../moveTargetCount'
 import { fixedDamageFor, isBattlerAlive, isFixedDamageMove } from '../turn'
+import { effectiveMovePriority } from '../priority'
 import { isSimAbilitySuppressed } from '../statBuffs'
 import type { AbilitySlots } from '../../abilities/dispatch'
 
@@ -329,6 +330,16 @@ function buildAiScenario(state: BattleState, moveId: string, attackerId: number,
     defenderAllyAbilitySlots,
     aiMoldBreakerClear: true,
   }
+  // TestImmunityAbilities reads GetMovePriority, not the declared priority
+  // (abilities.cc:2981-2991). Same masked state as the bridges above.
+  scenario.immunityMovePriority = effectiveMovePriority(
+    maskedState,
+    attackerId,
+    defenderId,
+    move.id,
+    resolveMoveType(scenario, move.type ?? 'NORMAL').moveType,
+    statusDeps,
+  )
 
   return { move, scenario, maskedState, unmodelled }
 }

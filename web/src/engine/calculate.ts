@@ -218,6 +218,12 @@ export interface DamageCalcScenario {
   defenderAllyAbilitySlots?: AbilitySlots | null
   /** Set by AI_CalcDamage (battle_ai_main.c:260): HITMARKER_MOLD_BREAKER is clear when simulatedDmg is filled. */
   aiMoldBreakerClear?: boolean
+  /** GetMovePriority(attacker, move, battler) as TestImmunityAbilities reads it
+   * (battle_util.c:8978-8997, e.g. abilities.cc:2981-2991's `> 0` for Queenly
+   * Majesty). GetMovePriority includes the attacker's onPriority bonuses, so this
+   * is NOT `move.priority`; only the simulator can compute it, and the standalone
+   * calculator leaves it unset (falling back to the declared priority). */
+  immunityMovePriority?: number
 }
 
 export interface DamageCalcResult {
@@ -1239,7 +1245,7 @@ function calcInternal(
     computeIsImmune(
       defender.abilitySlots,
       attacker.abilitySlots,
-      { moveType, declaredMoveType: move.type ?? 'NORMAL', moveFlags: move.flags, moveSplit: move.split ?? 'STATUS', weather: field.weather, movePriority: move.priority ?? 0 },
+      { moveType, declaredMoveType: move.type ?? 'NORMAL', moveFlags: move.flags, moveSplit: move.split ?? 'STATUS', weather: field.weather, movePriority: scenario.immunityMovePriority ?? move.priority ?? 0 },
       attackerHasMoldBreaker,
     )
   ) {

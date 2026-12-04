@@ -46,6 +46,7 @@ import { getBattlerBattleMoveTargetFlags } from './moveTargetFlags'
 import { getMoveTargetCount } from '../moveTargetCount'
 import { isBattlerAlive, type DamageResolution, type DamageResolveContext, type DamageResolver } from './turn'
 import type { ChosenAction } from './turnOrder'
+import { effectiveMovePriority } from './priority'
 
 export interface BridgeDamageResolverDeps extends BridgeDeps {
   moveData(id: string): MoveData | undefined
@@ -269,6 +270,17 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
     targetCount,
     defenderAllyAbilitySlots,
   }
+  // TestImmunityAbilities reads GetMovePriority, not the declared priority
+  // (abilities.cc:2981-2991). The scenario above is complete, so resolveMoveType
+  // can run without recursing into buildScenarioFor.
+  scenario.immunityMovePriority = effectiveMovePriority(
+    state,
+    attackerId,
+    targetId,
+    move.id,
+    resolveMoveType(scenario, move.type ?? 'NORMAL').moveType,
+    statusDeps,
+  )
   return { scenario, unmodelled }
   }
 
