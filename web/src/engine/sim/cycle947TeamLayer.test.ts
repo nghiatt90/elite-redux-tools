@@ -605,9 +605,12 @@ describe('cycle 947 - team layer: the switch mechanism', () => {
     // Jolteon (Spe 150 > Donphan Spe 70) with Volt Switch: Jolteon outspeeds, but Volt Switch
     // is Electric and Donphan is Ground: the range is immune, so the move would deal no HP
     // and never queue its switch (turn.ts:4798-4803), and pivotSwitchWorks refuses it.
+    // Their Body Slam keeps the bench Aggron acceptable to the preserve rule
+    // (5/145 = 3.45%); the immunity under test is still Volt Switch's, Electric
+    // against Donphan's Ground typing.
     const s = session(
       [{ species: 'SPECIES_JOLTEON', level: 50, moves: ['MOVE_VOLT_SWITCH'] }, OUR_AGGRON],
-      [mon('SPECIES_DONPHAN', ['MOVE_EARTHQUAKE'])],
+      [mon('SPECIES_DONPHAN', ['MOVE_BODY_SLAM'])],
     )
     expect(s.state.battlers[0]!.mon.rawStats.spe).toBe(150)
     expect(s.state.battlers[1]!.mon.rawStats.spe).toBe(70)

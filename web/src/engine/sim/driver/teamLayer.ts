@@ -70,7 +70,6 @@ import {
   meanRoll,
   moveIdOf,
   outspeeds,
-  pickBenchSlot,
   pivotSwitchWorks,
   rangeOnOurReserve,
   readPredictions,
@@ -753,9 +752,9 @@ export function stayTest(
 /** preserve: the preserve member is threatened. A bench mon is not hit this
  * turn, so the rule only fires while the preserve member IS the active mon
  * (`battlers[0].partyIndex === preserveSlotFor(...)`) and the prediction
- * threatens it; then switch to the teammate that takes the predicted move best
- * (`pickBenchSlot`, rolePolicy.ts:767). No preserve member or no bench slot: no
- * fire. */
+ * threatens it; then switch to the best teammate that can enter safely under
+ * the predicted move (`acceptableSwitchIn`). No acceptable teammate: no fire,
+ * so the later purposes and the role rule act. */
 function rulePreserve(
   session: BattleSession,
   view: PredictionView,
@@ -764,9 +763,14 @@ function rulePreserve(
   const active = session.state.battlers[0]
   if (!active) return null
   if (active.partyIndex !== preserveSlotFor(session, genes) || !view.threatened) return null
-  const slot = pickBenchSlot(session, view.predictedMoveId)
-  if (slot === null) return null
-  return switchChoice(session, slot, view)
+  const predictedMoveIds = view.predictedMoveId ? [view.predictedMoveId] : []
+  const candidates: BenchScore[] = []
+  for (const slot of livingBenchSlots(session)) {
+    const scored = acceptableSwitchIn(session, slot, predictedMoveIds, genes)
+    if (scored) candidates.push(scored)
+  }
+  if (candidates.length === 0) return null
+  return switchChoice(session, pickBestBench(candidates)!.slot, view)
 }
 
 /** Whether a bench candidate qualifies as a good counter to their active mon. */
