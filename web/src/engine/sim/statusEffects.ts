@@ -618,6 +618,51 @@ export function isBattlerTerrainAffected(
 }
 
 /**
+ * The two `TurnOrderMoveView` fields that depend on the move AND on the battler
+ * but that the state model cannot derive alone:
+ *
+ * - `isGrassyTerrainAffected` is `IsBattlerTerrainAffected(battlerId,
+ *   STATUS_FIELD_GRASSY_TERRAIN)` for EFFECT_GRASSY_GLIDE (battle_main.c:4266).
+ * - `myceliumMightAffected` is `MYCELIUM_MIGHT_AFFECTED(battler, move)`
+ *   (battle_main.c:4294-4295): the holder has Mycelium Might, the move is status,
+ *   and it does not target the user. It lowers turn order via goesLast, not priority.
+ *
+ * The view is built when the move is CHOSEN, so the terrain standing then can be
+ * replaced by a switch-in before the move is used. This helper therefore answers
+ * "would Grassy Terrain affect this battler" -- it evaluates
+ * IsBattlerTerrainAffected on a shallow copy whose terrain bits are replaced by
+ * STATUS_FIELD_GRASSY_TERRAIN. getMovePriority additionally requires the
+ * Grassy Terrain bit to still be set on the live field.
+ */
+export function resolvePriorityMoveFields(
+  state: BattleState,
+  battlerId: number,
+  move: { effect: string | null; split: string | null; target?: string } | null | undefined,
+  deps: StatusDeps,
+): { isGrassyTerrainAffected: boolean; myceliumMightAffected: boolean } {
+  const grassyState: BattleState = {
+    ...state,
+    field: {
+      ...state.field,
+      statuses: (state.field.statuses & ~STATUS_FIELD_TERRAIN_ANY) | STATUS_FIELD_GRASSY_TERRAIN,
+    },
+  }
+  const isGrassyTerrainAffected =
+    move?.effect === 'EFFECT_GRASSY_GLIDE' &&
+    isBattlerTerrainAffected(grassyState, battlerId, STATUS_FIELD_GRASSY_TERRAIN, deps)
+
+  const battler = state.battlers[battlerId]
+  const myceliumMightAffected = Boolean(
+    battler &&
+      move?.split === 'STATUS' &&
+      move?.target !== 'USER' &&
+      battlerHasSimAbility(state, battler, 'ABILITY_MYCELIUM_MIGHT', false, battlerId, false, deps.dataContext),
+  )
+
+  return { isGrassyTerrainAffected, myceliumMightAffected }
+}
+
+/**
  * CanPoisonType, src/battle_script_commands.c:6465-6470.
  * Checks Poison/Steel immunity and Corrosion / Angel's Wrath bypasses.
  */

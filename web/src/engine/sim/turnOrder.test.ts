@@ -25,6 +25,7 @@ import {
   STATUS1_PARALYSIS,
   STATUS4_COILED,
   STATUS4_CUTTHROAT,
+  STATUS_FIELD_GRASSY_TERRAIN,
   setFlag,
 } from './constants'
 
@@ -324,6 +325,8 @@ describe('getMovePriority', () => {
     const state = battle([100, 100])
     withAbility(state, 0, 'ABILITY_OPPORTUNIST')
     state.battlers[1]!.mon.hp = 50
+    // :4266 also requires the terrain to be up NOW, so set the field bit.
+    state.field.statuses |= STATUS_FIELD_GRASSY_TERRAIN
     expect(getMovePriority(state, 0, move({ effect: 'EFFECT_GRASSY_GLIDE', isGrassyTerrainAffected: true }), 1)).toBe(2)
   })
 })

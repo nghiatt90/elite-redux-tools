@@ -82,6 +82,7 @@ import {
   STATUS3_GASTRO_ACID,
   STATUS4_COILED,
   STATUS4_CUTTHROAT,
+  STATUS_FIELD_GRASSY_TERRAIN,
   hasFlag,
 } from './constants'
 // IsUnsuppressableAbility's own population (battle_util.c:4788). aiAbilityHelpers
@@ -141,10 +142,11 @@ export interface TurnOrderMoveView {
   /** `NaturalGiftPriority(gBattleMons[battler].item)` -- added for
    * EFFECT_NATURAL_GIFT at :4272. 0 for every other move. */
   naturalGiftPriority: number
-  /** `IsBattlerTerrainAffected(battler, STATUS_FIELD_GRASSY_TERRAIN)` -- the
-   * grounded-ness half of EFFECT_GRASSY_GLIDE's check at :4266. The terrain bit
-   * itself is in the field state, but "affected" also needs grounding, which the
-   * state model does not derive. */
+  /** Would `IsBattlerTerrainAffected(battler, STATUS_FIELD_GRASSY_TERRAIN)` hold for
+   * this battler -- the grounded-ness half of EFFECT_GRASSY_GLIDE's check at :4266.
+   * The view is built when the move is chosen, so getMovePriority ALSO requires the
+   * Grassy Terrain bit to be up on the field at use time: a switch-in can replace
+   * the terrain before the move is used. */
   isGrassyTerrainAffected: boolean
   /** `MYCELIUM_MIGHT_AFFECTED(battler, move)` (battle_main.c:4294-4295) -- the
    * holder has Mycelium Might, the move is status, and it is not self-targeting.
@@ -431,7 +433,15 @@ export function getMovePriority(state: BattleState, battlerId: number, move: Tur
       !(battler.mon.itemId === 'ITEM_ABILITY_SHIELD' && !hasFlag(battler.statuses3, STATUS3_EMBARGO)),
   })
 
-  if (move.effect === 'EFFECT_GRASSY_GLIDE' && move.isGrassyTerrainAffected) priority++
+  // :4266 -- the terrain must be up NOW, not merely when the view was built: a
+  // switch-in can replace it before this move is used.
+  if (
+    move.effect === 'EFFECT_GRASSY_GLIDE' &&
+    move.isGrassyTerrainAffected &&
+    hasFlag(state.field.statuses, STATUS_FIELD_GRASSY_TERRAIN)
+  ) {
+    priority++
+  }
 
   // :4270 -- Thief gains priority only when the user is itemless and the TARGET
   // is holding something.

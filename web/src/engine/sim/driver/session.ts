@@ -24,7 +24,7 @@ import { hasEmbargo } from '../unpack'
 import type { SimDataContext } from '../dataContext'
 import type { ChosenAction, TurnOrderContext, TurnOrderMoveView } from '../turnOrder'
 import { naturalGiftPriority } from '../turnOrder'
-import { isKeenEdgeMove, type StatusDeps } from '../statusEffects'
+import { isKeenEdgeMove, resolvePriorityMoveFields, type StatusDeps } from '../statusEffects'
 import { getOpponentSelectedMoveTarget, getPartnerSelectedMoveTarget, getPlayerSelectedMoveTarget, playerCanSelectMoveTarget } from '../moveTargetFlags'
 import { applyEndOfTurnReplacements, type ReplacementDeps } from '../switchIn'
 import { buildOpponentParty } from './buildParty'
@@ -282,8 +282,7 @@ export function buildMoveAction(
     naturalGiftPriority: mData?.effect === 'EFFECT_NATURAL_GIFT'
       ? naturalGiftPriority(state.battlers[battlerId]?.mon.itemId ?? null)
       : 0,
-    isGrassyTerrainAffected: false,
-    myceliumMightAffected: false,
+    ...resolvePriorityMoveFields(state, battlerId, mData, statusDeps),
   }
   const staticTarget = mData?.target ?? 'SELECTED'
   const target =

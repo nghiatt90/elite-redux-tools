@@ -39,7 +39,7 @@ import { B_SIDE_OPPONENT } from '../constants'
 import { getBattlerBattleMoveTargetFlags } from '../moveTargetFlags'
 import { getMoveTargetCount } from '../../moveTargetCount'
 import { fixedDamageFor, isBattlerAlive, isFixedDamageMove } from '../turn'
-import { effectiveMovePriority } from '../priority'
+import { effectiveMovePriorityIgnoringExtraAttacks } from '../priority'
 import { isSimAbilitySuppressed } from '../statBuffs'
 import type { AbilitySlots } from '../../abilities/dispatch'
 
@@ -331,8 +331,10 @@ function buildAiScenario(state: BattleState, moveId: string, attackerId: number,
     aiMoldBreakerClear: true,
   }
   // TestImmunityAbilities reads GetMovePriority, not the declared priority
-  // (abilities.cc:2981-2991). Same masked state as the bridges above.
-  scenario.immunityMovePriority = effectiveMovePriority(
+  // (abilities.cc:2981-2991). Same masked state as the bridges above. The AI path
+  // never sets processingExtraAttacks, so the unguarded value is also the immunity
+  // value; Higher Rank still reads it as `effectivePriority` (abilities.cc:8246-8251).
+  const effectivePriority = effectiveMovePriorityIgnoringExtraAttacks(
     maskedState,
     attackerId,
     defenderId,
@@ -340,6 +342,8 @@ function buildAiScenario(state: BattleState, moveId: string, attackerId: number,
     resolveMoveType(scenario, move.type ?? 'NORMAL').moveType,
     statusDeps,
   )
+  scenario.effectivePriority = effectivePriority
+  scenario.immunityMovePriority = effectivePriority
 
   return { move, scenario, maskedState, unmodelled }
 }

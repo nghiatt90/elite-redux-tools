@@ -283,6 +283,7 @@ import {
   isPreventableSecondaryEffect,
   PRIMARY_STATUS_MOVE_EFFECT,
   clearFaintedBattlerCrossLinks,
+  resolvePriorityMoveFields,
   testSheerForceFlag,
   type StatusDeps,
 } from './statusEffects'
@@ -2322,6 +2323,13 @@ function moveViewFor(
       undefined,
       resolvedMoveType,
     ),
+    // `...base` carried the fields for the move this view replaces; recompute both
+    // for the new move. The terrain is re-read live, as getMovePriority does at
+    // use time, so an Encore into Grassy Glide under a changed field is correct.
+    ...resolvePriorityMoveFields(state, battlerId, move, {
+      dataContext: deps.dataContext,
+      grounding: deps.grounding,
+    }),
   }
 }
 
@@ -5606,8 +5614,10 @@ export function buildMoveView(
       resolvedMoveType,
     ),
     naturalGiftPriority: data?.effect === 'EFFECT_NATURAL_GIFT' ? naturalGiftPriority(attackerItemId) : 0,
-    isGrassyTerrainAffected: false,
-    myceliumMightAffected: false,
+    ...resolvePriorityMoveFields(state, battlerId, data, {
+      dataContext: deps.dataContext,
+      grounding: deps.grounding,
+    }),
   }
 }
 

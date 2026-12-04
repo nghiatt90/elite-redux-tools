@@ -24,6 +24,21 @@ export function effectiveMovePriority(
   // CHECK_NOT(gProcessingExtraAttacks): an extra attack never triggers the block,
   // regardless of the declared priority.
   if (state.processingExtraAttacks) return 0
+  return effectiveMovePriorityIgnoringExtraAttacks(state, attackerId, targetId, moveId, resolvedType, deps)
+}
+
+/** GetMovePriority WITHOUT Queenly Majesty's extra-attack early return. Higher
+ * Rank's onOffensiveMultiplier (abilities.cc:8246-8251) reads GetMovePriority
+ * directly and carries no `gProcessingExtraAttacks` check, so an extra attack
+ * still gets its bonus. */
+export function effectiveMovePriorityIgnoringExtraAttacks(
+  state: BattleState,
+  attackerId: number,
+  targetId: number,
+  moveId: string,
+  resolvedType: string,
+  deps: Pick<StatusBlockDeps, 'dataContext' | 'grounding'>,
+): number {
   const statusDeps = { dataContext: deps.dataContext, grounding: deps.grounding }
   const view = buildMoveView(moveId, statusDeps, state, attackerId, state.battlers[attackerId]?.mon.itemId ?? null)
   // GetTypeBeforeUsingMove's answer (battle_main.c:4278); Gale Wings-style onPriority

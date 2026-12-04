@@ -45,7 +45,7 @@ import { isBattlerAIControlled } from './aiCalcDamage'
 import { recordKnownMove } from './aiHistory'
 import { BATTLE_TYPE_DOUBLE, BATTLE_TYPE_INGAME_PARTNER, hasFlag, PARTY_SIZE } from '../constants'
 import { canMegaEvolve } from '../formChange'
-import { isKeenEdgeMove } from '../statusEffects'
+import { isKeenEdgeMove, resolvePriorityMoveFields } from '../statusEffects'
 import { isSimAbilitySuppressed } from '../statBuffs'
 import { getOpponentSelectedMoveTarget, getPartnerSelectedMoveTarget } from '../moveTargetFlags'
 import { resolveEffectiveMoveType } from '../../abilities/dispatchCalc'
@@ -53,10 +53,9 @@ import type { AbilitySlots } from '../../abilities/dispatch'
 
 /** `TurnOrderMoveView` fields this batch cannot resolve without a wiring this
  * sim does not have yet (dynamic move type resolution beyond the onMoveType
- * "-ate" subset -- see `resolvedType` below --, terrain grounding, the
- * Mycelium Might check) default to their NEUTRAL value -- same precedent
- * turn.test.ts's own hand-built `moveView()` fixture already uses for every
- * caller that does not care about ability-priority edge cases.
+ * "-ate" subset -- see `resolvedType` below) default to their NEUTRAL value --
+ * same precedent turn.test.ts's own hand-built `moveView()` fixture already uses
+ * for every caller that does not care about ability-priority edge cases.
  * `hasStrongJawBoostFlag` is unconditionally false because FLAG_STRONG_JAW_BOOST
  * is never emitted on this build (grep-verified against
  * tools/codegen/src/er/move/BattleMovesGenerator.kt's `bitFlags` sources: three
@@ -65,7 +64,9 @@ import type { AbilitySlots } from '../../abilities/dispatch'
  * as aiCalcDamage.ts's FLAG_TWO_STRIKES note, not an approximation.
  * `isKeenEdge` IS resolved here: `AiSwitchingDeps` extends `BridgeDeps`, which
  * carries both `dataContext` and `grounding`, so Cutthroat's +1 priority
- * (battle_main.c:4278) sees the AI's granted keen-edge moves too. */
+ * (battle_main.c:4278) sees the AI's granted keen-edge moves too.
+ * `isGrassyTerrainAffected` and `myceliumMightAffected` are likewise resolved
+ * through resolvePriorityMoveFields (battle_main.c:4266, :4294-4295). */
 function buildMoveView(
   state: BattleState,
   battlerId: number,
@@ -76,10 +77,6 @@ function buildMoveView(
 ): TurnOrderMoveView {
   const move = deps.moveData(moveId)
   if (!move) unmodelled.push(`buildMoveView: move data is unavailable for ${moveId}`)
-
-  if (move?.effect === 'EFFECT_GRASSY_GLIDE') {
-    unmodelled.push(`buildMoveView: isGrassyTerrainAffected not resolved for ${moveId} (EFFECT_GRASSY_GLIDE priority bonus needs grounding this batch does not wire)`)
-  }
 
   const declaredType = move?.type ?? 'MYSTERY'
   // GetTypeBeforeUsingMove (battle_main.c:5206-5209 -> GetMoveTypeInternal
@@ -125,8 +122,10 @@ function buildMoveView(
       grounding: deps.grounding,
     }),
     naturalGiftPriority: move?.effect === 'EFFECT_NATURAL_GIFT' ? naturalGiftPriority(itemId) : 0,
-    isGrassyTerrainAffected: false,
-    myceliumMightAffected: false,
+    ...resolvePriorityMoveFields(state, battlerId, move, {
+      dataContext: deps.dataContext,
+      grounding: deps.grounding,
+    }),
   }
 }
 

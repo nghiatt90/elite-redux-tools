@@ -67,7 +67,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onModifyTargetFlag | 7 | 7 | 0 | 0 | 0 | 7 |
 | onMoldBreaker | 10 | 10 | 0 | 0 | 0 | 10 |
 | onMoveType | 42 | 42 | 0 | 0 | 0 | 42 |
-| onOffensiveMultiplier | 199 | 199 | 0 | 0 | 0 | 177 |
+| onOffensiveMultiplier | 199 | 199 | 0 | 0 | 0 | 178 |
 | onParentalBond | 23 | 23 | 0 | 0 | 0 | 23 |
 | onPreemptAction | 5 | 5 | 0 | 0 | 0 | 5 |
 | onPriority | 19 | 11 | 0 | 8 | 0 | 14 |
@@ -83,7 +83,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onTrap | 5 | 5 | 0 | 0 | 0 | 5 |
 | onTypeEffectiveness | 22 | 22 | 0 | 0 | 0 | 19 |
 | onWeather | 8 | 8 | 0 | 0 | 0 | 8 |
-| **Total** | **1498** | **1444** | **0** | **54** | **0** | **1397** |
+| **Total** | **1498** | **1444** | **0** | **54** | **0** | **1398** |
 
 ## Unported Ability Hook Pairs
 

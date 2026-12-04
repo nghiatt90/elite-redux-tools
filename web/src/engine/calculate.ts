@@ -224,6 +224,13 @@ export interface DamageCalcScenario {
    * is NOT `move.priority`; only the simulator can compute it, and the standalone
    * calculator leaves it unset (falling back to the declared priority). */
   immunityMovePriority?: number
+  /** GetMovePriority(attacker, move, battler) as an offensive-multiplier ability
+   * reads it, e.g. Higher Rank's `if (GetMovePriority(...) > 0) MUL(1.2)`
+   * (abilities.cc:8246-8251). Unlike `immunityMovePriority` this omits the
+   * Queenly Majesty extra-attack check, because Higher Rank's function has none.
+   * Only the simulator can compute it; the standalone calculator leaves it unset
+   * and falls back to the declared priority. */
+  effectivePriority?: number
 }
 
 export interface DamageCalcResult {
@@ -1381,7 +1388,10 @@ function calcInternal(
       attackerStatus1: attacker.condition.status1,
       sameMoveTurnsInARow: scenario.sameMoveTurnsInARow,
       terrain: field.terrain,
-      movePriority: move.priority ?? 0,
+      // Higher Rank reads GetMovePriority, not the declared priority
+      // (abilities.cc:8246-8251); scenario.effectivePriority carries it in the
+      // sim, and the standalone calculator keeps the declared value.
+      movePriority: scenario.effectivePriority ?? move.priority ?? 0,
       attackerAbilityOn: attacker.abilityOn,
       isAuraBreakActive: hasFlag(attacker.abilitySlots, 'auraBreak') || hasFlag(defender.abilitySlots, 'auraBreak'),
       attackerGender: attacker.gender,

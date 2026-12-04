@@ -9,7 +9,7 @@ import type { BattleOutcome, BattleState, RandomSource, SimPartyMon } from '../s
 import type { ChosenAction, TurnOrderMoveView } from '../turnOrder'
 import { naturalGiftPriority } from '../turnOrder'
 import type { DamageResolver } from '../turn'
-import { isKeenEdgeMove, type StatusDeps } from '../statusEffects'
+import { isKeenEdgeMove, resolvePriorityMoveFields, type StatusDeps } from '../statusEffects'
 import { getPlayerSelectedMoveTarget } from '../moveTargetFlags'
 import { partySlotsFor } from '../partySlots'
 import { hasLiveReserve } from '../switchIn'
@@ -154,8 +154,7 @@ export function defaultPlayerPolicy(
     naturalGiftPriority: mData?.effect === 'EFFECT_NATURAL_GIFT'
       ? naturalGiftPriority(state.battlers[battlerId]?.mon.itemId ?? null)
       : 0,
-    isGrassyTerrainAffected: false,
-    myceliumMightAffected: false,
+    ...resolvePriorityMoveFields(state, battlerId, mData, statusDeps),
   }
 
   // The player controller's selection target (battle_controller_player.c:2385-2398), stored in
