@@ -15,6 +15,7 @@ import { battlerHasAbility } from '../../abilities/dispatch'
 import { chooseAiAction } from '../ai/chooseAiAction'
 import { getMostSuitableMonToSwitchInto } from '../ai/aiSwitching'
 import {
+  BATTLE_TYPE_ARENA,
   CHOICE_HOLD_EFFECTS,
   PARTY_SIZE,
   SIDE_STATUS_AURORA_VEIL,
@@ -77,6 +78,7 @@ import { battlerHasSimAbility } from '../statBuffs'
 import type { BattleState, BattlerState, SimBattleMon, SimPartyMon } from '../state'
 import type { ChosenAction } from '../turnOrder'
 import { lockedMoveOf } from '../turn'
+import { canBattlerEscape, isAbilityPreventingEscape, type EscapeDeps } from '../escape'
 import { partySlotsFor } from '../partySlots'
 import { hasLiveReserve } from '../switchIn'
 import type { BattleFormat } from './battleFormat'
@@ -1059,6 +1061,30 @@ export function positionScore(state: BattleState): number {
   return me.hp - them.hp + 0.3 * (me.alive - them.alive) + 0.04 * (me.stages - them.stages)
 }
 
+/** The live, non-active bench slots of `battlerId`'s side: what a voluntary switch
+ * may pick. A slot qualifies when it holds a real, alive mon (`speciesId !== null`,
+ * `hp > 0`) that is not one of the side's active battlers. `partySlotsFor` keeps a
+ * partner's roster out of the scan, so a doubles partner's active mon is never
+ * offered. Shared by `legalChoices` and `switchChoice` so the hard-switch target
+ * test does not depend on whether trapping removed the SWITCH choice. */
+export function switchableBenchSlots(state: BattleState, battlerId = 0): number[] {
+  const side = battlerId & 1
+  const party = state.sides[side].party
+  const [firstSlot, lastSlot] = partySlotsFor(state, battlerId)
+  const active = new Set<number>()
+  for (let id = 0; id < state.battlers.length; id++) {
+    if ((id & 1) !== side) continue
+    const other = state.battlers[id]
+    if (other) active.add(other.partyIndex)
+  }
+  const slots: number[] = []
+  for (let i = firstSlot; i < Math.min(lastSlot, party.length); i++) {
+    const mon = party[i]
+    if (mon && mon.speciesId !== null && mon.hp > 0 && !active.has(i)) slots.push(i)
+  }
+  return slots
+}
+
 export function legalChoices(session: BattleSession, battlerId = 0): PlayerChoice[] {
   const { state, data } = session
   const battler = state.battlers[battlerId]
@@ -1116,17 +1142,19 @@ export function legalChoices(session: BattleSession, battlerId = 0): PlayerChoic
   }
   if (choices.length === 0) choices.push({ action: buildMoveAction(state, data, battlerId, 'MOVE_STRUGGLE', session.turnDeps.damage) })
 
-  const party = state.sides[0].party
-  const [firstSlot, lastSlot] = partySlotsFor(state, battlerId)
-  const active = new Set<number>()
-  for (let id = 0; id < state.battlers.length; id++) {
-    if ((id & 1) !== 0) continue
-    const other = state.battlers[id]
-    if (other) active.add(other.partyIndex)
-  }
-  for (let i = firstSlot; i < Math.min(lastSlot, party.length); i++) {
-    const mon = party[i]
-    if (mon && mon.speciesId !== null && mon.hp > 0 && !active.has(i)) {
+  // battle_main.c:3747-3755: the party menu refuses a voluntary switch and the player
+  // chooses again, so a trapped battler never sees a SWITCH in the menu. Same condition
+  // and order as performSwitchAction (turn.ts:2052-2064): the arena flag or
+  // CanBattlerEscape first, then IsAbilityPreventingEscape. Move choices (pivot moves
+  // included) and the Struggle fallback are unaffected: move-switches ignore escape
+  // prevention.
+  const escapeDeps: EscapeDeps = { dataContext: data.dataContext, grounding: session.turnDeps.grounding }
+  const canSwitch =
+    !hasFlag(state.battleTypeFlags, BATTLE_TYPE_ARENA) &&
+    canBattlerEscape(state, battlerId, escapeDeps) &&
+    !isAbilityPreventingEscape(state, battlerId, escapeDeps).prevents
+  if (canSwitch) {
+    for (const i of switchableBenchSlots(state, battlerId)) {
       choices.push({ action: { action: 'SWITCH', moveToBeUsed: null, chosenMove: null, target: null }, switchTo: i })
     }
   }
