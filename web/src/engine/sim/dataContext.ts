@@ -247,6 +247,11 @@ export interface SimDataContext {
   item(id: string): SimItemData | undefined
   move(id: string): SimMoveData | undefined
   megaEvolutionSpecies?(speciesId: string, itemId: string): string | undefined
+  /** GetWishMegaEvolutionSpecies (src/battle_util.c:8112-8122): the first
+   * EVO_MOVE_MEGA_EVOLUTION row for `speciesId`, in form-table order, whose move
+   * is any of `moves` (a null slot is MOVE_NONE and never matches). No item is
+   * consulted. */
+  wishMegaEvolutionSpecies?(speciesId: string, moves: readonly (string | null)[]): string | undefined
   primalReversionSpecies?(speciesId: string, itemId: string): string | undefined
   /** GetFlavorRelationByNature (src/pokemon.c:4185-4188), for HealConfuseBerry's
    * `relation < 0` confusion branch (src/battle_util.c:5181-5186). `flavor` is one

@@ -151,12 +151,21 @@ export function loadSimData(options?: LoadSimDataOptions): SimDataBundle {
   const trainersById = new Map<string, TrainerData>(trainers.map((t) => [t.id, t]))
 
   const megaEvolutionMap = new Map<string, string>()
+  // GetWishMegaEvolutionSpecies (src/battle_util.c:8112-8122) walks the form-table
+  // rows in order; keep that order per `from` species. A row with no `item` but a
+  // `move` is the EVO_MOVE_MEGA_EVOLUTION variant.
+  const wishMegaEvolutionMap = new Map<string, Array<{ move: string; target: string }>>()
   const primalReversionMap = new Map<string, string>()
   for (const s of rawSpecies) {
     if (Array.isArray(s.megas)) {
       for (const m of s.megas) {
         if (m && m.from && m.item) {
           megaEvolutionMap.set(`${m.from}|${m.item}`, s.id as string)
+        }
+        if (m && m.from && m.move) {
+          const rows = wishMegaEvolutionMap.get(m.from as string) ?? []
+          rows.push({ move: m.move as string, target: s.id as string })
+          wishMegaEvolutionMap.set(m.from as string, rows)
         }
       }
     }
@@ -190,6 +199,17 @@ export function loadSimData(options?: LoadSimDataOptions): SimDataBundle {
 
     megaEvolutionSpecies(speciesId: string, itemId: string): string | undefined {
       return megaEvolutionMap.get(`${speciesId}|${itemId}`)
+    },
+
+    // GetWishMegaEvolutionSpecies (src/battle_util.c:8112-8122): first row for
+    // `speciesId` whose `param` (the move) equals any of the four moves.
+    wishMegaEvolutionSpecies(speciesId: string, moves: readonly (string | null)[]): string | undefined {
+      const rows = wishMegaEvolutionMap.get(speciesId)
+      if (!rows) return undefined
+      for (const row of rows) {
+        if (moves.includes(row.move)) return row.target
+      }
+      return undefined
     },
 
     primalReversionSpecies(speciesId: string, itemId: string): string | undefined {

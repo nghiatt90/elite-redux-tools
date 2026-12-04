@@ -15,6 +15,8 @@
 //    - CanMegaEvolve (src/battle_util.c:8124-8185)
 //    - GetMegaEvolutionSpecies (src/battle_util.c:8092-8100)
 //    - GetPrimalReversionSpecies (src/battle_util.c:8102-8110)
+//    - GetWishMegaEvolutionSpecies (src/battle_util.c:8112-8122) -- itemless,
+//      move-based Mega (Rayquaza + Dragon Ascent)
 //    - AI decision: OpponentHandleChooseMove (src/battle_controller_opponent.c:1608-1611)
 //      "if (CanMegaEvolve(gActiveBattler) && ItemId_GetHoldEffect(mon.item) != HOLD_EFFECT_PRIMAL_ORB) -> RET_MEGA_EVOLUTION"
 //    - Player action selection: RET_MEGA_EVOLUTION (src/battle_main.c:3917-3918)
@@ -23,6 +25,8 @@
 //    - CheckMegaEvolutionBeforeTurn (src/battle_main.c:4513-4541)
 //    - TryChangeTurnOrder / RecalculateMoveOrder(0, FALSE) (src/battle_main.c:4545-4549)
 //    - BattleScript_MegaEvolution (data/battle_scripts_1.s:8399-8414)
+//    - BattleScript_WishMegaEvolution (data/battle_scripts_1.s:8417-8430) -- no
+//      Magic Room check, otherwise the same steps
 //    - TryPrimalReversion (src/battle_util.c:3908-3920) called at battle start
 //      (TryDoEventsBeforeFirstTurn, battle_main.c:3370-3372) and on switch-in
 //      (Cmd_switchineffects, battle_script_commands.c:5519)
@@ -105,6 +109,34 @@ export function getMegaEvolutionSpecies(
 }
 
 /**
+ * GetWishMegaEvolutionSpecies (src/battle_util.c:8112-8122):
+ * Walks the species' form-change rows in order; the first EVO_MOVE_MEGA_EVOLUTION
+ * row whose `param` equals any of the four moves gives its target, else
+ * SPECIES_NONE. No item is consulted, and a null move slot (MOVE_NONE) matches
+ * nothing.
+ */
+export function getWishMegaEvolutionSpecies(
+  speciesId: string,
+  moves: readonly (string | null)[],
+  dataContext: SimDataContext,
+): string | null {
+  if (dataContext.wishMegaEvolutionSpecies) {
+    return dataContext.wishMegaEvolutionSpecies(speciesId, moves) ?? null
+  }
+  const spec = dataContext.species(speciesId)
+  if (spec?.megas) {
+    for (const m of spec.megas) {
+      if (m && m.move && moves.includes(m.move)) {
+        return (m as unknown as { target?: string; to?: string }).target ??
+          (m as unknown as { target?: string; to?: string }).to ??
+          null
+      }
+    }
+  }
+  return null
+}
+
+/**
  * GetPrimalReversionSpecies (src/battle_util.c:8102-8110):
  * Finds the target primal reversion species for (preEvoSpecies, heldItemId).
  */
@@ -152,17 +184,18 @@ export function canMegaEvolve(
   const partyMon = state.sides[side].party[battler.partyIndex]
   const speciesId = partyMon?.speciesId ?? battler.mon.speciesId
   const itemId = battler.mon.itemId
-  if (!itemId) return false
+  // ItemId_GetHoldEffect(itemId) throughout the C; itemId may be ITEM_NONE (0,
+  // HOLD_EFFECT_NONE), which is "not PRIMAL_ORB" -- :8148-8158.
+  const holdEffect = itemId ? dataContext.item(itemId)?.resolvedHoldEffect ?? null : null
 
   // Check if trainer already mega evolved a pokemon (battle_util.c:8148-8158)
   if (side === B_SIDE_PLAYER) {
-    const holdEffect = dataContext.item(itemId)?.resolvedHoldEffect ?? null
     if (state.mega.alreadyEvolved[battlerPosition] && holdEffect !== 'HOLD_EFFECT_PRIMAL_ORB') {
       return false
     }
   }
 
-  // Check if there is an entry in the evolution table for regular Mega Evolution (battle_util.c:8161)
+  // Check if there is an entry in the evolution table for regular Mega Evolution (battle_util.c:8161-8168)
   const megaSpecies = getMegaEvolutionSpecies(speciesId, itemId, dataContext)
   if (megaSpecies !== null) {
     // battle_util.c:8162: if (isMagicRoomActive()) return FALSE;
@@ -170,6 +203,19 @@ export function canMegaEvolve(
     return true
   }
 
+  // Check for regular Primal Reversion (battle_util.c:8171-8174). The C returns
+  // TRUE here; the sim deliberately returns false because Primals revert at
+  // switch-in through tryPrimalReversion and the AI excludes the orb. Do NOT fall
+  // through to the wish branch from here.
+  if (getPrimalReversionSpecies(speciesId, itemId, dataContext) !== null) return false
+
+  // Check for Wish Mega Evolution (battle_util.c:8177-8181). No item needed and no
+  // Magic Room check. The moves are the PARTY mon's (GetMonData(mon, MOVE1..4) at
+  // :8177-8180), falling back to the battler's when there is no party record.
+  const moves = partyMon?.moves ?? battler.mon.moves
+  if (getWishMegaEvolutionSpecies(speciesId, moves, dataContext) !== null) return true
+
+  // No checks passed, the mon CAN'T mega evolve.
   return false
 }
 
@@ -773,8 +819,13 @@ export function drakelpHeadReformHandler(
 }
 
 /**
- * BattleScript_MegaEvolution (data/battle_scripts_1.s:8399-8414) &
+ * BattleScript_MegaEvolution (data/battle_scripts_1.s:8399-8414) and
+ * BattleScript_WishMegaEvolution (data/battle_scripts_1.s:8417-8430), driven by
  * VARIOUS_HANDLE_MEGA_EVO (src/battle_script_commands.c:7374-7426).
+ *
+ * battle_main.c:4524-4527 picks the Wish script when CanMegaEvolve set
+ * isWishMegaEvo; the difference this function cares about is that only
+ * BattleScript_MegaEvolution starts with a Magic Room check.
  */
 export function megaEvolveBattler(
   state: BattleState,
@@ -786,13 +837,24 @@ export function megaEvolveBattler(
   const battler = state.battlers[battlerId]
   if (!battler) return null
 
-  // battle_scripts_1.s:8400: jumpifroom STATUS_FIELD_MAGIC_ROOM, BattleScript_End2
-  if (state.field.timers.magicRoomTimer > 0) return null
-
   const side = battlerId & 1
   const partyIndex = battler.partyIndex
   const oldSpecies = battler.mon.speciesId
-  const megaSpecies = getMegaEvolutionSpecies(oldSpecies, battler.mon.itemId, deps.dataContext)
+
+  // battle_script_commands.c:7384-7413: item Mega first, then -- only when that is
+  // SPECIES_NONE -- the Wish Mega computed from the BATTLER's moves (`gBattleMons`,
+  // not the party mon's).
+  const itemMegaSpecies = getMegaEvolutionSpecies(oldSpecies, battler.mon.itemId, deps.dataContext)
+  let megaSpecies: string | null
+  if (itemMegaSpecies) {
+    // battle_scripts_1.s:8400: jumpifroom STATUS_FIELD_MAGIC_ROOM, BattleScript_End2.
+    // BattleScript_WishMegaEvolution (:8417-8430) has no such check, so this early
+    // return applies only to the item-Mega path.
+    if (state.field.timers.magicRoomTimer > 0) return null
+    megaSpecies = itemMegaSpecies
+  } else {
+    megaSpecies = getWishMegaEvolutionSpecies(oldSpecies, battler.mon.moves, deps.dataContext)
+  }
   if (!megaSpecies) return null
 
   // VARIOUS_HANDLE_MEGA_EVO case 0 (:7384-7392)
