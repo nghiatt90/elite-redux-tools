@@ -49,13 +49,13 @@ import type { BattleState, BattlerState, SimPartyMon } from '../state'
 import { battlerHasSimAbility, isBattlerWeatherAffected } from '../statBuffs'
 import { applySwitchInAbilities, type BattleStartDeps } from '../switchInAbility'
 import { canBeBurned, canBeParalyzed, canBleed, canGetFrostbite, withMyceliumMightMarker } from '../statusEffects'
-import { blocksStatusMove, buildTurnOrderContext, lockedMoveOf } from '../turn'
+import { blocksStatusMove, buildTurnOrderContext } from '../turn'
 import { getMoveSpeed, type ChosenAction } from '../turnOrder'
 import type { PlayerChoice } from './expectimax'
-import { legalChoices, switchableBenchSlots } from './expectimax'
+import { legalChoices } from './expectimax'
 import type { PolicyTraceEntry } from './policyBattle'
 import type { AiPrediction } from './policyInputs'
-import { pivotMoves, predictAi } from './policyInputs'
+import { predictAi } from './policyInputs'
 import type { MoveChoiceInfo, PredictionView, RoleMemory, RoleName, RoleParams } from './rolePolicy'
 import {
   DEFAULT_SAFETY_PCT,
@@ -70,12 +70,12 @@ import {
   meanRoll,
   moveIdOf,
   outspeeds,
-  pivotSwitchWorks,
   rangeOnOurReserve,
   readPredictions,
   stateWithReserve,
   statusMoveWorks,
   supportEffectPending,
+  switchChoice,
 } from './rolePolicy'
 import type { BattleSession } from './session'
 import {
@@ -453,49 +453,6 @@ export function acceptableSwitchIn(
     if (prob >= genes.otherMoveKoRisk) return null
   }
   return scored
-}
-
-// ---------------------------------------------------------------------------
-// The switch mechanism
-// ---------------------------------------------------------------------------
-
-/**
- * A voluntary switch to `slot`, by the active mon's pivot move when it has a
- * usable one, else by a hard switch (decision 14).
- *
- * A pivot is taken only when `!view.threatened || outspeeds(session, info.choice.action, view.predictedAction)`.
- * When threatened, a slower pivot lets the predicted hit land on the mon being saved,
- * while a hard switch resolves before moves.
- *
- * `pivotSwitchWorks` (rolePolicy.ts) gates HIT_ESCAPE on non-immune range, Shed Tail
- * on HP and substitute, and Parting Shot on target stat stages.
- *
- * A pivot move-switch ignores escape prevention (jumpifcantswitch SWITCH_IGNORE_ESCAPE_PREVENTION,
- * battle_scripts_1.s:5271, :5358, :5379) and so is returned even when trapped. When no
- * pivot qualifies, the hard switch is whatever `legalChoices` offers: that function now
- * drops the SWITCH choice when the party menu would refuse it (arena flag, CanBattlerEscape
- * false or IsAbilityPreventingEscape prevents, battle_main.c:3747-3755, escape.ts), so we
- * look the choice up there instead of re-testing trapping here. `slot` must be a switchable
- * bench slot (the same test `legalChoices` uses) and the battler must not be locked into a
- * multi-turn move; otherwise no switch is possible.
- */
-function switchChoice(
-  session: BattleSession,
-  slot: number,
-  view: PredictionView,
-): PlayerChoice | null {
-  if (lockedMoveOf(session.state, 0) !== null) return null
-  if (!switchableBenchSlots(session.state, 0).includes(slot)) return null
-  const pivotIds = new Set(pivotMoves(session.data))
-  for (const info of evaluateMoves(session, null)) {
-    if (!info.moveId || !pivotIds.has(info.moveId)) continue
-    const effect = session.data.dataContext.move(info.moveId)?.effect ?? null
-    if (!pivotSwitchWorks(session, info, effect, null)) continue
-    if (view.threatened && !outspeeds(session, info.choice.action, view.predictedAction)) continue
-    return { ...info.choice, switchTo: slot }
-  }
-  const hard = legalChoices(session).find((choice) => choice.action.action === 'SWITCH' && choice.switchTo === slot)
-  return hard ?? null
 }
 
 // ---------------------------------------------------------------------------

@@ -205,8 +205,12 @@ describe('cycle 945 - pivot', () => {
 
   it('uses U-turn and names the bench slot when threatened', () => {
     const s = session(playerTwo(pivotMoves), [mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])])
-    // Machamp's Body Slam max 46 > 50% of 80, so the matchup is bad.
+    // Machamp's Body Slam max 46 > 50% of 80, so the matchup is bad. Snorlax is
+    // sped up so the pivot acts before the predicted hit: a threatened, slower
+    // pivot is no longer taken (cycle ga11 fix) and would hard switch instead.
     patchMon(s.state, 0, 0, { hp: 80 })
+    patchMon(s.state, 0, 0, { rawStats: { ...s.state.battlers[0]!.mon.rawStats, spe: 200 } })
+    patchMon(s.state, 1, 0, { rawStats: { ...s.state.battlers[1]!.mon.rawStats, spe: 1 } })
     beginTurn(s)
     const choice = chooseRoleAction(s, 'pivot', {}, memory())
     expect(moveId(choice)).toBe('MOVE_U_TURN')
@@ -223,11 +227,16 @@ describe('cycle 945 - pivot', () => {
     expect(choice.switchTo).toBeUndefined()
   })
 
-  it('attacks when it holds no pivot move', () => {
+  it('hard-switches when it holds no pivot move', () => {
     const s = session(playerTwo(['MOVE_BODY_SLAM', 'MOVE_TACKLE']), [mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])])
     patchMon(s.state, 0, 0, { hp: 80 })
     beginTurn(s)
-    expect(moveId(chooseRoleAction(s, 'pivot', {}, memory()))).toBe('MOVE_BODY_SLAM')
+    // Bad matchup with no pivot move and a living bench: since cycle ga11 the
+    // pivot role hard switches instead of attacking into the predicted hit.
+    const choice = chooseRoleAction(s, 'pivot', {}, memory())
+    expect(choice.action.action).toBe('SWITCH')
+    expect(choice.switchTo).toBe(1)
+    expect(moveId(choice)).toBeNull()
   })
 
   it('pivots on an "unable to damage" matchup even when safe', () => {
@@ -263,13 +272,16 @@ describe('cycle 945 - pivot', () => {
     expect(choice.switchTo).toBeUndefined()
 
     // Control: the identical party without the forced switch is threatened and
-    // does pivot, so the safe verdict above came from the samples.
+    // does pivot, so the safe verdict above came from the samples. Sped up so
+    // the pivot acts before the predicted hit (cycle ga11).
     const control = session(
       playerTwo(pivotMoves),
       [mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM']), mon('SPECIES_SNORLAX', ['MOVE_TACKLE'])],
       { noSwitching: false },
     )
     patchMon(control.state, 0, 0, { hp: 80 })
+    patchMon(control.state, 0, 0, { rawStats: { ...control.state.battlers[0]!.mon.rawStats, spe: 200 } })
+    patchMon(control.state, 1, 0, { rawStats: { ...control.state.battlers[1]!.mon.rawStats, spe: 1 } })
     beginTurn(control)
     expect(predictAi(control, 3, 0).map((p) => p.action?.action)).toEqual(['USE_MOVE', 'USE_MOVE', 'USE_MOVE'])
     expect(moveId(chooseRoleAction(control, 'pivot', {}, memory()))).toBe('MOVE_U_TURN')

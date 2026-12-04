@@ -106,12 +106,14 @@ function decide(s: BattleSession, role: RoleName, params: RoleParams = {}): { ch
 }
 
 describe('cycle 945b - pivot: a pivot that cannot switch is not a pivot', () => {
-  it('refuses an immune HIT_ESCAPE move and attacks instead', () => {
+  it('refuses an immune HIT_ESCAPE move and hard switches instead', () => {
     // Volt Switch is Electric and their Donphan is Ground: the range is immune
     // ([0, 0, isImmune]), so BattleScript_EffectHitEscape's
     // jumpifmovehadnoeffect (data/battle_scripts_1.s:2788) ends the move before
     // the switch. Their Earthquake ([68, 80]) beats the 50% line on our 80 HP,
-    // so the pivot rule really is engaged and must fall through to Body Slam.
+    // so the pivot rule really is engaged. Since cycle ga11 a bad matchup with a
+    // living bench and no usable pivot move takes the hard switch (it resolves
+    // before the hit) instead of attacking into it.
     const s = session(playerTwo(['MOVE_VOLT_SWITCH', 'MOVE_BODY_SLAM']), [
       mon('SPECIES_DONPHAN', ['MOVE_EARTHQUAKE']),
     ])
@@ -121,9 +123,10 @@ describe('cycle 945b - pivot: a pivot that cannot switch is not a pivot', () => 
     const volt = ourDamageRange(s, 'MOVE_VOLT_SWITCH', 0, 1)
     expect(volt!.isImmune).toBe(true)
     const { choice, tags } = decide(s, 'pivot')
-    expect(moveId(choice)).toBe('MOVE_BODY_SLAM')
-    expect(choice.switchTo).toBeUndefined()
-    expect(tags).toEqual(['pivot', 'damage'])
+    expect(choice.action.action).toBe('SWITCH')
+    expect(choice.switchTo).toBe(1)
+    expect(moveId(choice)).not.toBe('MOVE_VOLT_SWITCH')
+    expect(tags).toEqual(['pivot', 'switch'])
   })
 
   it('does not Baton Pass as the last mon, and does with a reserve', () => {
@@ -135,11 +138,14 @@ describe('cycle 945b - pivot: a pivot that cannot switch is not a pivot', () => 
     expect(moveId(alone.choice)).toBe('MOVE_BODY_SLAM')
     expect(alone.choice.switchTo).toBeUndefined()
 
-    // Control: the identical position with a living slot 1 does pass.
+    // Control: the identical position with a living slot 1 does pass, sped up
+    // so the pivot acts before the predicted hit (cycle ga11).
     const withBench = session(playerTwo(['MOVE_BATON_PASS', 'MOVE_BODY_SLAM']), [
       mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM']),
     ])
     patchMon(withBench.state, 0, 0, { hp: 80 })
+    patchMon(withBench.state, 0, 0, { rawStats: { ...withBench.state.battlers[0]!.mon.rawStats, spe: 200 } })
+    patchMon(withBench.state, 1, 0, { rawStats: { ...withBench.state.battlers[1]!.mon.rawStats, spe: 1 } })
     const passes = decide(withBench, 'pivot')
     expect(moveId(passes.choice)).toBe('MOVE_BATON_PASS')
     expect(passes.choice.switchTo).toBe(1)
@@ -160,9 +166,12 @@ describe('cycle 945b - pivot: a pivot that cannot switch is not a pivot', () => 
     expect(lowestRoll(incoming!)).toBe(39)
     expect(highestRoll(incoming!)).toBe(46)
     expect(highestRoll(incoming!) * 100).toBeGreaterThan(25 * half)
+    // Shed Tail's HP gate refuses the only pivot move; since cycle ga11 the bad
+    // matchup then takes the hard switch rather than attacking into the hit.
     const atLine = decide(s, 'pivot', { safetyPct: 25 })
-    expect(moveId(atLine.choice)).toBe('MOVE_BODY_SLAM')
-    expect(atLine.choice.switchTo).toBeUndefined()
+    expect(atLine.choice.action.action).toBe('SWITCH')
+    expect(atLine.choice.switchTo).toBe(1)
+    expect(moveId(atLine.choice)).not.toBe('MOVE_SHED_TAIL')
 
     // One HP above the line Shed Tail works. Snorlax is sped up so it acts
     // before the Machamp: the script's HP check reads the live HP at execution
@@ -193,14 +202,19 @@ describe('cycle 945b - pivot: a pivot that cannot switch is not a pivot', () => 
     s.state.battlers[0]!.volatiles.substituteHp = Math.floor(maxHp / 4)
     // safetyPct 10: the 46 max roll (19.6% of 235) still threatens, and the HP
     // cost gate is wide open at full HP, so the substitute is the only refusal.
+    // Since cycle ga11 the bad matchup hard switches instead of attacking.
     const subbed = decide(s, 'pivot', { safetyPct: 10 })
-    expect(moveId(subbed.choice)).toBe('MOVE_BODY_SLAM')
-    expect(subbed.choice.switchTo).toBeUndefined()
+    expect(subbed.choice.action.action).toBe('SWITCH')
+    expect(subbed.choice.switchTo).toBe(1)
+    expect(moveId(subbed.choice)).not.toBe('MOVE_SHED_TAIL')
 
-    // Control: same position without the substitute does shed the tail.
+    // Control: same position without the substitute does shed the tail. Sped up
+    // so the pivot acts before the predicted hit (cycle ga11).
     const clean = session(playerTwo(['MOVE_SHED_TAIL', 'MOVE_BODY_SLAM']), [
       mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM']),
     ])
+    patchMon(clean.state, 0, 0, { rawStats: { ...clean.state.battlers[0]!.mon.rawStats, spe: 200 } })
+    patchMon(clean.state, 1, 0, { rawStats: { ...clean.state.battlers[1]!.mon.rawStats, spe: 1 } })
     const control = decide(clean, 'pivot', { safetyPct: 10 })
     expect(moveId(control.choice)).toBe('MOVE_SHED_TAIL')
     expect(control.choice.switchTo).toBe(1)
@@ -213,6 +227,10 @@ describe('cycle 945b - pivot: a pivot that cannot switch is not a pivot', () => 
     const s = session(playerTwo(['MOVE_SHED_TAIL', 'MOVE_U_TURN']), [mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])])
     const maxHp = s.state.battlers[0]!.mon.maxHp
     patchMon(s.state, 0, 0, { hp: Math.floor(maxHp / 2) })
+    // Sped up so U-turn acts before the predicted hit: since cycle ga11 a
+    // threatened, slower pivot is skipped and the hard switch is taken.
+    patchMon(s.state, 0, 0, { rawStats: { ...s.state.battlers[0]!.mon.rawStats, spe: 200 } })
+    patchMon(s.state, 1, 0, { rawStats: { ...s.state.battlers[1]!.mon.rawStats, spe: 1 } })
     const uTurn = ourDamageRange(s, 'MOVE_U_TURN', 0, 1)
     expect(uTurn!.isImmune).toBe(false)
     const { choice } = decide(s, 'pivot', { safetyPct: 25 })

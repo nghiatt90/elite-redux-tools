@@ -76,11 +76,12 @@ import {
   buildTurnOrderContext,
   getStatusMoveAbsorbingAbility,
   getTotalAccuracy,
+  lockedMoveOf,
 } from '../turn'
 import type { ChosenAction } from '../turnOrder'
 import { getMovePriority, getWhoStrikesFirst } from '../turnOrder'
 import type { PlayerChoice } from './expectimax'
-import { legalChoices } from './expectimax'
+import { legalChoices, switchableBenchSlots } from './expectimax'
 import type { PolicyTraceEntry } from './policyBattle'
 import { guaranteedKo, ourDamageRange, pivotMoves, predictAi } from './policyInputs'
 import type { BattleSession } from './session'
@@ -711,6 +712,24 @@ function targetBlocksStatusMove(
   )
 }
 
+/** Leech Seed can land on the active target: it is not already seeded, is not
+ * Grass, and the move is not stopped by a substitute or Magic Bounce
+ * (handleLeechSeed, battle_scripts_1.s:4579-4590; jumpifsubstituteblocks :4584).
+ * Shared by chooseStaller rule 4 and the attacker's last-move fallback. */
+function leechSeedWorks(
+  session: BattleSession,
+  moveId: string,
+  deps: ReturnType<typeof aiDamageDepsFor>,
+): boolean {
+  const target = session.state.battlers[1]
+  if (!target) return false
+  return (
+    (target.statuses3 & STATUS3_LEECHSEED) === 0 &&
+    !target.mon.types.includes('GRASS') &&
+    !targetBlocksStatusMove(session, moveId, 0, 1, deps, true)
+  )
+}
+
 /** Whether `moveId`'s status effect can land on the target (battler 0 by
  * default, the shape every role-call site uses), using the same CanBe* helpers
  * the move handlers use (so type immunity -- Fire vs Will-O-Wisp, Poison/Steel
@@ -790,6 +809,23 @@ export const RECOVERY_EFFECTS: ReadonlySet<string> = new Set([
   'EFFECT_REST',
   'EFFECT_STRENGTH_SAP',
   'EFFECT_JUNGLE_HEALING',
+])
+
+/** Recovery effects that fail at full HP: Cmd_tryhealhalfhealth
+ * (battle_script_commands.c:9255-9274) and Cmd_trysetrest (:9420) jump to the
+ * fail pointer at full HP, and Cmd_recoverbasedonsunlight (:11433-11462) does
+ * the same unless the user is bleeding (then it heals 0, so it is useless either
+ * way). `recoveryMoveWorks` does not test HP. Strength Sap and Jungle Healing
+ * are deliberately absent: neither fails merely because the user is at full HP. */
+const FULL_HP_RECOVERY_EFFECTS: ReadonlySet<string> = new Set([
+  'EFFECT_RESTORE_HP',
+  'EFFECT_SOFTBOILED',
+  'EFFECT_ROOST',
+  'EFFECT_MORNING_SUN',
+  'EFFECT_SYNTHESIS',
+  'EFFECT_MOONLIGHT',
+  'EFFECT_SHORE_UP',
+  'EFFECT_REST',
 ])
 
 /**
@@ -1039,15 +1075,57 @@ function guaranteedKoMoves(
   )
 }
 
+/** Whether `info`'s move is certain to fail now, so the attacker's last
+ * fallback must not spend the turn on it (a staller must not repeat Leech Seed
+ * on a seeded target). Every gate is the file's own: the attack canceller, the
+ * Fake Out first-turn gate, an immune damaging move, each status / recovery
+ * handler's eligibility test, Leech Seed's target gates, target-side status
+ * blocking, a full-HP heal, an active Wish, and a repeated Protect. */
+function moveFailsNow(session: BattleSession, info: MoveChoiceInfo, memory: RoleMemory): boolean {
+  if (info.blocked) return true
+  if (!moveWorksThisTurn(session, info)) return true
+  if (info.moveId === '') return false
+  const move = session.data.dataContext.move(info.moveId)
+  if (!move) return false
+  // A damaging move whose type the target is immune to.
+  if (move.split !== 'STATUS' && info.range?.isImmune === true) return true
+  const effect = move.effect
+  const deps = aiDamageDepsFor(session.data, session.state, session.inverseBattle)
+  if (effect && STATUS_EFFECTS.has(effect) && !statusMoveWorks(session, info.moveId, effect)) return true
+  if (effect === 'EFFECT_LEECH_SEED' && !leechSeedWorks(session, info.moveId, deps)) return true
+  // A status move on a selected target runs the target-side gates
+  // (attackcanceler's blocksStatusMove / Magic Bounce). USER, field and ally
+  // targets never do.
+  if (
+    move.split === 'STATUS' &&
+    (move.target === 'SELECTED' || move.target === 'BOTH') &&
+    targetBlocksStatusMove(session, info.moveId, 0, 1, deps, false)
+  ) {
+    return true
+  }
+  if (effect && RECOVERY_EFFECTS.has(effect) && !recoveryMoveWorks(session, info.moveId, effect)) return true
+  if (effect && FULL_HP_RECOVERY_EFFECTS.has(effect)) {
+    const mon = session.state.battlers[0]?.mon
+    if (!mon || mon.hp >= mon.maxHp) return true
+  }
+  if (effect === 'EFFECT_WISH' && (session.state.field.wishCounter[0] ?? 0) !== 0) return true
+  // MODEL CHOICE: the policy's own "did not protect last turn" gate, as in
+  // chooseStaller. In the C a second Protect is not certain to fail
+  // (ProtectSucceeds, battle_script_commands.c:6649-6655; sProtectSuccessRates :727).
+  if (isProtectionMove(session, info.moveId) && usedProtectionLastTurn(session, memory)) return true
+  return false
+}
+
 /** attacker: Fake Out on its first turn in; else a guaranteed KO, highest
  * accuracy first then the highest lowest roll (a priority KO first when slower
  * and threatened); else the best accuracy-weighted damage (decision 14, plan
- * :329). */
+ * :329). The last fallback skips moves certain to fail (`moveFailsNow`). */
 function chooseAttacker(
   session: BattleSession,
   view: PredictionView,
   targetSlot: number | null,
   hp: number,
+  memory: RoleMemory,
 ): RoleDecision {
   const moves = evaluateMoves(session, targetSlot)
   const active = session.state.battlers[0]
@@ -1104,7 +1182,7 @@ function chooseAttacker(
   }
 
   const fallback =
-    moves.find((info) => !info.blocked)?.choice ?? moves[0]?.choice ?? legalChoices(session)[0]
+    moves.find((info) => !moveFailsNow(session, info, memory))?.choice ?? moves[0]?.choice ?? legalChoices(session)[0]
   if (!fallback) throw new Error('chooseRoleAction: no legal choice for battler 0')
   return { choice: fallback, tag: 'first' }
 }
@@ -1155,17 +1233,62 @@ function pickPivotMove(
   return null
 }
 
-/** pivot: on a bad matchup (threatened, or unable to damage the target) use the
- * first pivot move that can really switch -- a HIT_ESCAPE whose damage lands,
- * Shed Tail past its own gates, and any of them with a live bench slot -- into
- * the bench mon that takes the predicted move best; else play as attacker
- * (decision 14). */
+/**
+ * A voluntary switch to `slot`, by the active mon's pivot move when it has a
+ * usable one, else by a hard switch (decision 14). Shared by the team layer and
+ * the pivot role so the two cannot drift.
+ *
+ * A pivot is taken only when `!view.threatened || outspeeds(session, info.choice.action, view.predictedAction)`.
+ * When threatened, a slower pivot lets the predicted hit land on the mon being saved,
+ * while a hard switch resolves before moves.
+ *
+ * `pivotSwitchWorks` gates HIT_ESCAPE on non-immune range, Shed Tail
+ * on HP and substitute, and Parting Shot on target stat stages.
+ *
+ * A pivot move-switch ignores escape prevention (jumpifcantswitch SWITCH_IGNORE_ESCAPE_PREVENTION,
+ * battle_scripts_1.s:5271, :5358, :5379) and so is returned even when trapped. When no
+ * pivot qualifies, the hard switch is whatever `legalChoices` offers: that function drops
+ * the SWITCH choice when the party menu would refuse it (arena flag, CanBattlerEscape
+ * false or IsAbilityPreventingEscape prevents, battle_main.c:3747-3755, escape.ts), so we
+ * look the choice up there instead of re-testing trapping here. `slot` must be a switchable
+ * bench slot (the same test `legalChoices` uses) and the battler must not be locked into a
+ * multi-turn move; otherwise no switch is possible. `targetSlot` is the predicted switch-in
+ * the moves are evaluated against (null = the active battler 1).
+ */
+export function switchChoice(
+  session: BattleSession,
+  slot: number,
+  view: PredictionView,
+  targetSlot: number | null = null,
+): PlayerChoice | null {
+  if (lockedMoveOf(session.state, 0) !== null) return null
+  if (!switchableBenchSlots(session.state, 0).includes(slot)) return null
+  const pivotIds = new Set(pivotMoves(session.data))
+  for (const info of evaluateMoves(session, targetSlot)) {
+    if (!info.moveId || !pivotIds.has(info.moveId)) continue
+    const effect = session.data.dataContext.move(info.moveId)?.effect ?? null
+    if (!pivotSwitchWorks(session, info, effect, targetSlot)) continue
+    if (view.threatened && !outspeeds(session, info.choice.action, view.predictedAction)) continue
+    return { ...info.choice, switchTo: slot }
+  }
+  const hard = legalChoices(session).find((choice) => choice.action.action === 'SWITCH' && choice.switchTo === slot)
+  return hard ?? null
+}
+
+/** pivot: on a bad matchup (threatened, or unable to damage the target) hand off
+ * with the shared `switchChoice` -- a pivot move that can really switch (and,
+ * when threatened, acts before the predicted hit) or a hard switch -- into the
+ * bench mon that takes the predicted move best; else play as attacker
+ * (decision 14). A failing pivot move must not hide a working next one, and
+ * when no pivot move qualifies the hard switch is the right answer: it resolves
+ * before moves, so the mon being saved is not KO'd first. */
 function choosePivot(
   session: BattleSession,
   view: PredictionView,
   targetSlot: number | null,
   hp: number,
   params: RoleParams,
+  memory: RoleMemory,
 ): RoleDecision {
   const moves = evaluateMoves(session, targetSlot)
   const canDamage = moves.some((info) => dealsDamage(info.range))
@@ -1173,23 +1296,15 @@ function choosePivot(
   const threatenedGate = badMatchup !== 'noDamage' && view.threatened
   const noDamageGate = badMatchup !== 'threatened' && !canDamage
   if (threatenedGate || noDamageGate) {
-    // Every pivot script ends in a can-switch test: HIT_ESCAPE skips the switch
-    // on jumpifmovehadnoeffect (:2788), BattleScript_DoMoveSwitch's
-    // jumpifcantswitch (:5379) covers the rest, Baton Pass / Teleport fail
-    // outright (:5271), Shed Tail fails on HP or a substitute (:5356-5358).
-    // A failing first pivot must not hide a working second one, so scan in
-    // pivotMoves order.
     const bench = pickBenchSlot(session, view.predictedMoveId)
     if (bench !== null) {
-      const pivot = pickPivotMove(session, moves, targetSlot)
-      if (pivot) {
-        // Baton Pass and the escape moves read monToSwitchIntoId (turn.ts:1864);
-        // playPolicyBattle writes it from the choice's switchTo before stepTurn.
-        return { choice: { ...pivot.choice, switchTo: bench }, tag: 'pivot' }
+      const decision = switchChoice(session, bench, view, targetSlot)
+      if (decision) {
+        return { choice: decision, tag: decision.action.action === 'SWITCH' ? 'switch' : 'pivot' }
       }
     }
   }
-  return chooseAttacker(session, view, targetSlot, hp)
+  return chooseAttacker(session, view, targetSlot, hp, memory)
 }
 
 /** The current layer count on the OPPOSING side (we lay hazards on sides[1]).
@@ -1304,6 +1419,7 @@ function chooseSetupSweeper(
   targetSlot: number | null,
   hp: number,
   params: RoleParams,
+  memory: RoleMemory,
 ): RoleDecision {
   const targetStage = params.targetStage ?? DEFAULT_TARGET_STAGE
   if (!view.threatened && !opponentCanUndoBoosts(session) && currentBoostStage(session) < targetStage) {
@@ -1311,7 +1427,7 @@ function chooseSetupSweeper(
     const boost = moves.find((info) => isUsableBoostMove(session, info))
     if (boost) return { choice: boost.choice, tag: 'setup' }
   }
-  return chooseAttacker(session, view, targetSlot, hp)
+  return chooseAttacker(session, view, targetSlot, hp, memory)
 }
 
 /** leadHazard: lay hazards while below the target layers and not threatened
@@ -1341,7 +1457,7 @@ function chooseLeadHazard(
     const staller = chooseStaller(session, view, targetSlot, hp, params, memory)
     return { choice: staller.choice, tag: 'staller', subTag: staller.tag }
   }
-  return chooseAttacker(session, view, targetSlot, hp)
+  return chooseAttacker(session, view, targetSlot, hp, memory)
 }
 
 /** staller: status the target when it has none; heal below the threshold
@@ -1432,15 +1548,7 @@ function chooseStaller(
   if (target) {
     const deps = aiDamageDepsFor(session.data, session.state, session.inverseBattle)
     const leechSeed = findEffect('EFFECT_LEECH_SEED')
-    if (
-      leechSeed &&
-      (target.statuses3 & STATUS3_LEECHSEED) === 0 &&
-      !target.mon.types.includes('GRASS') &&
-      // jumpifsubstituteblocks (battle_scripts_1.s:4584) and FLAG_MAGIC_COAT_AFFECTED
-      // in moves.json; handleLeechSeed runs the substitute check itself
-      // (moveEffects.ts:2889) and the bounce happens in the attackcanceler.
-      !targetBlocksStatusMove(session, leechSeed.moveId, 0, 1, deps, true)
-    ) {
+    if (leechSeed && leechSeedWorks(session, leechSeed.moveId, deps)) {
       return { choice: leechSeed.choice, tag: 'residual' }
     }
     const curse = findEffect('EFFECT_CURSE')
@@ -1453,7 +1561,7 @@ function chooseStaller(
     }
   }
 
-  return chooseAttacker(session, view, targetSlot, hp)
+  return chooseAttacker(session, view, targetSlot, hp, memory)
 }
 
 /** The support's first effect to set, in decision 14's priority order:
@@ -1884,7 +1992,7 @@ function chooseSupport(
   // supportOverKo false: an attacker KO comes before any support effect. The
   // gene defaults to true, so existing measurements keep the effect first.
   if ((params.supportOverKo ?? true) === false && guaranteedKoMoves(session, moves, hp).length > 0) {
-    return chooseAttacker(session, view, targetSlot, hp)
+    return chooseAttacker(session, view, targetSlot, hp, memory)
   }
 
   // 1. Set the effect.
@@ -1914,10 +2022,10 @@ function chooseSupport(
       const benchRange = rangeOnOurReserve(session, view.predictedMoveId, bench)
       const benchHigh = benchRange && !benchRange.isImmune ? highestRoll(benchRange) : 0
       if (benchHigh < ours) {
-        const switchChoice = legalChoices(session).find(
+        const hardSwitch = legalChoices(session).find(
           (choice) => choice.action.action === 'SWITCH' && choice.switchTo === bench,
         )
-        if (switchChoice) return { choice: switchChoice, tag: 'switch' }
+        if (hardSwitch) return { choice: hardSwitch, tag: 'switch' }
       }
     }
   }
@@ -1927,7 +2035,7 @@ function chooseSupport(
     const staller = chooseStaller(session, view, targetSlot, hp, params, memory)
     return { choice: staller.choice, tag: 'staller', subTag: staller.tag }
   }
-  return chooseAttacker(session, view, targetSlot, hp)
+  return chooseAttacker(session, view, targetSlot, hp, memory)
 }
 
 function decide(
@@ -1942,18 +2050,18 @@ function decide(
   const hp = targetHp(session, slot)
   switch (role) {
     case 'pivot':
-      return choosePivot(session, view, slot, hp, params)
+      return choosePivot(session, view, slot, hp, params, memory)
     case 'leadHazard':
       return chooseLeadHazard(session, view, slot, hp, params, memory, trace)
     case 'setupSweeper':
-      return chooseSetupSweeper(session, view, slot, hp, params)
+      return chooseSetupSweeper(session, view, slot, hp, params, memory)
     case 'staller':
       return chooseStaller(session, view, slot, hp, params, memory)
     case 'support':
       return chooseSupport(session, view, slot, hp, params, memory)
     case 'attacker':
     default:
-      return chooseAttacker(session, view, slot, hp)
+      return chooseAttacker(session, view, slot, hp, memory)
   }
 }
 
