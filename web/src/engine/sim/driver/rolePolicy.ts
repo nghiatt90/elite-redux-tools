@@ -84,7 +84,7 @@ import { legalChoices } from './expectimax'
 import type { PolicyTraceEntry } from './policyBattle'
 import { guaranteedKo, ourDamageRange, pivotMoves, predictAi } from './policyInputs'
 import type { BattleSession } from './session'
-import { aiDamageDepsFor, beginTurn, buildMoveAction, cloneSession, stepTurn } from './session'
+import { aiDamageDepsFor, beginTurn, buildMoveAction, cloneSession, groundingFor, stepTurn } from './session'
 
 /** All six roles of decision 14: attacker, pivot, lead/hazard setter, set-up
  * sweeper, staller and support. */
@@ -410,13 +410,49 @@ export interface MoveChoiceInfo {
   /** moves.json's declared priority (getMovePriority's base, turnOrder.ts:513-519). */
   priority: number
   accuracy: number
+  /** A damaging move the attack canceller will stop before it deals damage
+   * (CANCELLER_PSYCHIC_TERRAIN, battle_util.c:3542-3549), so `range` is null. */
+  blocked: boolean
+}
+
+/** CANCELLER_PSYCHIC_TERRAIN, battle_util.c:3542-3549: a damaging move whose real
+ * priority is positive, aimed at an opposing battler (odd id) affected by
+ * Psychic Terrain, is cancelled before it deals damage. `state` is the state the
+ * choice is evaluated against -- the substituted switch-in when one is predicted
+ * -- and `grounding` is bound to that same state. The priority test uses the
+ * action's own `chosenMove` view, so abilities (Perfectionist, Cutthroat) are
+ * applied exactly as `getMovePriority` applies them; the declared priority field
+ * would miss them. */
+function psychicTerrainBlocked(session: BattleSession, state: BattleState, choice: PlayerChoice): boolean {
+  const move = choice.action.chosenMove
+  if (!move || move.split === 'STATUS') return false
+  const target = choice.action.target
+  if (target === null || (target & 1) === 0) return false
+  const deps = {
+    dataContext: session.data.dataContext,
+    grounding: groundingFor(session.data, state),
+  }
+  if (!isBattlerTerrainAffected(state, 1, STATUS_FIELD_PSYCHIC_TERRAIN, deps)) return false
+  return getMovePriority(state, 0, move, 1) > 0
 }
 
 export function evaluateMoves(session: BattleSession, targetSlot: number | null): MoveChoiceInfo[] {
   return legalMoveChoices(session).map((choice) => {
     const moveId = moveIdOf(choice) ?? ''
-    const range =
-      moveId === ''
+    // The state the choice is evaluated against: the predicted switch-in is
+    // substituted exactly as rangeAgainstTheirReserve does, so the canceller and
+    // the damage range read the foe that will actually be on the field.
+    let state = session.state
+    if (targetSlot !== null) {
+      const reserve = session.state.sides[1].party[targetSlot]
+      if (reserve && reserve.speciesId !== null && reserve.hp > 0) {
+        state = stateWithReserve(session.state, 1, reserve, targetSlot)
+      }
+    }
+    const blocked = psychicTerrainBlocked(session, state, choice)
+    const range = blocked
+      ? null
+      : moveId === ''
         ? null
         : targetSlot === null
           ? ourDamageRange(session, moveId, 0, 1)
@@ -427,6 +463,7 @@ export function evaluateMoves(session: BattleSession, targetSlot: number | null)
       range,
       priority: moveId === '' ? 0 : (session.data.dataContext.move(moveId)?.priority ?? 0),
       accuracy: moveId === '' ? 100 : accuracyPct(session, moveId, targetSlot),
+      blocked,
     }
   })
 }
@@ -1066,7 +1103,8 @@ function chooseAttacker(
     return { choice: bestByDamage(damaging).choice, tag: 'damage' }
   }
 
-  const fallback = moves[0]?.choice ?? legalChoices(session)[0]
+  const fallback =
+    moves.find((info) => !info.blocked)?.choice ?? moves[0]?.choice ?? legalChoices(session)[0]
   if (!fallback) throw new Error('chooseRoleAction: no legal choice for battler 0')
   return { choice: fallback, tag: 'first' }
 }
