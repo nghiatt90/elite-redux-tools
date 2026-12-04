@@ -1,0 +1,206 @@
+== TRAINER_GLACIA-attack seed=2 ga-best report game 1 seed 10001000 ==
+Turn 1
+  player: SPECIES_SOPRANICE HP 235/235 status none
+  opponent: SPECIES_LAPRAS HP 373/373 status none
+  our choice: MOVE_SYNCHRONOISE
+  trace: attacker:damage MOVE_SYNCHRONOISE
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=77 attackerDamage=- fainted=[] statusApplied=INFATUATION->1
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=77 attackerDamage=- fainted=[] statusApplied=none
+Turn 2
+  player: SPECIES_SOPRANICE HP 158/235 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 319/373 status none
+  our choice: MOVE_SYNCHRONOISE
+  trace: attacker:damage MOVE_SYNCHRONOISE
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=72 attackerDamage=- fainted=[] statusApplied=BLEED->1
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=82 attackerDamage=- fainted=[] statusApplied=none
+Turn 3
+  player: SPECIES_SOPRANICE HP 76/235 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 224/373 status BLD
+  our choice: MOVE_SYNCHRONOISE
+  trace: attacker:damage MOVE_SYNCHRONOISE
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=79 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=84 attackerDamage=- fainted=[0] statusApplied=none
+Turn 4
+  player: SPECIES_STARMIE_MEGA HP 211/211 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 122/373 status BLD
+  our choice: MOVE_PSYCHOKINETIC_SLAM
+  trace: attacker:ko MOVE_PSYCHOKINETIC_SLAM
+  AI action: USE_MOVE MOVE_FREEZE_DRY
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=227 attackerDamage=40 fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 5
+  player: SPECIES_STARMIE_MEGA HP 158/211 status none
+  opponent: SPECIES_CHIEN_PAO HP 243/243 status none
+  our choice: MOVE_PSYCHOKINETIC_SLAM
+  trace: attacker:first MOVE_PSYCHOKINETIC_SLAM
+  AI action: USE_MOVE MOVE_CRUNCH
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=456 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 6
+  player: SPECIES_KINGDRA_MEGA HP 235/235 status none
+  opponent: SPECIES_CHIEN_PAO HP 243/243 status none
+  our choice: MOVE_SNIPE_SHOT
+  trace: attacker:damage MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_CRUNCH
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=242 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=179 attackerDamage=- fainted=[] statusApplied=none
+Turn 7
+  player: SPECIES_KINGDRA_MEGA HP 42/235 status none
+  opponent: SPECIES_CHIEN_PAO HP 1/243 status none
+  our choice: MOVE_SNIPE_SHOT
+  trace: attacker:ko MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_ICE_FANG
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=188 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 8
+  player: SPECIES_KINGDRA_MEGA HP 28/235 status none
+  opponent: SPECIES_ARTICUNO_EX HP 297/297 status none
+  our choice: MOVE_SNIPE_SHOT
+  trace: attacker:damage MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_GUST
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=113 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 9
+  player: SPECIES_SCYTHER_MEGA HP 227/227 status none
+  opponent: SPECIES_ARTICUNO_EX_MEGA HP 297/297 status none
+  our choice: MOVE_CUT
+  trace: attacker:damage MOVE_CUT
+  AI action: USE_MOVE MOVE_GUST
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=335 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 10
+  player: SPECIES_SCYTHER_MEGA HP 227/227 status none
+  opponent: SPECIES_KYUREM_WHITE HP 314/314 status none
+  our choice: MOVE_CUT
+  trace: attacker:damage MOVE_CUT
+  AI action: USE_MOVE MOVE_BLIZZARD
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=150 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=1259 attackerDamage=31 fainted=[0] statusApplied=none
+Turn 11
+  player: SPECIES_KAIOSEA HP 259/259 status none
+  opponent: SPECIES_KYUREM_WHITE HP 133/314 status none
+  our choice: MOVE_DRILL_PECK
+  trace: attacker:damage MOVE_DRILL_PECK
+  AI action: USE_MOVE MOVE_THUNDERBOLT
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=116 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=777 attackerDamage=31 fainted=[0,1] statusApplied=none
+Turn 12
+  player: SPECIES_MR_MIME HP 229/229 status none
+  opponent: SPECIES_BEEDRILL_REDUX HP 219/219 status none
+  our choice: MOVE_MOONBLAST
+  trace: setupSweeper:damage MOVE_MOONBLAST
+  AI action: USE_MOVE MOVE_ICICLE_SPEAR
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=244 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Outcome: LOST in 12 turns
+
+== TRAINER_GLACIA-attack seed=2 ga-best report game 2 seed 10002000 ==
+Turn 1
+  player: SPECIES_SOPRANICE HP 235/235 status none
+  opponent: SPECIES_LAPRAS HP 373/373 status none
+  our choice: MOVE_SYNCHRONOISE
+  trace: attacker:damage MOVE_SYNCHRONOISE
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=79 attackerDamage=- fainted=[] statusApplied=BLEED->1
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=158 attackerDamage=- fainted=[] statusApplied=none
+Turn 2
+  player: SPECIES_SOPRANICE HP 77/235 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 271/373 status BLD
+  our choice: MOVE_SYNCHRONOISE
+  trace: attacker:damage MOVE_SYNCHRONOISE
+  AI action: USE_MOVE MOVE_THUNDERBOLT
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=73 attackerDamage=- fainted=[] statusApplied=INFATUATION->1
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=43 attackerDamage=- fainted=[] statusApplied=none
+Turn 3
+  player: SPECIES_SOPRANICE HP 34/235 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 175/373 status BLD
+  our choice: MOVE_SYNCHRONOISE
+  trace: attacker:damage MOVE_SYNCHRONOISE
+  AI action: USE_MOVE MOVE_THUNDERBOLT
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=81 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=40 attackerDamage=- fainted=[0] statusApplied=none
+Turn 4
+  player: SPECIES_STARMIE_MEGA HP 211/211 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 71/373 status BLD
+  our choice: MOVE_PSYCHOKINETIC_SLAM
+  trace: attacker:ko MOVE_PSYCHOKINETIC_SLAM
+  AI action: USE_MOVE MOVE_FREEZE_DRY
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=222 attackerDamage=23 fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 5
+  player: SPECIES_STARMIE_MEGA HP 175/211 status none
+  opponent: SPECIES_CHIEN_PAO HP 243/243 status none
+  our choice: MOVE_PSYCHOKINETIC_SLAM
+  trace: attacker:first MOVE_PSYCHOKINETIC_SLAM
+  AI action: USE_MOVE MOVE_CRUNCH
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=437 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 6
+  player: SPECIES_KINGDRA_MEGA HP 235/235 status none
+  opponent: SPECIES_CHIEN_PAO HP 243/243 status none
+  our choice: MOVE_SNIPE_SHOT
+  trace: attacker:damage MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_CRUNCH
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=170 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=183 attackerDamage=- fainted=[] statusApplied=none
+Turn 7
+  player: SPECIES_KINGDRA_MEGA HP 38/235 status none
+  opponent: SPECIES_CHIEN_PAO HP 73/243 status none
+  our choice: MOVE_SNIPE_SHOT
+  trace: attacker:ko MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_ICE_FANG
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=172 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 8
+  player: SPECIES_KINGDRA_MEGA HP 24/235 status none
+  opponent: SPECIES_ARTICUNO_EX HP 297/297 status none
+  our choice: MOVE_SNIPE_SHOT
+  trace: attacker:damage MOVE_SNIPE_SHOT
+  AI action: USE_MOVE MOVE_GUST
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=114 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 9
+  player: SPECIES_SCYTHER_MEGA HP 227/227 status none
+  opponent: SPECIES_ARTICUNO_EX_MEGA HP 297/297 status none
+  our choice: MOVE_CUT
+  trace: attacker:damage MOVE_CUT
+  AI action: USE_MOVE MOVE_GUST
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=357 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 10
+  player: SPECIES_SCYTHER_MEGA HP 227/227 status none
+  opponent: SPECIES_KYUREM_WHITE HP 314/314 status none
+  our choice: MOVE_CUT
+  trace: attacker:damage MOVE_CUT
+  AI action: USE_MOVE MOVE_THUNDERBOLT
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=164 attackerDamage=- fainted=[] statusApplied=BLEED->1
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=527 attackerDamage=31 fainted=[0] statusApplied=none
+Turn 11
+  player: SPECIES_KAIOSEA HP 259/259 status none
+  opponent: SPECIES_KYUREM_WHITE HP 100/314 status BLD
+  our choice: MOVE_DRILL_PECK
+  trace: attacker:ko MOVE_DRILL_PECK
+  AI action: USE_MOVE MOVE_THUNDERBOLT
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=133 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 12
+  player: SPECIES_KAIOSEA HP 259/259 status none
+  opponent: SPECIES_BEEDRILL_REDUX HP 219/219 status none
+  our choice: MOVE_DRILL_PECK
+  trace: attacker:ko MOVE_DRILL_PECK
+  AI action: USE_MOVE MOVE_ICICLE_SPEAR
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=298 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 13
+  player: SPECIES_MR_MIME HP 229/229 status none
+  opponent: SPECIES_BEEDRILL_REDUX HP 219/219 status none
+  our choice: MOVE_MOONBLAST
+  trace: setupSweeper:damage MOVE_MOONBLAST
+  AI action: USE_MOVE MOVE_TOXIC_NEEDLES
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=244 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Outcome: LOST in 13 turns

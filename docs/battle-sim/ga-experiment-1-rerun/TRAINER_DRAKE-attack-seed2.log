@@ -1,0 +1,233 @@
+== TRAINER_DRAKE-attack seed=2 ga-best report game 1 seed 10001000 ==
+Turn 1
+  player: SPECIES_SOPRANICE HP 235/235 status none
+  opponent: SPECIES_DIALGA_ORIGIN HP 325/325 status none
+  our choice: SWITCH -> SPECIES_KAIOSEA
+  trace: team:preserve -> 1
+  AI action: USE_MOVE MOVE_STEEL_BEAM
+  action: battler=0 action=SWITCH missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=66 attackerDamage=- fainted=[] statusApplied=none
+Turn 2
+  player: SPECIES_KAIOSEA HP 209/259 status none
+  opponent: SPECIES_DIALGA_ORIGIN HP 325/325 status none
+  our choice: MOVE_DRILL_PECK
+  trace: attacker:damage MOVE_DRILL_PECK
+  AI action: USE_MOVE MOVE_ROAR_OF_TIME
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=66 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=188 attackerDamage=- fainted=[] statusApplied=none
+Turn 3
+  player: SPECIES_KAIOSEA HP 53/259 status none
+  opponent: SPECIES_DIALGA_ORIGIN HP 259/325 status none
+  our choice: MOVE_DRILL_PECK
+  trace: attacker:damage MOVE_DRILL_PECK
+  AI action: USE_MOVE MOVE_ROAR_OF_TIME
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=216 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 4
+  player: SPECIES_KINGDRA_MEGA HP 235/235 status none
+  opponent: SPECIES_DIALGA_ORIGIN HP 259/325 status none
+  our choice: MOVE_DRAGON_PULSE
+  trace: attacker:damage MOVE_DRAGON_PULSE
+  AI action: USE_MOVE MOVE_ROAR_OF_TIME
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=142 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=207 attackerDamage=- fainted=[] statusApplied=none
+Turn 5
+  player: SPECIES_KINGDRA_MEGA HP 28/235 status none
+  opponent: SPECIES_DIALGA_ORIGIN HP 117/325 status none
+  our choice: MOVE_DRAGON_PULSE
+  trace: attacker:damage MOVE_DRAGON_PULSE
+  AI action: USE_MOVE MOVE_STEEL_BEAM
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=163 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 6
+  player: SPECIES_STARMIE_MEGA HP 211/211 status none
+  opponent: SPECIES_DIALGA_ORIGIN HP 117/325 status none
+  our choice: MOVE_ICE_SPINNER
+  trace: attacker:ko MOVE_ICE_SPINNER
+  AI action: USE_MOVE MOVE_ROAR_OF_TIME
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=151 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 7
+  player: SPECIES_STARMIE_MEGA HP 211/211 status none
+  opponent: SPECIES_KYUREM_BLACK HP 314/314 status none
+  our choice: MOVE_PSYCHOKINETIC_SLAM
+  trace: attacker:damage MOVE_PSYCHOKINETIC_SLAM
+  AI action: USE_MOVE MOVE_BOLT_STRIKE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=156 attackerDamage=52 fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=51 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=399 attackerDamage=- fainted=[0] statusApplied=none
+Turn 8
+  player: SPECIES_SOPRANICE HP 235/235 status none
+  opponent: SPECIES_KYUREM_BLACK HP 107/314 status none
+  our choice: MOVE_BOOMBURST
+  trace: attacker:ko MOVE_BOOMBURST
+  AI action: USE_MOVE MOVE_BOLT_STRIKE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=392 attackerDamage=53 fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 9
+  player: SPECIES_SOPRANICE HP 182/235 status none
+  opponent: SPECIES_RAYQUAZA HP 282/282 status none
+  our choice: SWITCH -> SPECIES_MR_MIME
+  trace: team:preserve -> 3
+  AI action: USE_MOVE MOVE_DRACONIC_FANGS
+  action: battler=0 action=SWITCH missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=true cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=0 attackerDamage=- fainted=[] statusApplied=none
+Turn 10
+  player: SPECIES_MR_MIME HP 229/229 status none
+  opponent: SPECIES_RAYQUAZA HP 282/282 status none
+  our choice: MOVE_MOONBLAST
+  trace: setupSweeper:damage MOVE_MOONBLAST
+  AI action: USE_MOVE MOVE_DRAGON_ASCENT
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=258 attackerDamage=28 fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 11
+  player: SPECIES_SOPRANICE HP 182/235 status none
+  opponent: SPECIES_RAYQUAZA HP 254/282 status none stages def-1,spd-1
+  our choice: SWITCH -> SPECIES_SCYTHER_MEGA
+  trace: team:preserve -> 4
+  AI action: USE_MOVE MOVE_DRACONIC_FANGS
+  action: battler=0 action=SWITCH missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=325 attackerDamage=28 fainted=[0] statusApplied=none
+Turn 12
+  player: SPECIES_SOPRANICE HP 182/235 status none
+  opponent: SPECIES_RAYQUAZA HP 226/282 status none stages def-1,spd-1
+  our choice: MOVE_BOOMBURST
+  trace: attacker:ko MOVE_BOOMBURST
+  AI action: USE_MOVE MOVE_DRAGON_ASCENT
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=2250 attackerDamage=113 fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 13
+  player: SPECIES_SOPRANICE HP 69/235 status none
+  opponent: SPECIES_KORAIDON HP 275/275 status none
+  our choice: MOVE_BOOMBURST
+  trace: attacker:damage MOVE_BOOMBURST
+  AI action: USE_MOVE MOVE_COLLISION_COURSE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=230 attackerDamage=115 fainted=[0] statusApplied=BLEED->1
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Outcome: LOST in 13 turns
+
+== TRAINER_DRAKE-attack seed=2 ga-best report game 2 seed 10002000 ==
+Turn 1
+  player: SPECIES_SOPRANICE HP 235/235 status none
+  opponent: SPECIES_DIALGA_ORIGIN HP 325/325 status none
+  our choice: SWITCH -> SPECIES_KAIOSEA
+  trace: team:preserve -> 1
+  AI action: USE_MOVE MOVE_STEEL_BEAM
+  action: battler=0 action=SWITCH missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=76 attackerDamage=- fainted=[] statusApplied=none
+Turn 2
+  player: SPECIES_KAIOSEA HP 199/259 status none
+  opponent: SPECIES_DIALGA_ORIGIN HP 325/325 status none
+  our choice: MOVE_DRILL_PECK
+  trace: attacker:damage MOVE_DRILL_PECK
+  AI action: USE_MOVE MOVE_ROAR_OF_TIME
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=56 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=208 attackerDamage=- fainted=[] statusApplied=none
+Turn 3
+  player: SPECIES_KAIOSEA HP 21/259 status none
+  opponent: SPECIES_DIALGA_ORIGIN HP 269/325 status none
+  our choice: MOVE_DRILL_PECK
+  trace: attacker:damage MOVE_DRILL_PECK
+  AI action: USE_MOVE MOVE_ROAR_OF_TIME
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=212 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 4
+  player: SPECIES_KINGDRA_MEGA HP 235/235 status none
+  opponent: SPECIES_DIALGA_ORIGIN HP 269/325 status none
+  our choice: MOVE_DRAGON_PULSE
+  trace: attacker:damage MOVE_DRAGON_PULSE
+  AI action: USE_MOVE MOVE_ROAR_OF_TIME
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=164 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=205 attackerDamage=- fainted=[] statusApplied=none
+Turn 5
+  player: SPECIES_KINGDRA_MEGA HP 30/235 status none
+  opponent: SPECIES_DIALGA_ORIGIN HP 105/325 status none
+  our choice: MOVE_DRAGON_PULSE
+  trace: attacker:damage MOVE_DRAGON_PULSE
+  AI action: USE_MOVE MOVE_STEEL_BEAM
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=151 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 6
+  player: SPECIES_STARMIE_MEGA HP 211/211 status none
+  opponent: SPECIES_DIALGA_ORIGIN HP 105/325 status none
+  our choice: MOVE_ICE_SPINNER
+  trace: attacker:ko MOVE_ICE_SPINNER
+  AI action: USE_MOVE MOVE_ROAR_OF_TIME
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=156 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 7
+  player: SPECIES_STARMIE_MEGA HP 211/211 status none
+  opponent: SPECIES_KYUREM_BLACK HP 314/314 status none
+  our choice: MOVE_PSYCHOKINETIC_SLAM
+  trace: attacker:damage MOVE_PSYCHOKINETIC_SLAM
+  AI action: USE_MOVE MOVE_BOLT_STRIKE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=152 attackerDamage=50 fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=51 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=454 attackerDamage=- fainted=[0] statusApplied=none
+Turn 8
+  player: SPECIES_SOPRANICE HP 235/235 status none
+  opponent: SPECIES_KYUREM_BLACK HP 111/314 status none
+  our choice: MOVE_BOOMBURST
+  trace: attacker:ko MOVE_BOOMBURST
+  AI action: USE_MOVE MOVE_BOLT_STRIKE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=388 attackerDamage=55 fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 9
+  player: SPECIES_SOPRANICE HP 180/235 status none
+  opponent: SPECIES_RAYQUAZA HP 282/282 status none
+  our choice: SWITCH -> SPECIES_MR_MIME
+  trace: team:preserve -> 3
+  AI action: USE_MOVE MOVE_DRACONIC_FANGS
+  action: battler=0 action=SWITCH missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=true cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=0 attackerDamage=- fainted=[] statusApplied=none
+Turn 10
+  player: SPECIES_MR_MIME HP 229/229 status none
+  opponent: SPECIES_RAYQUAZA HP 282/282 status none
+  our choice: MOVE_MOONBLAST
+  trace: setupSweeper:damage MOVE_MOONBLAST
+  AI action: USE_MOVE MOVE_V_CREATE
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=251 attackerDamage=28 fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 11
+  player: SPECIES_SOPRANICE HP 180/235 status none
+  opponent: SPECIES_RAYQUAZA HP 254/282 status none stages def-1,spe-1,spd-1
+  our choice: MOVE_BOOMBURST
+  trace: attacker:ko MOVE_BOOMBURST
+  AI action: USE_MOVE MOVE_DRAGON_ASCENT
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=2034 attackerDamage=127 fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 12
+  player: SPECIES_SOPRANICE HP 53/235 status none
+  opponent: SPECIES_KORAIDON HP 275/275 status none
+  our choice: SWITCH -> SPECIES_SCYTHER_MEGA
+  trace: team:preserve -> 4
+  AI action: USE_MOVE MOVE_SEISMIC_FIST
+  action: battler=0 action=SWITCH missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=0 attackerDamage=- fainted=[] statusApplied=none
+Turn 13
+  player: SPECIES_SCYTHER_MEGA HP 227/227 status none
+  opponent: SPECIES_KORAIDON HP 275/275 status none
+  our choice: MOVE_FURY_SWIPES
+  trace: attacker:ko MOVE_FURY_SWIPES
+  AI action: USE_MOVE MOVE_SACRED_FIRE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=305 attackerDamage=- fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 14
+  player: SPECIES_SCYTHER_MEGA HP 227/227 status none
+  opponent: SPECIES_ETERNATUS HP 389/389 status none stages spa+2
+  our choice: MOVE_FURY_SWIPES
+  trace: attacker:damage MOVE_FURY_SWIPES
+  AI action: USE_MOVE MOVE_SLUDGE_BOMB
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=382 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=452 attackerDamage=75 fainted=[0,1] statusApplied=none
+Turn 15
+  player: SPECIES_SOPRANICE HP 53/235 status none
+  opponent: SPECIES_SCIZOR_REDUX HP 246/246 status none
+  our choice: MOVE_BOOMBURST
+  trace: attacker:damage MOVE_BOOMBURST
+  AI action: USE_MOVE MOVE_SNAP_TRAP
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=156 attackerDamage=78 fainted=[0] statusApplied=INFATUATION->1
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Outcome: LOST in 15 turns

@@ -1,5 +1,5 @@
 /* eslint-disable react-hooks/rules-of-hooks -- useMove is the sim's action builder, not a React hook */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, it } from 'vitest'
 
@@ -19,6 +19,7 @@ import {
   canonicalRoleParams,
   decodeGenome,
   gaSpaceFor,
+  genomeKey,
   handTaggedGenome,
   runRoleGa,
   type GaGeneration,
@@ -28,18 +29,20 @@ import {
 } from './driver/roleGa'
 import { TEAM_PURPOSES } from './driver/teamLayer'
 
-const GA_SEED = 1
 const POPULATION_SIZE = 20
 const GENERATIONS = 10
 const MAX_TURNS = 200
 const REPORT_GAMES = 80
 const REPORT_SEED_OFFSET = 10_000_000
 const MIN_BEST_GAMES = 16
+const RERUN_FIGHT_KEYS = ['TRAINER_DRAKE-attack', 'TRAINER_GLACIA-attack', 'TRAINER_GLACIA-stall'] as const
+const RERUN_SEEDS = [1, 2] as const
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../../../')
 const FIXTURE_PATH = resolve(REPO_ROOT, 'docs/battle-sim/role-policy-test-fights.json')
-const OUT_DIR = resolve(REPO_ROOT, 'docs/battle-sim/ga-experiment-1')
-const RENDER_OUT_PATH = resolve(REPO_ROOT, 'ga3-section.md')
+const OUT_DIR = resolve(REPO_ROOT, 'docs/battle-sim/ga-experiment-1-rerun')
+const FIRST_RUN_DIR = resolve(REPO_ROOT, 'docs/battle-sim/ga-experiment-1')
+const RENDER_OUT_PATH = resolve(REPO_ROOT, 'ga5-section.md')
 
 const fixture = JSON.parse(readFileSync(FIXTURE_PATH, 'utf8')) as PolicyComparisonFixture
 
@@ -156,16 +159,42 @@ describe.skipIf(process.env.SIM_GA !== '1')('GA experiment 1', () => {
   it('runs GA and report comparison for SIM_GA_FIGHT', { timeout: 36_000_000 }, () => {
     const key = process.env.SIM_GA_FIGHT
     if (!key) throw new Error('SIM_GA_FIGHT is required when SIM_GA=1')
+    const gaSeed = Number(process.env.SIM_GA_SEED ?? '1')
+    if (gaSeed !== 1 && gaSeed !== 2) {
+      throw new Error(`SIM_GA_SEED must be 1 or 2, got ${process.env.SIM_GA_SEED}`)
+    }
     const fight = fixture.fights.find((f) => fightKey(f) === key)
     if (!fight) throw new Error(`Unknown SIM_GA_FIGHT: ${key}`)
 
-    const jsonPath = resolve(OUT_DIR, `${key}.json`)
+    const jsonPath = resolve(OUT_DIR, `${key}-seed${gaSeed}.json`)
     if (existsSync(jsonPath)) {
-      console.log(`GA ${key} skipped (${jsonPath} already exists)`)
+      console.log(`GA ${key} seed=${gaSeed} skipped (${jsonPath} already exists)`)
       return
     }
 
     mkdirSync(OUT_DIR, { recursive: true })
+    const cachePath = resolve(REPO_ROOT, `ga-cache-${key}-seed${gaSeed}.jsonl`)
+    const cache = new Map<string, { won: boolean; fitness: number }>()
+    if (existsSync(cachePath)) {
+      for (const rawLine of readFileSync(cachePath, 'utf8').split('\n')) {
+        const line = rawLine.trim()
+        if (!line) continue
+        try {
+          const parsed = JSON.parse(line) as { k?: unknown; won?: unknown; fitness?: unknown }
+          if (
+            typeof parsed.k === 'string' &&
+            typeof parsed.won === 'boolean' &&
+            typeof parsed.fitness === 'number'
+          ) {
+            cache.set(parsed.k, { won: parsed.won, fitness: parsed.fitness })
+          }
+        } catch {
+          // Ignore partial or malformed lines left by an interrupted process.
+        }
+      }
+      console.log(`GA ${key} seed=${gaSeed} loaded ${cache.size} cached tuning games`)
+    }
+
     const data = loadSimData()
     const setup = buildFightSetup(data, fight)
     const space = gaSpaceFor(setup)
@@ -173,25 +202,32 @@ describe.skipIf(process.env.SIM_GA !== '1')('GA experiment 1', () => {
 
     let tuningCount = 0
     const evaluate = (genome: Genome, seed: number) => {
-      const record = playComparisonGame(setup, 'role', seed, {
-        ...decodeGenome(genome),
-        maxTurns: MAX_TURNS,
-      })
+      const k = `${genomeKey(genome)}|${seed}`
+      let result = cache.get(k)
+      if (!result) {
+        const record = playComparisonGame(setup, 'role', seed, {
+          ...decodeGenome(genome),
+          maxTurns: MAX_TURNS,
+        })
+        result = { won: record.won, fitness: gradedFitness(record) }
+        cache.set(k, result)
+        appendFileSync(cachePath, `${JSON.stringify({ k, ...result })}\n`)
+      }
       tuningCount++
       if (tuningCount % 50 === 0) {
-        console.log(`GA ${key} tuning=${tuningCount}`)
+        console.log(`GA ${key} seed=${gaSeed} tuning=${tuningCount}`)
       }
-      return { won: record.won, fitness: gradedFitness(record) }
+      return result
     }
 
     const gaResult = runRoleGa({
       space,
       handTagged,
-      gaSeed: GA_SEED,
+      gaSeed,
       evaluate,
       generations: GENERATIONS,
     })
-    console.log(`GA ${key} tuningGames=${gaResult.totalGames}`)
+    console.log(`GA ${key} seed=${gaSeed} tuningGames=${gaResult.totalGames}`)
 
     const lastGen = gaResult.generations[GENERATIONS]
     if (!lastGen) throw new Error(`Missing generation ${GENERATIONS} for ${key}`)
@@ -211,14 +247,14 @@ describe.skipIf(process.env.SIM_GA !== '1')('GA experiment 1', () => {
         collectLog: g <= 2,
       })
       if (g <= 2 && gaRec.log) {
-        logChunks.push(`== ${key} ga-best report game ${g} seed ${seed} ==\n${gaRec.log}`)
+        logChunks.push(`== ${key} seed=${gaSeed} ga-best report game ${g} seed ${seed} ==\n${gaRec.log}`)
       }
       gaBestRecords.push(gaRec)
       handTaggedRecords.push(playComparisonGame(setup, 'role', seed, { maxTurns: MAX_TURNS }))
       expectimaxRecords.push(playComparisonGame(setup, 'expectimax', seed, { maxTurns: MAX_TURNS }))
 
       if (g % 20 === 0) {
-        console.log(`GA ${key} report=${g}/${REPORT_GAMES}`)
+        console.log(`GA ${key} seed=${gaSeed} report=${g}/${REPORT_GAMES}`)
       }
     }
 
@@ -226,14 +262,14 @@ describe.skipIf(process.env.SIM_GA !== '1')('GA experiment 1', () => {
     const handTaggedSummary = summarizePolicy('role', handTaggedRecords)
     const expectimaxSummary = summarizePolicy('expectimax', expectimaxRecords)
 
-    writeAtomic(resolve(OUT_DIR, `${key}.log`), logChunks.join('\n\n'))
+    writeAtomic(resolve(OUT_DIR, `${key}-seed${gaSeed}.log`), logChunks.join('\n\n'))
 
     const output: GaFightOutput = {
       fightKey: key,
       trainer: fight.trainer,
       kind: fight.kind,
       settings: {
-        gaSeed: GA_SEED,
+        gaSeed,
         populationSize: POPULATION_SIZE,
         generations: GENERATIONS,
         maxTurns: MAX_TURNS,
@@ -253,85 +289,112 @@ describe.skipIf(process.env.SIM_GA !== '1')('GA experiment 1', () => {
     }
     writeAtomic(jsonPath, JSON.stringify(output, null, 2))
     console.log(
-      `GA ${key} done: gaBest=${gaBestSummary.wins}/${gaBestSummary.games} handTagged=${handTaggedSummary.wins}/${handTaggedSummary.games} expectimax=${expectimaxSummary.wins}/${expectimaxSummary.games}`,
+      `GA ${key} seed=${gaSeed} done: gaBest=${gaBestSummary.wins}/${gaBestSummary.games} handTagged=${handTaggedSummary.wins}/${handTaggedSummary.games} expectimax=${expectimaxSummary.wins}/${expectimaxSummary.games}`,
     )
   })
 })
 
 describe.skipIf(process.env.SIM_GA !== 'render')('GA experiment 1 render', () => {
-  it('renders ga3-section.md from per-fight JSON files', () => {
-    const commit = 'a0d7d6e'
+  it('renders ga5-section.md from per-fight JSON files', () => {
+    const commit = '87172c0'
     const lines: string[] = []
-    lines.push('### Experiment 1 results')
+    lines.push('### Experiment 1 re-run results')
     lines.push('')
     lines.push('**Not re-tested on the C engine.**')
     lines.push('')
     lines.push(
-      `Settings: commit \`${commit}\`, \`gaSeed\` ${GA_SEED}, P ${POPULATION_SIZE}, G ${GENERATIONS}, ${MAX_TURNS}-turn cap, tuning seeds \`gameSeed(0, g)\`, ${REPORT_GAMES} report games on \`gameSeed(10_000_000, g)\`, six processes in parallel on 8 cores.`,
+      `Settings: commit \`${commit}\`, \`gaSeed\` 1 and 2, P ${POPULATION_SIZE}, G ${GENERATIONS}, ${MAX_TURNS}-turn cap, tuning seeds \`gameSeed(0, g)\`, ${REPORT_GAMES} report games on \`gameSeed(10_000_000, g)\`, six processes in parallel on 8 cores. Only \`TRAINER_DRAKE-attack\`, \`TRAINER_GLACIA-attack\`, and \`TRAINER_GLACIA-stall\` were re-run.`,
     )
     lines.push('')
     lines.push(
-      "Lineage ids have the form `g<generation>-i<index>` (generation first seen and 0-based index in that generation's `individuals` array); full genomes are in `docs/battle-sim/ga-experiment-1/<fightKey>.json`.",
+      'Commits since `a0d7d6e` that touch the sim or the role policy: `5a0739c` (role policy skips moves Psychic Terrain blocks, `driver/rolePolicy.ts`), `c3630c9` (its test only), `87172c0` (GA elites need at least 16 games, `driver/roleGa.ts`). A difference from the first run is not attributable to the elite rule alone.',
     )
     lines.push('')
     lines.push(
-      'Success criterion (from the experiment 1 plan Goal): on REPORT seeds, the GA\'s best individual beats the hand-tagged fixture configuration with disjoint 95% Wilson intervals on `TRAINER_SIDNEY-attack` and `TRAINER_DRAKE-attack` (Run 5, tuning seeds: hand-tagged role 1/80 on both), and its win rate is reported next to expectimax on every fight.',
+      "Lineage ids have the form `g<generation>-i<index>` (generation first seen and 0-based index in that generation's `individuals` array); full genomes are in `docs/battle-sim/ga-experiment-1-rerun/<fightKey>-seed<N>.json`.",
+    )
+    lines.push('')
+    lines.push(
+      "Success criterion (experiment 1 plan Goal), as it applies to the re-run fights: on REPORT seeds the GA's best individual beats the hand-tagged configuration with disjoint 95% Wilson intervals on `TRAINER_DRAKE-attack`, and its win rate is reported next to expectimax on every fight.",
     )
     lines.push('')
 
-    const finished: { fight: (typeof fixture.fights)[number]; key: string; data: GaFightOutput }[] = []
+    const finished: { fight: (typeof fixture.fights)[number]; key: string; gaSeed: number; data: GaFightOutput }[] = []
     const missing: string[] = []
-    for (const fight of fixture.fights) {
-      const key = fightKey(fight)
-      const jsonPath = resolve(OUT_DIR, `${key}.json`)
-      if (!existsSync(jsonPath)) {
-        missing.push(key)
-        continue
+    for (const key of RERUN_FIGHT_KEYS) {
+      const fight = fixture.fights.find((f) => fightKey(f) === key)
+      if (!fight) throw new Error(`Unknown fight key in RERUN_FIGHT_KEYS: ${key}`)
+      for (const gaSeed of RERUN_SEEDS) {
+        const jsonPath = resolve(OUT_DIR, `${key}-seed${gaSeed}.json`)
+        if (!existsSync(jsonPath)) {
+          missing.push(`${key} (gaSeed ${gaSeed})`)
+          continue
+        }
+        const data = JSON.parse(readFileSync(jsonPath, 'utf8')) as GaFightOutput
+        finished.push({ fight, key, gaSeed, data })
       }
-      const data = JSON.parse(readFileSync(jsonPath, 'utf8')) as GaFightOutput
-      finished.push({ fight, key, data })
     }
 
     if (missing.length > 0) {
-      lines.push(`Missing fights (did not finish): ${missing.join(', ')}.`)
+      lines.push(`Missing runs (did not finish): ${missing.join(', ')}.`)
       lines.push('')
     }
 
     lines.push(
-      '| Fight | GA best report wins/80 [Wilson] | hand-tagged report wins/80 [Wilson] | expectimax report wins/80 [Wilson] | GA best tuning win rate | tuning games spent |',
+      '| Fight | gaSeed | GA best report wins/80 [Wilson] | hand-tagged report wins/80 [Wilson] | expectimax report wins/80 [Wilson] | GA best tuning win rate | tuning games spent |',
     )
-    lines.push('| --- | --- | --- | --- | --- | --- |')
-    for (const { key, data } of finished) {
+    lines.push('| --- | --- | --- | --- | --- | --- | --- |')
+    for (const { key, gaSeed, data } of finished) {
       const tuneRate = formatPct(data.best.wins / data.best.games)
       lines.push(
-        `| ${key} | ${formatSummaryCell(data.report.gaBest)} | ${formatSummaryCell(data.report.handTagged)} | ${formatSummaryCell(data.report.expectimax)} | ${tuneRate} (${data.best.wins}/${data.best.games}) | ${data.totalGames} |`,
+        `| ${key} | ${gaSeed} | ${formatSummaryCell(data.report.gaBest)} | ${formatSummaryCell(data.report.handTagged)} | ${formatSummaryCell(data.report.expectimax)} | ${tuneRate} (${data.best.wins}/${data.best.games}) | ${data.totalGames} |`,
+      )
+    }
+    lines.push('')
+
+    lines.push('First run (commit `a0d7d6e`, `gaSeed` 1) report wins/80 [Wilson]:')
+    lines.push('')
+    lines.push('| Fight | first run GA best | first run hand-tagged | first run expectimax |')
+    lines.push('| --- | --- | --- | --- |')
+    for (const key of RERUN_FIGHT_KEYS) {
+      const firstPath = resolve(FIRST_RUN_DIR, `${key}.json`)
+      const firstData = JSON.parse(readFileSync(firstPath, 'utf8')) as GaFightOutput
+      lines.push(
+        `| ${key} | ${formatSummaryCell(firstData.report.gaBest)} | ${formatSummaryCell(firstData.report.handTagged)} | ${formatSummaryCell(firstData.report.expectimax)} |`,
       )
     }
     lines.push('')
 
     lines.push('Capped report games (out of 80):')
     lines.push('')
-    lines.push('| Fight | GA best capped | hand-tagged capped | expectimax capped |')
-    lines.push('| --- | --- | --- | --- |')
-    for (const { key, data } of finished) {
+    lines.push('| Fight | gaSeed | GA best capped | hand-tagged capped | expectimax capped |')
+    lines.push('| --- | --- | --- | --- | --- |')
+    for (const { key, gaSeed, data } of finished) {
       lines.push(
-        `| ${key} | ${data.report.gaBest.capped} | ${data.report.handTagged.capped} | ${data.report.expectimax.capped} |`,
+        `| ${key} | ${gaSeed} | ${data.report.gaBest.capped} | ${data.report.handTagged.capped} | ${data.report.expectimax.capped} |`,
       )
     }
     lines.push('')
 
-    for (const { fight, key, data } of finished) {
-      lines.push(`#### ${key}`)
+    for (const { fight, key, gaSeed, data } of finished) {
+      lines.push(`#### ${key} gaSeed ${gaSeed}`)
       lines.push('')
       lines.push('Per-generation learning curve:')
       lines.push('')
-      lines.push('| Gen | Best mean fitness | Pop mean fitness | Best tuning wins/games | Games played |')
-      lines.push('| --- | --- | --- | --- | --- |')
+      lines.push(
+        '| Gen | Best mean fitness | Best mean fitness (>= 16 games) | Pop mean fitness | Best tuning wins/games | Games played |',
+      )
+      lines.push('| --- | --- | --- | --- | --- | --- |')
       for (const gen of data.generations) {
         const popMean =
           gen.individuals.reduce((sum, ind) => sum + ind.meanFitness, 0) / gen.individuals.length
+        const eligible = gen.individuals.filter((ind) => ind.games >= MIN_BEST_GAMES)
+        const best16 =
+          eligible.length > 0
+            ? Math.max(...eligible.map((ind) => ind.meanFitness)).toFixed(4)
+            : '-'
         lines.push(
-          `| ${gen.generation} | ${gen.best.meanFitness.toFixed(4)} | ${popMean.toFixed(4)} | ${gen.best.wins}/${gen.best.games} | ${gen.gamesPlayed} |`,
+          `| ${gen.generation} | ${gen.best.meanFitness.toFixed(4)} | ${best16} | ${popMean.toFixed(4)} | ${gen.best.wins}/${gen.best.games} | ${gen.gamesPlayed} |`,
         )
       }
       lines.push('')
@@ -392,7 +455,7 @@ describe.skipIf(process.env.SIM_GA !== 'render')('GA experiment 1 render', () =>
       lines.push(
         `- Overfitting: tuning win rate ${tuneRate} (${data.best.wins}/${data.best.games}) vs report win rate ${repRate} (${data.report.gaBest.wins}/${data.report.gaBest.games}).`,
       )
-      lines.push(`- Battle log (report games 1 and 2): \`docs/battle-sim/ga-experiment-1/${key}.log\``)
+      lines.push(`- Battle log (report games 1 and 2): \`docs/battle-sim/ga-experiment-1-rerun/${key}-seed${gaSeed}.log\``)
       lines.push('')
     }
 
