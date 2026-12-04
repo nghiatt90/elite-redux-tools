@@ -216,6 +216,17 @@ export interface DamageCalcScenario {
    * absent means no alive partner, which is every singles scenario. Optional for the
    * same reason as targetCount. */
   defenderAllyAbilitySlots?: AbilitySlots | null
+  /** The attacker's ALIVE partner's ability slots (BATTLE_PARTNER(battlerAtk)),
+   * for TestImmunityAbilities' ALLY-scoped scan of the attacker's side: only
+   * ANY-scoped immunities apply there (battle_util.c:8953-8964 +
+   * abilities.cc:190-198). `null` or absent means no alive partner. Optional for
+   * the same reason as defenderAllyAbilitySlots. */
+  attackerAllyAbilitySlots?: AbilitySlots | null
+  /** `GetBattlerSide(attacker) == GetBattlerSide(battler)` where `battler` is the
+   * TARGET (abilities.cc:2985-2986): Queenly Majesty's side test. Only the
+   * simulator can supply it (a double's ids); the standalone calculator leaves it
+   * unset and reads as false (opposite sides). */
+  attackerOnTargetSide?: boolean
   /** Set by AI_CalcDamage (battle_ai_main.c:260): HITMARKER_MOLD_BREAKER is clear when simulatedDmg is filled. */
   aiMoldBreakerClear?: boolean
   /** GetMovePriority(attacker, move, battler) as TestImmunityAbilities reads it
@@ -1252,8 +1263,17 @@ function calcInternal(
     computeIsImmune(
       defender.abilitySlots,
       attacker.abilitySlots,
-      { moveType, declaredMoveType: move.type ?? 'NORMAL', moveFlags: move.flags, moveSplit: move.split ?? 'STATUS', weather: field.weather, movePriority: scenario.immunityMovePriority ?? move.priority ?? 0 },
+      {
+        moveType,
+        declaredMoveType: move.type ?? 'NORMAL',
+        moveFlags: move.flags,
+        moveSplit: move.split ?? 'STATUS',
+        weather: field.weather,
+        movePriority: scenario.immunityMovePriority ?? move.priority ?? 0,
+        attackerOnTargetSide: scenario.attackerOnTargetSide ?? false,
+      },
       attackerHasMoldBreaker,
+      { targetAlly: scenario.defenderAllyAbilitySlots, attackerAlly: scenario.attackerAllyAbilitySlots },
     )
   ) {
     return { dmg: -1, typeEffectiveness: 0, resolvedMoveType: moveType, unmodelled }

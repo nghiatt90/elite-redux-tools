@@ -193,32 +193,84 @@ export function computeIsAbsorbed(defenderSlots: AbilitySlots, ctx: OnAbsorbCont
   return computeAbsorbingAbility(defenderSlots, ctx, attackerHasMoldBreaker) !== null
 }
 
+/** The other battlers on the field whose immunity abilities must be consulted:
+ * the target's living partner and the attacker's living partner. `null`/absent
+ * means no such battler. A battler already supplied in another position (the
+ * target-as-attacker's-partner case) is the caller's job to leave out -- see
+ * TestImmunityAbilities' own filter below. */
+export interface ImmunityOthers {
+  targetAlly?: AbilitySlots | null
+  attackerAlly?: AbilitySlots | null
+}
+
 /**
- * TestImmunityAbilities, src/battle_util.c:8978-8997 -- true if any of the
- * defender's (unsuppressed) abilities blocks this move outright. checkMoldBreaker=
- * TRUE in the C, same predicate as computeIsAbsorbed. The C also scans every alive
- * battler on the field (not just the defender) for an ALLY-scoped block (Queenly
- * Majesty/Dazzling's `onImmuneFor = APPLY_ON_ALLY` protects the whole side) -- this
- * v1 singles engine has no ally battler, so only the defender's own slots are
- * checked, which is exactly equivalent for a 2-battler field.
+ * TestImmunityAbilities, src/battle_util.c:8953-8977 -- true if any relevant
+ * battler's (unsuppressed) abilities blocks this move outright. checkMoldBreaker=
+ * TRUE in the C, same predicate as computeIsAbsorbed.
  *
- * `attackerSlots` exists because Soundproof's C hook reads IsSoundMove on the ATTACKER
- * (:1052-1058), i.e. the move's own user -- not the defender whose ability is being
- * tested -- so the DoesMoveMatchFlag grant scan must run over the attacker's slots.
+ * The C loops over EVERY battler, keeping `testBattler == attacker ||
+ * testBattler == battler || IsBattlerAlive(testBattler)` (:8956-8957), and for
+ * each ability with `onImmune` requires
+ * `IsApplyOnFlagAppropriate(battler, testBattler, onImmuneFor)` (:8959-8964),
+ * where `battler` is the TARGET and `testBattler` the HOLDER. IsApplyOnFlagAppropriate
+ * (src/abilities.cc:190-198) therefore means:
+ *   - the target itself (holder == target): every onImmune ability;
+ *   - an ALLY of the target: onImmuneFor ALLY (APPLY_ON_ALLY) or ANY;
+ *   - the attacker (opposite side from the target): ANY (the C would also accept
+ *     FOE, but no immunity ability uses it);
+ *   - an ally of the attacker: ANY.
+ * The hook always receives the TARGET as its `battler`, not the holder.
+ *
+ * `attackerSlots` serves two purposes. Soundproof's C hook reads IsSoundMove on
+ * the ATTACKER (:1052-1058), i.e. the move's own user, so the grant scan runs
+ * over the attacker's slots. And the attacker itself is one of the loop's
+ * battlers: Radiance is APPLY_ON_ANY, so a Radiance holder's own damaging Dark
+ * moves fail even in singles (:5544-5553). Its own ability is NEVER suppressed
+ * by its own Mold Breaker -- IsSuppressed skips `battler == gBattlerAttacker`
+ * (battle_util.c:9253-9261) -- hence NEVER_SUPPRESSED for that position.
+ *
+ * `others` lets a caller supply the living partners. Existing callers without it
+ * still get the attacker's own Radiance (the singles fix); every damage-path
+ * caller that has a double's partner slots passes them.
  */
-export function computeIsImmune(defenderSlots: AbilitySlots, attackerSlots: AbilitySlots, inputs: Omit<OnImmuneContext, 'matchesMoveFlag'>, attackerHasMoldBreaker: boolean): boolean {
+export function computeIsImmune(
+  defenderSlots: AbilitySlots,
+  attackerSlots: AbilitySlots,
+  inputs: Omit<OnImmuneContext, 'matchesMoveFlag'>,
+  attackerHasMoldBreaker: boolean,
+  others?: ImmunityOthers,
+): boolean {
   const ctx: OnImmuneContext = {
     ...inputs,
     matchesMoveFlag: (flag, moveType) => doesMoveMatchFlag(attackerSlots, flag, moveType, inputs.moveFlags, inputs.moveSplit, inputs.declaredMoveType, inputs.moveType),
   }
-  let blocked = false
-  forEachAbility(defenderSlots, suppressedByMoldBreaker(attackerHasMoldBreaker), (impl) => {
-    if (impl.onImmune?.(ctx)) {
-      blocked = true
-      return 'break'
-    }
-  })
-  return blocked
+  const moldBreakerSuppressed = suppressedByMoldBreaker(attackerHasMoldBreaker)
+  // `scope` is the holder's relationship to the TARGET: SELF runs every onImmune,
+  // ALLY runs ALLY/ANY, ANY (the attacker positions) runs ANY only.
+  const scan = (
+    slots: AbilitySlots | null | undefined,
+    isSuppressed: (id: string, entry: AbilityEntry) => boolean,
+    scope: 'SELF' | 'ALLY' | 'ANY',
+  ): boolean => {
+    if (!slots) return false
+    let blocked = false
+    forEachAbility(slots, isSuppressed, (impl) => {
+      if (!impl.onImmune) return
+      if (scope === 'ALLY' && impl.onImmuneFor !== 'ALLY' && impl.onImmuneFor !== 'ANY') return
+      if (scope === 'ANY' && impl.onImmuneFor !== 'ANY') return
+      if (impl.onImmune(ctx)) {
+        blocked = true
+        return 'break'
+      }
+    })
+    return blocked
+  }
+  return (
+    scan(defenderSlots, moldBreakerSuppressed, 'SELF') ||
+    scan(others?.targetAlly, moldBreakerSuppressed, 'ALLY') ||
+    scan(attackerSlots, NEVER_SUPPRESSED, 'ANY') ||
+    scan(others?.attackerAlly, moldBreakerSuppressed, 'ANY')
+  )
 }
 
 /**

@@ -151,6 +151,17 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
     isBattlerAlive(state, defenderPartnerId) && defenderPartner
       ? suppressSlots(state, defenderPartner, buildBattlerBattleState(state, defenderPartnerId, roles, deps).battler.abilitySlots, attackerId, deps.dataContext)
       : null
+  // The attacker's ally feeds TestImmunityAbilities' ANY-scoped scan of the
+  // attacker's side (battle_util.c:8953-8964). Built exactly like the defender's
+  // partner above: alive only, suppression applied per holder. When the target IS
+  // the attacker's partner, that battler is already supplied as the target, so
+  // leave the slot null rather than testing the same battler twice.
+  const attackerPartnerId = attackerId ^ 2
+  const attackerPartner = state.battlers[attackerPartnerId]
+  const attackerAllyAbilitySlots =
+    attackerPartnerId !== targetId && isBattlerAlive(state, attackerPartnerId) && attackerPartner
+      ? suppressSlots(state, attackerPartner, buildBattlerBattleState(state, attackerPartnerId, roles, deps).battler.abilitySlots, attackerId, deps.dataContext)
+      : null
   const attackerBattlerState = state.battlers[attackerId]!
   const defenderBattlerState = state.battlers[targetId]!
   const attackerBattler = {
@@ -269,6 +280,10 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
       : null,
     targetCount,
     defenderAllyAbilitySlots,
+    attackerAllyAbilitySlots,
+    // GetBattlerSide(attacker) == GetBattlerSide(battler) for Queenly Majesty's
+    // side test (abilities.cc:2985-2986): ids 0/2 are one side, 1/3 the other.
+    attackerOnTargetSide: (attackerId & 1) === (targetId & 1),
   }
   // TestImmunityAbilities reads GetMovePriority, not the declared priority
   // (abilities.cc:2981-2991). The scenario above is complete, so resolveMoveType

@@ -590,6 +590,12 @@ export interface OnImmuneContext {
   moveSplit: 'PHYSICAL' | 'SPECIAL' | 'STATUS'
   weather: string
   movePriority: number
+  /** `GetBattlerSide(attacker) == GetBattlerSide(battler)` where `battler` is the
+   * move's TARGET (abilities.cc:2985-2986). Queenly Majesty and its delegates
+   * require the two battlers to be on different sides, so a priority move aimed
+   * at the user's own ally is not blocked. Absent reads as false (opposite sides,
+   * the singles/ordinary case). */
+  attackerOnTargetSide?: boolean
   /** DoesMoveMatchFlag(attacker, move, TYPE_NORMAL, flag), src/abilities.cc:358-386 --
    * Soundproof's C hook calls IsSoundMove(attacker, move) (:1054), i.e. the ATTACKER's
    * own slots (onImmune's second argument, battle_util.c:8962), never the defending
@@ -761,6 +767,13 @@ export interface AbilityImpl {
   onParentalBond?: OnParentalBond
   onAbsorb?: OnAbsorb
   onImmune?: OnImmune
+  /** The ability's `onImmuneFor` AbilityApplyOn scope (abilities.cc:190-198,
+   * read by TestImmunityAbilities at battle_util.c:8960). Unset means
+   * APPLY_ON_SELF: the hook applies only when its holder IS the move's target.
+   * 'ALLY' (APPLY_ON_ALLY) also applies when the holder is on the target's side;
+   * 'ANY' (APPLY_ON_ANY) applies to every battler. No immunity ability uses
+   * APPLY_ON_FOE. */
+  onImmuneFor?: 'ALLY' | 'ANY'
   onInfiltrate?: OnInfiltrate
   onModifyMoveFlags?: OnModifyMoveFlags
 }

@@ -214,6 +214,7 @@ export const ALIAS_ABILITIES: AbilityImpl[] = [
     onDefensiveMultiplier: aliasDefensiveMultiplier('ABILITY_RIVALRY'),
     onOffensiveMultiplier: aliasOffensiveMultiplier('ABILITY_RIVALRY'),
     onImmune: aliasImmune('ABILITY_QUEENLY_MAJESTY'),
+    onImmuneFor: 'ALLY',
   },
   {
     id: 'ABILITY_ENLIGHTENED',

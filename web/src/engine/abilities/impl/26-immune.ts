@@ -22,23 +22,25 @@ import type { AbilityImpl } from '../types'
 
 export const IMMUNE_ABILITIES: AbilityImpl[] = [
   {
-    // GetMovePriority(attacker, move, battler) > 0 -- the C also checks
-    // gProcessingExtraAttacks and same-side, both fixed always-true/false here
-    // (see OnImmuneContext's doc).
+    // GetMovePriority(attacker, move, battler) > 0 and
+    // GetBattlerSide(attacker) != GetBattlerSide(battler) (abilities.cc:2981-2991);
+    // gProcessingExtraAttacks stays a fixed false here (see OnImmuneContext's doc).
     id: 'ABILITY_QUEENLY_MAJESTY',
     src: 'src/abilities.cc:2955',
     flags: { breakable: true },
-    onImmune: (ctx) => ctx.movePriority > 0,
+    onImmune: (ctx) => !ctx.attackerOnTargetSide && ctx.movePriority > 0,
+    onImmuneFor: 'ALLY',
   },
-  { id: 'ABILITY_ARMOR_TAIL', src: 'src/abilities.cc:7223', flags: { breakable: true }, onImmune: aliasImmune('ABILITY_QUEENLY_MAJESTY') },
-  { id: 'ABILITY_ROYAL_DECREE', src: 'src/abilities.cc:10299', flags: { breakable: true }, onImmune: aliasImmune('ABILITY_QUEENLY_MAJESTY') },
+  { id: 'ABILITY_ARMOR_TAIL', src: 'src/abilities.cc:7223', flags: { breakable: true }, onImmune: aliasImmune('ABILITY_QUEENLY_MAJESTY'), onImmuneFor: 'ALLY' },
+  { id: 'ABILITY_ROYAL_DECREE', src: 'src/abilities.cc:10299', flags: { breakable: true }, onImmune: aliasImmune('ABILITY_QUEENLY_MAJESTY'), onImmuneFor: 'ALLY' },
   {
     id: 'ABILITY_DAZZLING',
     src: 'src/abilities.cc:3008',
     flags: { breakable: true },
     onImmune: aliasImmune('ABILITY_QUEENLY_MAJESTY'),
+    onImmuneFor: 'ALLY',
   },
-  { id: 'ABILITY_LUCHA_LIBRE', src: 'src/abilities.cc:11838', flags: { breakable: true }, onImmune: aliasImmune('ABILITY_DAZZLING') },
+  { id: 'ABILITY_LUCHA_LIBRE', src: 'src/abilities.cc:11838', flags: { breakable: true }, onImmune: aliasImmune('ABILITY_DAZZLING'), onImmuneFor: 'ALLY' },
   {
     id: 'ABILITY_BULLETPROOF',
     src: 'src/abilities.cc:2327',
@@ -55,7 +57,7 @@ export const IMMUNE_ABILITIES: AbilityImpl[] = [
     flags: { breakable: true },
     onImmune: (ctx) => ctx.matchesMoveFlag('sound', 'NORMAL'),
   },
-  { id: 'ABILITY_NOISE_CANCEL', src: 'src/abilities.cc:7510', flags: { breakable: true }, onImmune: aliasImmune('ABILITY_SOUNDPROOF') },
+  { id: 'ABILITY_NOISE_CANCEL', src: 'src/abilities.cc:7510', flags: { breakable: true }, onImmune: aliasImmune('ABILITY_SOUNDPROOF'), onImmuneFor: 'ALLY' },
   { id: 'ABILITY_PARROTING', src: 'src/abilities.cc:6854', flags: { breakable: true }, onImmune: aliasImmune('ABILITY_SOUNDPROOF') },
   {
     // Not breakable -- verified against abilities.cc (no `.breakable = TRUE`).
@@ -75,5 +77,6 @@ export const IMMUNE_ABILITIES: AbilityImpl[] = [
     src: 'src/abilities.cc:5517',
     flags: { breakable: true },
     onImmune: (ctx) => ctx.moveType === 'DARK',
+    onImmuneFor: 'ANY',
   },
 ]

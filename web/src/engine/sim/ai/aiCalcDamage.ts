@@ -253,6 +253,22 @@ function buildAiScenario(state: BattleState, moveId: string, attackerId: number,
           deps.dataContext,
         )
       : null
+  // The attacker's ally feeds TestImmunityAbilities' ANY-scoped scan of the
+  // attacker's side (battle_util.c:8953-8964), built exactly like the defender's
+  // partner above. Skip it when the target IS that partner: the same battler is
+  // already the target, and it must not be tested twice.
+  const attackerPartnerId = attackerId ^ 2
+  const attackerPartner = maskedState.battlers[attackerPartnerId]
+  const attackerAllyAbilitySlots =
+    attackerPartnerId !== defenderId && isBattlerAlive(maskedState, attackerPartnerId) && attackerPartner
+      ? suppressSlotsForAlly(
+          maskedState,
+          attackerPartner,
+          buildBattlerBattleState(maskedState, attackerPartnerId, roles, deps).battler.abilitySlots,
+          attackerId,
+          deps.dataContext,
+        )
+      : null
   const unmodelled = [
     ...gapsToUnmodelled(attackerBridge.gaps).map((g) => `attacker.${g}`),
     ...gapsToUnmodelled(defenderBridge.gaps).map((g) => `defender.${g}`),
@@ -328,6 +344,10 @@ function buildAiScenario(state: BattleState, moveId: string, attackerId: number,
     defenderUsedGlaiveRush: false,
     targetCount,
     defenderAllyAbilitySlots,
+    attackerAllyAbilitySlots,
+    // GetBattlerSide(attacker) == GetBattlerSide(battler) for Queenly Majesty's
+    // side test (abilities.cc:2985-2986): ids 0/2 are one side, 1/3 the other.
+    attackerOnTargetSide: (attackerId & 1) === (defenderId & 1),
     aiMoldBreakerClear: true,
   }
   // TestImmunityAbilities reads GetMovePriority, not the declared priority

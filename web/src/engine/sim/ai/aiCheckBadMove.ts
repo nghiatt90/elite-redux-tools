@@ -218,7 +218,8 @@ import {
 } from './aiAbilityHelpers'
 export { PERSISTENT_OR_UNSUPPRESSABLE_ABILITIES, isRolePlayBannedAbility, isRolePlayBannedAbilityAtk } from './aiAbilityHelpers'
 import { computeIsAbsorbed, computeIsImmune } from '../../abilities/dispatchCalc'
-import { battlerHasSimAbility } from '../statBuffs'
+import type { AbilitySlots } from '../../abilities/dispatch'
+import { battlerHasSimAbility, isSimAbilitySuppressed } from '../statBuffs'
 import { isMagicGuardProtected } from '../endTurn'
 import { weatherHasEffect } from '../fieldEndTurn'
 import { getWhoStrikesFirst, getBattlerTotalSpeedStat, TOTAL_SPEED_FULL } from '../turnOrder'
@@ -1175,12 +1176,32 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
         const movePriority = move
           ? effectiveMovePriority(state, battlerAtk, battlerDef, moveId, resolvedType ?? 'NORMAL', deps)
           : 0
+        // TestImmunityAbilities scans the other battlers too (battle_util.c:8953-8964):
+        // only living partners are supplied, and when the target IS the attacker's
+        // partner that battler is not passed twice. The side test is IsTargetingPartner's
+        // own `(battlerAtk & 1) === (battlerDef & 1)`; the :507 early return above
+        // already excludes that case, so it is always false here.
+        const targetAllyId = battlerDef ^ 2
+        const attackerAllyId = battlerAtk ^ 2
+        const immunityOthers = {
+          targetAlly: targetAllyId !== battlerAtk ? partnerImmunitySlots(state, targetAllyId, battlerAtk, deps) : null,
+          attackerAlly: attackerAllyId !== battlerDef ? partnerImmunitySlots(state, attackerAllyId, battlerAtk, deps) : null,
+        }
         if (
           computeIsImmune(
             defender.mon.abilities,
             attacker.mon.abilities,
-            { moveType: built.moveType, declaredMoveType: built.declaredMoveType, moveFlags: built.moveFlags, moveSplit: (move?.split ?? 'STATUS') as 'PHYSICAL' | 'SPECIAL' | 'STATUS', weather, movePriority },
+            {
+              moveType: built.moveType,
+              declaredMoveType: built.declaredMoveType,
+              moveFlags: built.moveFlags,
+              moveSplit: (move?.split ?? 'STATUS') as 'PHYSICAL' | 'SPECIAL' | 'STATUS',
+              weather,
+              movePriority,
+              attackerOnTargetSide: (battlerAtk & 1) === (battlerDef & 1),
+            },
             atkMoldBreaker,
+            immunityOthers,
           )
         ) {
           return { score: score - 20, unmodelled } // TestImmunityAbilitiesOnly
@@ -2920,4 +2941,22 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
  * factored out since both computeIsAbsorbed and computeIsImmune need it. */
 function built_flags(move: NonNullable<ReturnType<AiDamageDeps['moveData']>>): Record<string, true> {
   return move.flags ?? {}
+}
+
+/** A living partner's ability slots with Gastro Acid / Neutralizing Gas
+ * suppression applied per holder -- what TestImmunityAbilities' other-battler
+ * scan reads (battle_util.c:8953-8964 via GetAbilityAtIndex). `checkMoldBreaker`
+ * stays FALSE: computeIsImmune applies Mold Breaker to these slots itself, same
+ * convention as the damage resolvers' ally slots. `null` when the battler is
+ * absent or fainted (IsBattlerAlive, :6685-6694). */
+function partnerImmunitySlots(state: BattleState, battlerId: number, attackerId: number, deps: AiDamageDeps): AbilitySlots | null {
+  if (!isBattlerAlive(state, battlerId)) return null
+  const partner = state.battlers[battlerId]
+  if (!partner) return null
+  const live = (id: string | null): string | null =>
+    id && !isSimAbilitySuppressed(state, partner, id, false, attackerId, false, deps.dataContext) ? id : null
+  return {
+    ability: live(partner.mon.abilities.ability),
+    innates: [live(partner.mon.abilities.innates[0]), live(partner.mon.abilities.innates[1]), live(partner.mon.abilities.innates[2])],
+  }
 }

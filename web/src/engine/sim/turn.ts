@@ -1072,6 +1072,25 @@ function getUnsuppressedSlots(
   }
 }
 
+/** The living partner's unsuppressed ability slots for TestImmunityAbilities'
+ * other-battler scan, or null when there is no living partner. `excludeId` is the
+ * battler already supplied in another position (the target when it is the
+ * attacker's partner, or the attacker when it is the target's partner), which must
+ * not be tested twice. Singles reads the out-of-range partner as dead. */
+function getLivingPartnerSlots(
+  state: BattleState,
+  battlerId: number,
+  excludeId: number,
+  attackerId: number,
+  dataContext: SimDataContext,
+): AbilitySlots | null {
+  const partnerId = battlerId ^ 2
+  if (partnerId === excludeId || !isBattlerAlive(state, partnerId)) return null
+  const partner = state.battlers[partnerId]
+  if (!partner) return null
+  return getUnsuppressedSlots(state, partner, attackerId, dataContext)
+}
+
 /**
  * The result of TestImmunityAbilities (src/battle_util.c:8953-8977) plus the Prankster block.
  * `dazzling` marks the Queenly Majesty family (abilities.cc:2981-2991): the block exists only because
@@ -1164,14 +1183,31 @@ function evaluateAbilityMoveBlock(
       moveFlags: moveData.flags ?? {},
       moveSplit,
       weather,
+      // Queenly Majesty's side test (abilities.cc:2985-2986): the battler being
+      // hit (cTarget) and the move's user on the same side means no block.
+      attackerOnTargetSide: (attackerId & 1) === (cTarget & 1),
+    }
+    // TestImmunityAbilities also scans the other battlers on the field
+    // (battle_util.c:8953-8964). Partners only: a fainted partner reads dead, and
+    // when the target IS the attacker's partner the same battler is not passed
+    // twice (it is already either the target or the attacker).
+    const immunityOthers = {
+      targetAlly: getLivingPartnerSlots(state, cTarget, attackerId, attackerId, deps.dataContext),
+      attackerAlly: getLivingPartnerSlots(state, attackerId, cTarget, attackerId, deps.dataContext),
     }
 
-    if (computeIsImmune(targetUnsuppressedSlots, attackerUnsuppressedSlots, { ...immunityInputs, movePriority }, attackerHasMoldBreaker)) {
+    if (computeIsImmune(targetUnsuppressedSlots, attackerUnsuppressedSlots, { ...immunityInputs, movePriority }, attackerHasMoldBreaker, immunityOthers)) {
       // The Dazzling check: the SAME immunity scan with priority 0 does not block (abilities.cc:2981-2991).
       // Prankster is a separate path below and never reaches this branch.
       const blockedWithoutPriority =
         movePriority > 0
-          ? computeIsImmune(targetUnsuppressedSlots, attackerUnsuppressedSlots, { ...immunityInputs, movePriority: 0 }, attackerHasMoldBreaker)
+          ? computeIsImmune(
+              targetUnsuppressedSlots,
+              attackerUnsuppressedSlots,
+              { ...immunityInputs, movePriority: 0 },
+              attackerHasMoldBreaker,
+              immunityOthers,
+            )
           : true
       return { blocked: true, dazzling: movePriority > 0 && !blockedWithoutPriority }
     }
