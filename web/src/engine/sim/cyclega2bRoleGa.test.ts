@@ -201,7 +201,7 @@ describe('cycle ga2b - GA generation loop and initial population', () => {
         if (aWin !== bWin) return bWin - aWin
         return a.key < b.key ? -1 : a.key > b.key ? 1 : 0
       })
-      const expectedElites = prevRanked.slice(0, 2)
+      const expectedElites = prevRanked.filter((ind) => ind.games >= 16).slice(0, 2)
       const currElites = curr.individuals.filter((ind) => ind.elite)
       expect(currElites).toHaveLength(2)
 

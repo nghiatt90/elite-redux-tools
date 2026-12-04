@@ -57,6 +57,8 @@ const PARAM_KEY_ORDER = [
 
 const MAX_DUPLICATE_MUTATIONS = 10
 
+export const MIN_ELITE_GAMES = 16
+
 export function gaSpaceFor(setup: PolicyFightSetup): GaSlotSpace[] {
   return setup.party.map((member, slot) => {
     let hazardMax = 0
@@ -682,7 +684,7 @@ export function runRoleGa(options: RunRoleGaOptions): RunRoleGaResult {
   for (let gen = 1; gen <= generations; gen++) {
     const prevIndividuals = output[gen - 1]!.individuals
     const rankedPrev = [...prevIndividuals].sort(compareIndividuals)
-    const elites = rankedPrev.slice(0, 2)
+    const elites = rankedPrev.filter((ind) => ind.games >= MIN_ELITE_GAMES).slice(0, 2)
 
     let played = 0
     const eliteCandidates: Candidate[] = elites.map((elite) => {
