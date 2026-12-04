@@ -1721,8 +1721,8 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       } else {
         let splitBlocks: boolean
         if (predictedMove === MOVE_UNSET) {
-          // `gBattleMoves[0xFFFF]` is an out-of-bounds read in the C.
-          unmodelled.push('AI_CheckBadMove: gBattleMoves[0xFFFF] (MOVE_UNSET) split read in battle_ai_main.c:1110/:1117 is an out-of-bounds read in the C; treated as neither STATUS nor the countered split')
+          // Measured on the built ROMs (patched and unpatched, struct stride 24, 2026-12-04):
+          // gBattleMoves[0xFFFF] reads effect 0, power 0, split 0xF0 -- neither STATUS nor the countered split.
           splitBlocks = false
         } else {
           const predictedSplit = deps.moveData(predictedMove)?.split ?? null
@@ -2144,10 +2144,12 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
     case 'EFFECT_COPYCAT':
     case 'EFFECT_MIRROR_MOVE': {
       // :1469-1470 -- `return AI_CheckBadMove(battlerAtk, battlerDef, predictedMove, score);`.
-      // The same predictedMove recurses, so a predicted Copycat/Mirror Move/Me
-      // First would recurse forever (as the C does); refuse instead.
+      // A predicted Copycat/Mirror Move would recurse forever (as the C does); refuse instead.
+      // A predicted EFFECT_ME_FIRST is NOT refused here: the inner ME_FIRST case (:1862-1873) returns
+      // -10 when the target strikes first and refuses the self-recursion when the attacker strikes first,
+      // so one level of recursion is safe and matches the C.
       const predictedEffect = predictedMove === null || predictedMove === MOVE_UNSET ? null : deps.moveData(predictedMove)?.effect ?? null
-      if (predictedEffect === 'EFFECT_COPYCAT' || predictedEffect === 'EFFECT_MIRROR_MOVE' || predictedEffect === 'EFFECT_ME_FIRST') {
+      if (predictedEffect === 'EFFECT_COPYCAT' || predictedEffect === 'EFFECT_MIRROR_MOVE') {
         unmodelled.push(`EFFECT_COPYCAT/EFFECT_MIRROR_MOVE (battle_ai_main.c:1470): predictedMove (${predictedMove}) is itself ${predictedEffect}; recursing into AI_CheckBadMove would never terminate (a real infinite loop in the C too)`)
         break
       }
@@ -2430,8 +2432,9 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       // the effect read.
       if (predictedMove !== null && getWhoStrikesFirst(state, battlerAtk, battlerDef, [null, null, null, null], true, deps.turnOrder, deps.statStageRatios) === 1) {
         if (predictedMove === MOVE_UNSET) {
-          // `gBattleMoves[0xFFFF]` is an out-of-bounds read in the C.
-          unmodelled.push('AI_CheckBadMove: gBattleMoves[0xFFFF] (MOVE_UNSET) effect read at battle_ai_main.c:1716 is an out-of-bounds read in the C; treated as not EFFECT_SEMI_INVULNERABLE')
+          // Measured on the built ROMs (struct stride 24, 2026-12-04): gBattleMoves[0xFFFF] reads
+          // effect 0, so it is not EFFECT_SEMI_INVULNERABLE.
+          // no-op: fall through without a penalty.
         } else if (deps.moveData(predictedMove)?.effect === 'EFFECT_SEMI_INVULNERABLE') {
           score -= 10 // Don't Fly/Dig/etc if opponent is going to Fly/Dig/etc after you.
         }
@@ -2812,8 +2815,8 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
         // A status predicted move short-circuits the strikes-first call.
         let isStatus: boolean
         if (predictedMove === MOVE_UNSET) {
-          // `gBattleMoves[0xFFFF]` is an out-of-bounds read in the C.
-          unmodelled.push('AI_CheckBadMove: gBattleMoves[0xFFFF] (MOVE_UNSET) split read at battle_ai_main.c:2076 is an out-of-bounds read in the C; treated as not STATUS')
+          // Measured on the built ROMs (struct stride 24, 2026-12-04): gBattleMoves[0xFFFF] reads
+          // split 0xF0, so it is not STATUS.
           isStatus = false
         } else {
           isStatus = deps.moveData(predictedMove)?.split === 'STATUS'

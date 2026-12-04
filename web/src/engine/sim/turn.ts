@@ -289,7 +289,6 @@ import {
 import { runBattleEvents } from './battleEvents'
 import { runLegacyPostHit, runLegacyPreHit } from './hitScripts'
 import { SOUNDPROOF_ABILITIES } from './ai/aiAbilityHelpers'
-import { recordLastUsedMoveBy } from './ai/aiHistory'
 import { getBattlerBattleMoveTargetFlags } from './moveTargetFlags'
 
 /**
@@ -1073,41 +1072,60 @@ function getUnsuppressedSlots(
 }
 
 /**
- * TestImmunityAbilities (src/battle_util.c:8953-8977) and Cmd_attackcanceler (:1093-1097).
- * Evaluates ability immunity and Prankster block for status moves.
+ * The result of TestImmunityAbilities (src/battle_util.c:8953-8977) plus the Prankster block.
+ * `dazzling` marks the Queenly Majesty family (abilities.cc:2981-2991): the block exists only because
+ * the move's effective priority is > 0, and BattleScript_DazzlingProtected sets NO move-result flag
+ * (data/battle_scripts_1.s:10134-10141), unlike the Soundproof / Radiance / Dark-Prankster scripts.
  */
-export function blocksStatusMove(
+export interface AbilityMoveBlock {
+  blocked: boolean
+  dazzling: boolean
+}
+
+/**
+ * Shared body of blocksStatusMove: evaluates ability immunity and Prankster block for a move of the
+ * given split. `blocksStatusMove` gates on STATUS first (its exported contract for the Magic Coat
+ * callers); Cmd_attackcanceler :1093-1097 applies the same check to damaging moves too.
+ */
+function evaluateAbilityMoveBlock(
   state: BattleState,
   attackerId: number,
   targetId: number,
   moveId: string,
   deps: StatusBlockDeps,
-): boolean {
+  moveSplit: 'STATUS' | 'PHYSICAL' | 'SPECIAL',
+  precomputed?: { resolvedType: string; moveView: TurnOrderMoveView },
+): AbilityMoveBlock {
+  const none: AbilityMoveBlock = { blocked: false, dazzling: false }
   const attackerBattler = state.battlers[attackerId]
-  if (!attackerBattler) return false
+  if (!attackerBattler) return none
 
   const moveData = deps.dataContext.move(moveId)
-  if (moveData?.split !== 'STATUS') return false
+  if (!moveData) return none
 
   const cTarget = moveData.target === 'USER' || moveData.target === 'ALL_BATTLERS' ? attackerId : targetId
   const targetBattler = state.battlers[cTarget]
-  if (!targetBattler) return false
+  if (!targetBattler) return none
 
-  const resolvedType =
-    (deps.damage?.moveType ? deps.damage.moveType(state, attackerId, cTarget, moveId).moveType : null) ??
-    moveData.type ??
-    'NORMAL'
+  // Cmd_attackcanceler's GET_MOVE_TYPE (:1048) already resolved the type for this action. Reusing
+  // the view's answer (bare-typed) avoids a second resolver call and, in a double with an absent
+  // partner, a resolver call that cannot build the missing battler.
+  const resolvedType = precomputed
+    ? precomputed.resolvedType.replace(/^TYPE_/, '')
+    : ((deps.damage?.moveType ? deps.damage.moveType(state, attackerId, cTarget, moveId).moveType : null) ??
+      moveData.type ??
+      'NORMAL')
 
   const attackerUnsuppressedSlots = getUnsuppressedSlots(state, attackerBattler, attackerId, deps.dataContext)
   const attackerHasMoldBreaker =
     Boolean(moveData.flags?.ignoresAbility) ||
-    computeAttackerHasMoldBreaker(attackerUnsuppressedSlots, moveId, 'STATUS', resolvedType) ||
+    computeAttackerHasMoldBreaker(attackerUnsuppressedSlots, moveId, moveSplit, resolvedType) ||
     attackerHasMoldBreakerActive(attackerBattler, deps)
 
   // Attacker-held Radiance (abilities.cc:5545-5551): APPLY_ON_ANY, blocks DARK status moves
   // on any target including the user's own (e.g. Hone Claws). Attacker cannot mold-break itself.
   if (resolvedType === 'DARK' && battlerHasAbility(attackerUnsuppressedSlots, 'ABILITY_RADIANCE', () => false)) {
-    return true
+    return { blocked: true, dazzling: false }
   }
 
   const skipImmunityScan = cTarget === attackerId || moveData.target === 'USER_OR_ALLY'
@@ -1121,7 +1139,7 @@ export function blocksStatusMove(
         if (!battler) continue
         const unsuppressedSlots = getUnsuppressedSlots(state, battler, attackerId, deps.dataContext)
         if (battlerHasAbility(unsuppressedSlots, 'ABILITY_RADIANCE', () => false)) {
-          return true
+          return { blocked: true, dazzling: false }
         }
       }
     }
@@ -1129,7 +1147,9 @@ export function blocksStatusMove(
     const targetUnsuppressedSlots = getUnsuppressedSlots(state, targetBattler, attackerId, deps.dataContext)
     let movePriority = 0
     if (!state.processingExtraAttacks) {
-      const moveView = buildMoveView(moveId, deps, state, attackerId)
+      // GetMovePriority lives inside Queenly Majesty's onImmune (abilities.cc:2981-2991), so it
+      // reads the same resolved type and the action's own priority fields.
+      const moveView = precomputed ? { ...precomputed.moveView, resolvedType } : buildMoveView(moveId, deps, state, attackerId)
       movePriority = getMovePriority(state, attackerId, moveView, cTarget)
     }
 
@@ -1137,22 +1157,22 @@ export function blocksStatusMove(
       ? weatherFromBitfield(state.field.weather).weather
       : 'NONE'
 
-    if (
-      computeIsImmune(
-        targetUnsuppressedSlots,
-        attackerUnsuppressedSlots,
-        {
-          moveType: resolvedType,
-          declaredMoveType: moveData.type ?? 'NORMAL',
-          moveFlags: moveData.flags ?? {},
-          moveSplit: 'STATUS',
-          weather,
-          movePriority,
-        },
-        attackerHasMoldBreaker,
-      )
-    ) {
-      return true
+    const immunityInputs = {
+      moveType: resolvedType,
+      declaredMoveType: moveData.type ?? 'NORMAL',
+      moveFlags: moveData.flags ?? {},
+      moveSplit,
+      weather,
+    }
+
+    if (computeIsImmune(targetUnsuppressedSlots, attackerUnsuppressedSlots, { ...immunityInputs, movePriority }, attackerHasMoldBreaker)) {
+      // The Dazzling check: the SAME immunity scan with priority 0 does not block (abilities.cc:2981-2991).
+      // Prankster is a separate path below and never reaches this branch.
+      const blockedWithoutPriority =
+        movePriority > 0
+          ? computeIsImmune(targetUnsuppressedSlots, attackerUnsuppressedSlots, { ...immunityInputs, movePriority: 0 }, attackerHasMoldBreaker)
+          : true
+      return { blocked: true, dazzling: movePriority > 0 && !blockedWithoutPriority }
     }
   }
 
@@ -1173,10 +1193,26 @@ export function blocksStatusMove(
     targetHasMagicBounce
 
   if (!isMagicBounceExempt && blocksPrankster(state, moveId, attackerId, cTarget, true, deps)) {
-    return true
+    return { blocked: true, dazzling: false }
   }
 
-  return false
+  return none
+}
+
+/**
+ * TestImmunityAbilities (src/battle_util.c:8953-8977) and Cmd_attackcanceler (:1093-1097).
+ * Evaluates ability immunity and Prankster block for status moves.
+ */
+export function blocksStatusMove(
+  state: BattleState,
+  attackerId: number,
+  targetId: number,
+  moveId: string,
+  deps: StatusBlockDeps,
+): boolean {
+  const moveData = deps.dataContext.move(moveId)
+  if (moveData?.split !== 'STATUS') return false
+  return evaluateAbilityMoveBlock(state, attackerId, targetId, moveId, deps, 'STATUS').blocked
 }
 
 /**
@@ -3097,11 +3133,44 @@ export function executeAction(
             deps.dataContext.move(performedMove.id),
             cancelFainted,
           )
-    // Every canceller script jumps to BattleScript_MoveEnd (the list above), whose `moveendall`
-    // (data/battle_scripts_1.s:2883-2885) walks Cmd_moveend through case 21 and runs
-    // `RecordLastUsedMoveBy(gBattlerAttacker, gCurrentMove)` (battle_script_commands.c:4820).
-    // This branch returns before runMoveEnd, so record it here; it is the action's only write.
-    recordLastUsedMoveBy(state, battlerId, performedMove.id)
+    // Every canceller script jumps to BattleScript_MoveEnd, whose `moveendall` (data/battle_scripts_1.s:
+    // 2883-2885) walks Cmd_moveend through cases 9/17/18/21/30. OBEYS is clear for every canceller (each
+    // returns before battle_script_commands.c:1146), so obeys=false: case 17 writes lastMove/lastResultingMove
+    // = 0xFFFF (:4760-4767), suppresses Mirror Move (:4775) and the landed-move write, and case 9's Choice
+    // lock is gated off (:4550). Result flags come from the script each branch jumped to:
+    // - POWDER (data/battle_scripts_1.s:8722) and POWDER_STATUS (:8788) set MOVE_RESULT_FAILED and run
+    //   attackstring (:8708, :8772),
+    // - QUICK_GUARD's BattleScript_ButItFailed sets MOVE_RESULT_FAILED (:5945) with no attackstring,
+    // - TRUANT sets only MOVE_RESULT_MISSED (battle_util.c CANCELLER_TRUANT), so moveFailed is false while
+    //   noEffect is true (MOVE_RESULT_NO_EFFECT includes MISSED, include/constants/battle.h:389). Its script
+    //   ends in `moveendto MOVEEND_NEXT_TARGET` (:10678-10688), stopping before case 21 and case 30.
+    // - Every other canceller script sets neither flag.
+    // BIDE has two meanings (attackCanceller.ts CANCELLER_BIDE): BattleScript_BideStoringEnergy (:7511-7514)
+    // is a normal cancel; BattleScript_BideNoEnergyToAttack (:7540-7546) re-runs attackcanceler (OBEYS set)
+    // and then ButItFailed, so obeys=true with moveFailed+noEffect and no attackstring. STATUS2_BIDE is zero
+    // only after the latter.
+    const bideNoEnergy = cancelResult.cancelledBy === 'BIDE' && !hasFlag(attackerBattler.mon.status2, STATUS2_BIDE)
+    const setsFailedFlag =
+      cancelResult.cancelledBy === 'POWDER' ||
+      cancelResult.cancelledBy === 'POWDER_STATUS' ||
+      cancelResult.cancelledBy === 'QUICK_GUARD'
+    runMoveEndBookkeeping({
+      state,
+      attackerId: battlerId,
+      // CANCELLER_CONFUSED sets gBattlerTarget = gBattlerAttacker (battle_util.c), so a self-hit's
+      // case 17/18 target is the attacker itself.
+      targetId: cancelResult.cancelledBy === 'CONFUSION' ? battlerId : targetId,
+      currentMoveId: performedMove.id,
+      chosenMoveId: performedMove.id,
+      deps,
+      noEffect: setsFailedFlag || cancelResult.cancelledBy === 'TRUANT' || bideNoEnergy,
+      moveFailed: setsFailedFlag || bideNoEnergy,
+      obeys: bideNoEnergy,
+      attackStringPrinted: cancelResult.cancelledBy === 'POWDER' || cancelResult.cancelledBy === 'POWDER_STATUS',
+      recordLastUsedMove: cancelResult.cancelledBy !== 'TRUANT',
+      clearBits: cancelResult.cancelledBy !== 'TRUANT',
+      fainted: cancelFainted,
+    })
     return {
       turnOrderIndex: index,
       battlerId,
@@ -3139,7 +3208,7 @@ export function executeAction(
     currentMove: TurnOrderMoveView,
     chosenMove: TurnOrderMoveView,
     currentTargetId: number | null,
-    _isCalledJump: boolean,
+    isCalledJump: boolean,
   ): ActionOutcome => {
     let currentChosenMoveId = chosenMove.id
     const moveData = deps.dataContext.move(currentMove.id)
@@ -3147,10 +3216,19 @@ export function executeAction(
 
     // Cmd_attackcanceler: AbilityBattleEffects(ABILITYEFFECT_MOVES_BLOCK, ...) (src/battle_script_commands.c:1093-1097)
     if (currentMove.split === 'STATUS' && currentTargetId !== null) {
-      if (blocksStatusMove(state, battlerId, currentTargetId, currentMove.id, deps)) {
+      const block = evaluateAbilityMoveBlock(state, battlerId, currentTargetId, currentMove.id, deps, 'STATUS', {
+        resolvedType: currentMove.resolvedType,
+        moveView: currentMove,
+      })
+      if (block.blocked) {
         performPpDeduct()
         cancelMultiTurnMoves(attackerBattler, state)
         attackerBattler.round.attackCancelled = true
+        // :1093 is before OBEYS (:1146). A called move re-runs attackcanceler with OBEYS already set by
+        // the outer move; a top-level or extra attack has it clear.
+        // moveFailed/noEffect: SoundproofProtected / RadianceProtected set MOVE_RESULT_DOESNT_AFFECT_FOE
+        // (data/battle_scripts_1.s:10122, :10130), DarkTypePreventsPrankster sets MOVE_RESULT_NO_EFFECT
+        // (:11396), but DazzlingProtected sets none (:10134-10141).
         runMoveEndBookkeeping({
           state,
           attackerId: battlerId,
@@ -3158,9 +3236,9 @@ export function executeAction(
           currentMoveId: currentMove.id,
           chosenMoveId: currentChosenMoveId,
           deps,
-          noEffect: true,
-          moveFailed: true,
-          obeys: true,
+          noEffect: !block.dazzling,
+          moveFailed: !block.dazzling,
+          obeys: isCalledJump,
           fainted: [],
         })
         return {
@@ -3177,6 +3255,53 @@ export function executeAction(
           confusionSelfHitDamage: null,
           statChanges: null,
           statusApplied: null,
+          unmodelled,
+          fainted: [],
+        }
+      }
+    }
+
+    // The same ABILITYEFFECT_MOVES_BLOCK check applies to damaging moves: it runs at :1093, before the
+    // PP-less check and before the accuracy roll, so a blocked move draws no accuracy or secondary RNG.
+    // A spread move's passes defer their tail accounting, so leave those on the existing path (reported
+    // in REPORT.md).
+    if (currentMove.split !== 'STATUS' && currentTargetId !== null && !spreadDeferTail) {
+      const block = evaluateAbilityMoveBlock(state, battlerId, currentTargetId, currentMove.id, deps, currentMove.split, {
+        resolvedType: currentMove.resolvedType,
+        moveView: currentMove,
+      })
+      if (block.blocked) {
+        performPpDeduct()
+        cancelMultiTurnMoves(attackerBattler, state)
+        attackerBattler.round.attackCancelled = true
+        // Cases 0-8 still run in the C; the on-hit defender pass is case 5.
+        const blockDispatch = dispatchDefenderMoveEnd(currentTargetId, currentMove.id, currentChosenMoveId, moveData, [])
+        runMoveEndBookkeeping({
+          state,
+          attackerId: battlerId,
+          targetId: currentTargetId,
+          currentMoveId: currentMove.id,
+          chosenMoveId: currentChosenMoveId,
+          deps,
+          noEffect: !block.dazzling,
+          moveFailed: !block.dazzling,
+          obeys: isCalledJump,
+          fainted: [],
+        })
+        return {
+          turnOrderIndex: index,
+          battlerId,
+          action: actionKind,
+          skippedBecauseFainted: false,
+          battleOver: false,
+          missed: false,
+          targetId: currentTargetId,
+          targetDamage: 0,
+          attackerDamage: null,
+          cancelledBy: null,
+          confusionSelfHitDamage: null,
+          statChanges: blockDispatch.statChanges.length > 0 ? blockDispatch.statChanges : null,
+          statusApplied: blockDispatch.statusApplied,
           unmodelled,
           fainted: [],
         }
@@ -4652,12 +4777,12 @@ export function executeAction(
         deps,
         unmodelled,
         fainted: preFainted,
-        part: spreadDeferTail && !perHitResolution && !_isCalledJump ? 'SPREAD_PASS' : 'FULL',
-        ...(spreadDeferTail && !perHitResolution && !_isCalledJump && spreadChangedItems
+        part: spreadDeferTail && !perHitResolution && !isCalledJump ? 'SPREAD_PASS' : 'FULL',
+        ...(spreadDeferTail && !perHitResolution && !isCalledJump && spreadChangedItems
           ? { changedItems: spreadChangedItems }
           : {}),
       })
-      if (spreadDeferTail && !perHitResolution && !_isCalledJump && spreadChangedItems) {
+      if (spreadDeferTail && !perHitResolution && !isCalledJump && spreadChangedItems) {
         // An absorbed pass is a MOVE_RESULT_DOESNT_AFFECT_FOE pass: it still sums gHpDealt (0) and is the last pass if the
         // spread loop stops after it.
         spreadTail = {
@@ -5009,7 +5134,7 @@ export function executeAction(
     // cases 19-30 after its last hit (MoveEndContext.part); a spread move walks cases 0-18 plus case 20 per target and cases
     // 22-30 once after the last pass ('SPREAD_PASS' / 'SPREAD_TAIL'). A spread move that is also multi-hit keeps the per-hit
     // path: the tail is not deferred for it (perHitResolution keeps 'FIRST' / 'SECOND').
-    const deferSpreadTail = spreadDeferTail && !perHitResolution && !_isCalledJump && spreadChangedItems !== null
+    const deferSpreadTail = spreadDeferTail && !perHitResolution && !isCalledJump && spreadChangedItems !== null
     const moveEndOutcome = runMoveEnd({
       state,
       attackerId: battlerId,

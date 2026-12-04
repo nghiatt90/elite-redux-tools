@@ -242,7 +242,10 @@ describe('Cycle 150ibcd2 - MOVEEND_DANCER copies (battle_script_commands.c:4854-
     }
     const s = battle(
       [
-        { moves: slot('MOVE_HYPER_VOICE'), pp: [10, 0, 0, 0] },
+        // Parroting has Soundproof's onImmune (abilities.cc:6881) and is breakable (:6886), so a
+        // blocker without Mold Breaker would stop the original Hyper Voice before onCopyMove runs.
+        // The attacker's Mold Breaker lets the sound move land so this still exercises the copy.
+        { moves: slot('MOVE_HYPER_VOICE'), pp: [10, 0, 0, 0], abilities: hasAbility('ABILITY_MOLD_BREAKER') },
         { abilities: hasAbility('ABILITY_PARROTING') },
       ],
       countingRng(),

@@ -6877,6 +6877,11 @@ export interface MoveEndBookkeepingContext {
    * miss (MOVE_RESULT_MISSED) or a Protect block is NOT this. */
   moveFailed?: boolean
   obeys?: boolean
+  /** HITMARKER_ATTACKSTRING_PRINTED, battle_script_commands.c:4739. Case 17 writes gLastPrintedMoves and the
+   * global gLastUsedMove only when it is set; usedMoves (:4738) is written regardless. Default true. A
+   * cancelled move sets it only for the two scripts that still run attackstring: POWDER and POWDER_STATUS
+   * (data/battle_scripts_1.s:8707-8709, :8771-8774). */
+  attackStringPrinted?: boolean
   fainted?: number[]
   /** Run Case 30 (MOVEEND_CLEAR_BITS) here. runMoveEnd passes false: it runs Case 30 itself, after cases 19-29 that read these bits. Default true (paths that skip the rest of the ladder). */
   clearBits?: boolean
@@ -6912,8 +6917,9 @@ export interface MoveEndBookkeepingContext {
  * exactly as the C orders it; endTurn.ts's ENDTURN_SLOW_START decrements it.
  *
  * Applicability notes:
- * - HITMARKER_OBEYS (:1133-1146) can only be clear when a disobedience roll fires; the sim does not model
- *   disobedience, so `obeys` is true on every path (same simplification runMoveEndBookkeeping documents).
+ * - HITMARKER_OBEYS (:1133-1146) gates this case's write block. It is clear for a cancelled move (every
+ *   canceller returns before :1146) and set for a move that obeyed; `obeys` carries that answer here.
+ *   Disobedience is still not modelled, so every non-cancelled path passes true.
  * - `gBattlerAttacker == GetTurnBattler()` holds for every sim action: the turn loop only runs the attacker's
  *   own action and extra attacks are dispatched with processingExtraAttacks set (already excluded above).
  * - `confusionSelfDmg` is attacker.round.confusionSelfDmg (attackCanceller.ts:603), which is only ever set by
@@ -6924,6 +6930,7 @@ function applyMoveEndChoiceMove(
   attackerId: number,
   chosenMoveId: string,
   moveFailed: boolean,
+  obeys: boolean,
   deps: { dataContext: TurnLoopDeps['dataContext']; grounding: GroundingContext },
 ): void {
   const attacker = state.battlers[attackerId]
@@ -6939,7 +6946,9 @@ function applyMoveEndChoiceMove(
     effect === 'EFFECT_RAMPAGE' &&
     battlerHasSimAbility(state, attacker, 'ABILITY_DISCIPLINE', false, attackerId, false, deps.dataContext)
 
+  // :4550 -- `gHitMarker & HITMARKER_OBEYS` gates the whole write block, Discipline counter included.
   if (
+    obeys &&
     chosenMoveId !== 'MOVE_STRUGGLE' &&
     chosenMoveId !== MOVE_UNSET && // the C's 0xFFFF sentinel; its gBattleMoves[gChosenMove] read is UB and the tail would null it anyway
     !state.processingExtraAttacks &&
@@ -6976,8 +6985,9 @@ function applyMoveEndChoiceMove(
  * running these cases for hits, misses, status moves, protected/absorbed hits, etc.
  *
  * Conditions from C:
- * - `HITMARKER_OBEYS` (:4748, 4760, 4775): set in Cmd_attackcanceler (:1146). In the sim,
- *   all moves reaching this function passed attack cancellers and obeyed (obeys = true).
+ * - `HITMARKER_OBEYS` (:4748, 4760, 4775): set in Cmd_attackcanceler (:1146). Every canceller returns before
+ *   that line, so a cancelled move has it clear and `obeys=false` writes lastMove/lastResultingMove = 0xFFFF,
+ *   suppresses Mirror Move and the landed-move write, and (via applyMoveEndChoiceMove) the Choice lock.
  * - `MOVE_RESULT_NO_EFFECT` (:4760, 4776, 4938): defined as (MOVE_RESULT_MISSED |
  *   MOVE_RESULT_DOESNT_AFFECT_FOE | MOVE_RESULT_FAILED) in include/constants/battle.h:389.
  *   Derived as true on misses, failures, protect blocks, type immunities, or absorbing abilities.
@@ -6988,6 +6998,7 @@ function applyMoveEndChoiceMove(
  * - `!(gAbsentBattlerFlags & gBitTable[attacker]) && !(field_91 & gBitTable[attacker])` (:4746, 4774).
  * - `originallyUsedMove` (:4318-4321): if gChosenMove == 0xFFFF, originallyUsedMove = 0 (MOVE_NONE).
  *   Checked for EFFECT_BATON_PASS / EFFECT_HEALING_WISH (:4747) and FLAG_MIRROR_MOVE_AFFECTED (:4775).
+ * - `HITMARKER_ATTACKSTRING_PRINTED` (:4739): gates gLastPrintedMoves and gLastUsedMove in case 17 only.
  */
 export function runMoveEndBookkeeping(ctx: MoveEndBookkeepingContext): void {
   const {
@@ -7000,6 +7011,7 @@ export function runMoveEndBookkeeping(ctx: MoveEndBookkeepingContext): void {
     noEffect,
     moveFailed = false,
     obeys = true,
+    attackStringPrinted = true,
     fainted = [],
   } = ctx
 
@@ -7010,7 +7022,7 @@ export function runMoveEndBookkeeping(ctx: MoveEndBookkeepingContext): void {
   // 0. Case 9: MOVEEND_CHOICE_MOVE (battle_script_commands.c:4547-4568). Executed here, not at the case-9
   // slot inside runMoveEnd, because every sim path that reaches cases 17/18/30 passed case 9 in the C (status
   // moves, protect blocks, Magic Coat, called moves), and no case 10-16 writes choicedMove or the moveset.
-  applyMoveEndChoiceMove(state, attackerId, chosenMoveId, moveFailed, deps)
+  applyMoveEndChoiceMove(state, attackerId, chosenMoveId, moveFailed, obeys, deps)
 
   // originallyUsedMove (src/battle_script_commands.c:4318-4321):
   // if (gChosenMove == 0xFFFF) originallyUsedMove = 0; else originallyUsedMove = gChosenMove;
@@ -7039,9 +7051,10 @@ export function runMoveEndBookkeeping(ctx: MoveEndBookkeepingContext): void {
       if (movePos >= 0 && movePos < 4) {
         attacker.volatiles.usedMoves |= 1 << movePos
       }
-      attacker.lastPrintedMove = chosenMoveId
+      // :4739-4743 -- gLastPrintedMoves is inside the ATTACKSTRING_PRINTED gate; usedMoves above is not.
+      if (attackStringPrinted) attacker.lastPrintedMove = chosenMoveId
     }
-    state.lastUsedMove = currentMoveId
+    if (attackStringPrinted) state.lastUsedMove = currentMoveId
   }
 
   const isBatonPassOrHealingWish =
