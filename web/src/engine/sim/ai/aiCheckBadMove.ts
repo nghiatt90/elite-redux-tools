@@ -108,10 +108,7 @@
 //   - `IsTrickRoomActive`'s `getMonotypeChampType() == TYPE_FLYING/NORMAL`
 //     extensions (a Monotype-challenge-format concept, not modelled anywhere)
 //     are dropped; only the plain `STATUS_FIELD_TRICK_ROOM` flag is checked.
-//   - `AI_DATA->predictedMoves` (EFFECT_SPITE/MIMIC, EFFECT_ME_FIRST,
-//     EFFECT_INSTRUCT, EFFECT_SUCKER_PUNCH, EFFECT_SEMI_INVULNERABLE) reuses
-//     part 1's own gap: always MOVE_NONE (no prediction), which is the C's
-//     own "no prediction" branch, not an invented substitute.
+//   - `AI_DATA->predictedMoves[battlerDef]` is `defender.lastMove` (`battle_ai_main.c:218`).
 //   - `CanBattlerGetOrLoseItem`'s species-locked-item exclusions (Genesect+
 //     Drive, Silvally+Memory, Arceus+Plate) are ported directly (cheap,
 //     3 species checks); `IsItemNegated` is ported for CanFling as the
@@ -204,6 +201,7 @@ import {
   WEATHER_HAIL_ANY,
   WEATHER_FOG_ANY,
   PARTY_SIZE,
+  MOVE_UNSET,
 } from '../constants'
 import {
   defAbility,
@@ -1097,6 +1095,12 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
   const defender = state.battlers[battlerDef]
   if (!attacker || !defender) return { score, unmodelled }
 
+  // :499 -- `u16 predictedMove = AI_DATA->predictedMoves[battlerDef]`, which is
+  // `gLastMoves[battlerDef]` (:218). Sim equivalent: `defender.lastMove`.
+  // `null` is the C's 0 (MOVE_NONE); `MOVE_UNSET` is the C's 0xFFFF (which is
+  // NOT MOVE_NONE); anything else is a move id.
+  const predictedMove = defender.lastMove
+
   const move = deps.moveData(moveId)
   const effect = move?.effect ?? null
   const atkMoldBreaker = deps.grounding.attackerHasMoldBreaker
@@ -1696,15 +1700,35 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       break
     case 'EFFECT_COUNTER':
     case 'EFFECT_MIRROR_COAT': {
+      // :1108-1114 (Counter) / :1115-1121 (Mirror Coat).
       const incapacitated = isBattlerIncapacitated(defender, deps) || hasFlag(defender.mon.status2, STATUS2_CONFUSION)
-      if (incapacitated) score -= 1
-      // AI_DATA->predictedMoves has no equivalent anywhere in state.ts's
-      // BattleHistoryState (grepped: no `predictedMoves` field exists) --
-      // treated as MOVE_NONE (no prediction), which is the C's own "no
-      // prediction" branch, not a substitute value invented for this port.
-      const predictedMove: string | null = null
-      unmodelled.push('AI_CheckBadMove: AI_DATA->predictedMoves has no equivalent anywhere in state.ts; treated as MOVE_NONE (no prediction)')
-      if (!predictedMove) score -= 10
+      if (incapacitated) score -= 1 // `score--`
+      // `predictedMove == MOVE_NONE || GetBattleMoveSplit(predictedMove) ==
+      // SPLIT_STATUS || (GetBattleMoveSplit(predictedMove) == SPLIT_SPECIAL &&
+      // B_USE_COUNTER_MIRROR_COAT_RIGHT) || DoesSubstituteBlockMove(battlerAtk,
+      // BATTLE_PARTNER(battlerDef), predictedMove, moveType)`.
+      // B_USE_COUNTER_MIRROR_COAT_RIGHT is TRUE (battle_config.h:184), so
+      // Counter punishes a predicted SPECIAL move and Mirror Coat a PHYSICAL one.
+      // The substitute tested is the DEFENDER'S PARTNER's.
+      if (predictedMove === null) {
+        score -= 10
+      } else {
+        let splitBlocks: boolean
+        if (predictedMove === MOVE_UNSET) {
+          // `gBattleMoves[0xFFFF]` is an out-of-bounds read in the C.
+          unmodelled.push('AI_CheckBadMove: gBattleMoves[0xFFFF] (MOVE_UNSET) split read in battle_ai_main.c:1110/:1117 is an out-of-bounds read in the C; treated as neither STATUS nor the countered split')
+          splitBlocks = false
+        } else {
+          const predictedSplit = deps.moveData(predictedMove)?.split ?? null
+          splitBlocks = predictedSplit === 'STATUS'
+            || (effect === 'EFFECT_COUNTER' ? predictedSplit === 'SPECIAL' : predictedSplit === 'PHYSICAL')
+        }
+        const defPartner = state.battlers[battlePartner(battlerDef)]
+        const subBlocks = !splitBlocks
+          && !!defPartner
+          && doesSubstituteBlockMove(state, deps, attacker, defPartner, predictedMove === MOVE_UNSET ? undefined : deps.moveData(predictedMove), unmodelled)
+        if (splitBlocks || subBlocks) score -= 10
+      }
       break
     }
     case 'EFFECT_ROAR':
@@ -1797,9 +1821,10 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       if (timer === 0 && !mentalHerbBlocks && !partnerRepeats) {
         const goesFirst = getWhoStrikesFirst(state, battlerAtk, battlerDef, [null, null, null, null], true, deps.turnOrder, deps.statStageRatios) === 0
         if (goesFirst) {
-          if (defender.lastMove === null) score -= 10
-        } else {
-          unmodelled.push('AI_CheckBadMove: AI_DATA->predictedMoves has no equivalent anywhere in state.ts; treated as MOVE_NONE (no prediction)')
+          // :1195 / :1208 -- `gLastMoves[battlerDef] == MOVE_NONE || gLastMoves[battlerDef] == 0xFFFF`.
+          if (defender.lastMove === null || defender.lastMove === MOVE_UNSET) score -= 10
+        } else if (predictedMove === null) {
+          // :1196 / :1209 -- `else if (predictedMove == MOVE_NONE)`.
           score -= 10
         }
       } else {
@@ -2112,9 +2137,17 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       break
     case 'EFFECT_COPYCAT':
     case 'EFFECT_MIRROR_MOVE': {
-      unmodelled.push("AI_CheckBadMove: AI_DATA->predictedMoves has no equivalent anywhere in state.ts; treated as MOVE_NONE (no prediction), so this recurses into AI_CheckBadMove with no move data -- the C's own MOVE_NONE default-path branch, not an invented substitute")
-      const r = aiCheckBadMove(state, battlerAtk, battlerDef, 'MOVE_NONE', score, deps)
-      return { score: r.score, unmodelled: [...unmodelled, ...r.unmodelled] }
+      // :1469-1470 -- `return AI_CheckBadMove(battlerAtk, battlerDef, predictedMove, score);`.
+      // The same predictedMove recurses, so a predicted Copycat/Mirror Move/Me
+      // First would recurse forever (as the C does); refuse instead.
+      const predictedEffect = predictedMove === null || predictedMove === MOVE_UNSET ? null : deps.moveData(predictedMove)?.effect ?? null
+      if (predictedEffect === 'EFFECT_COPYCAT' || predictedEffect === 'EFFECT_MIRROR_MOVE' || predictedEffect === 'EFFECT_ME_FIRST') {
+        unmodelled.push(`EFFECT_COPYCAT/EFFECT_MIRROR_MOVE (battle_ai_main.c:1470): predictedMove (${predictedMove}) is itself ${predictedEffect}; recursing into AI_CheckBadMove would never terminate (a real infinite loop in the C too)`)
+        break
+      }
+      const r = aiCheckBadMove(state, battlerAtk, battlerDef, predictedMove ?? 'MOVE_NONE', score, deps)
+      unmodelled.push(...r.unmodelled)
+      return { score: r.score, unmodelled }
     }
     case 'EFFECT_FLOWER_SHIELD': {
       // battle_ai_main.c:1471-1473. `isDoubleBattle` is IsValidDoubleBattle(battlerAtk) (:497).
@@ -2236,11 +2269,12 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
     }
     case 'EFFECT_SPITE':
     case 'EFFECT_MIMIC': {
+      // :1561-1569 -- `GetWhoStrikesFirst(...) == 0` -> `gLastMoves[battlerDef] ==
+      // MOVE_NONE || == 0xFFFF`; else `predictedMove == MOVE_NONE` (same value).
       const attackerGoesFirst = getWhoStrikesFirst(state, battlerAtk, battlerDef, [null, null, null, null], true, deps.turnOrder, deps.statStageRatios) === 0
       if (attackerGoesFirst) {
-        if (defender.lastMove === null) score -= 10
-      } else {
-        unmodelled.push('AI_CheckBadMove: AI_DATA->predictedMoves has no equivalent anywhere in state.ts; treated as MOVE_NONE (no prediction), so this always scores -10 when the opponent goes first')
+        if (defender.lastMove === null || defender.lastMove === MOVE_UNSET) score -= 10
+      } else if (predictedMove === null) {
         score -= 10
       }
       break
@@ -2384,7 +2418,18 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       break
     }
     case 'EFFECT_SEMI_INVULNERABLE':
-      unmodelled.push("AI_CheckBadMove: AI_DATA->predictedMoves is always MOVE_NONE, so the \"opponent will use its own semi-invulnerable move\" branch (:1715-1717) never fires")
+      // :1714-1717 -- `predictedMove != MOVE_NONE && GetWhoStrikesFirst(...) == 1 &&
+      // gBattleMoves[predictedMove].effect == EFFECT_SEMI_INVULNERABLE`.
+      // The strikes-first call is second, so it draws RNG on a speed tie before
+      // the effect read.
+      if (predictedMove !== null && getWhoStrikesFirst(state, battlerAtk, battlerDef, [null, null, null, null], true, deps.turnOrder, deps.statStageRatios) === 1) {
+        if (predictedMove === MOVE_UNSET) {
+          // `gBattleMoves[0xFFFF]` is an out-of-bounds read in the C.
+          unmodelled.push('AI_CheckBadMove: gBattleMoves[0xFFFF] (MOVE_UNSET) effect read at battle_ai_main.c:1716 is an out-of-bounds read in the C; treated as not EFFECT_SEMI_INVULNERABLE')
+        } else if (deps.moveData(predictedMove)?.effect === 'EFFECT_SEMI_INVULNERABLE') {
+          score -= 10 // Don't Fly/Dig/etc if opponent is going to Fly/Dig/etc after you.
+        }
+      }
       if (moveId === 'MOVE_FLY' || moveId === 'MOVE_BOUNCE') {
         unmodelled.push('AI_CheckBadMove: BattlerWillFaintFromWeather has no port (BattlerAffectedBySandstorm/Hail are not ported); treated as false')
       }
@@ -2549,13 +2594,27 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       }
       break
     }
-    case 'EFFECT_ME_FIRST':
-      // AI_DATA->predictedMoves is always MOVE_NONE (no prediction) -- the
-      // "predicted move known" branch (:1867-1871) is unreachable; only the
-      // "target is predicted to switch" else always fires.
-      unmodelled.push('AI_CheckBadMove: AI_DATA->predictedMoves has no equivalent anywhere in state.ts; treated as MOVE_NONE, so EFFECT_ME_FIRST always scores -10')
-      score -= 10
+    case 'EFFECT_ME_FIRST': {
+      // :1865-1874 -- predictedMove != MOVE_NONE: strikes-first 1 -> -10, else
+      // recurse into AI_CheckBadMove on the predicted move. NONE -> -10.
+      if (predictedMove !== null) {
+        if (getWhoStrikesFirst(state, battlerAtk, battlerDef, [null, null, null, null], true, deps.turnOrder, deps.statStageRatios) === 1) {
+          score -= 10 // Target is predicted to go first, Me First will fail.
+        } else {
+          const predictedEffect = predictedMove === MOVE_UNSET ? null : deps.moveData(predictedMove)?.effect ?? null
+          if (predictedEffect === 'EFFECT_COPYCAT' || predictedEffect === 'EFFECT_MIRROR_MOVE' || predictedEffect === 'EFFECT_ME_FIRST') {
+            unmodelled.push(`EFFECT_ME_FIRST (battle_ai_main.c:1870): predictedMove (${predictedMove}) is itself ${predictedEffect}; recursing into AI_CheckBadMove would never terminate (a real infinite loop in the C too)`)
+            break
+          }
+          const r = aiCheckBadMove(state, battlerAtk, battlerDef, predictedMove, score, deps)
+          unmodelled.push(...r.unmodelled)
+          return { score: r.score, unmodelled }
+        }
+      } else {
+        score -= 10 // Target is predicted to switch most likely.
+      }
       break
+    }
     case 'EFFECT_NATURAL_GIFT':
       unmodelled.push("AI_CheckBadMove: ItemId_GetPocket is approximated via a berry-name substring check (same as part 1's EFFECT_STUFF_CHEEKS), not a real pocket lookup")
       if (selfAbility(state, deps, attacker, 'ABILITY_KLUTZ') || !looksLikeBerry(attacker.mon.itemId)) score -= 10
@@ -2703,13 +2762,10 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       break
     case 'EFFECT_INSTRUCT': {
       const opponentGoesFirst = getWhoStrikesFirst(state, battlerAtk, battlerDef, [null, null, null, null], true, deps.turnOrder, deps.statStageRatios) === 1
-      let instructedMove: string | null
-      if (opponentGoesFirst) {
-        unmodelled.push('AI_CheckBadMove: AI_DATA->predictedMoves has no equivalent anywhere in state.ts; treated as MOVE_NONE (no prediction)')
-        instructedMove = null
-      } else {
-        instructedMove = defender.lastMove
-      }
+      // :2038-2041 -- `if (GetWhoStrikesFirst(...) == 1) instructedMove = predictedMove;
+      // else instructedMove = gLastMoves[battlerDef];` -- both are defender.lastMove.
+      // Keep the strikes-first call ahead of the read (it draws RNG on a tie).
+      const instructedMove: string | null = opponentGoesFirst ? predictedMove : defender.lastMove
 
       if (
         instructedMove === null ||
@@ -2742,7 +2798,22 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       score -= 10
       break
     case 'EFFECT_SUCKER_PUNCH':
-      unmodelled.push("AI_CheckBadMove: AI_DATA->predictedMoves is always MOVE_NONE, so EFFECT_SUCKER_PUNCH's whole scoring body (:2073-2078, an RNG draw plus a strikes-first check) is unreachable and never applies a penalty")
+      // :2072-2079 -- only when predictedMove != MOVE_NONE.
+      if (predictedMove !== null) {
+        // `if (Random() % 100 < 50) score -= 5;`
+        if (state.rng.random16() % 100 < 50) score -= 5
+        // `if (IS_MOVE_STATUS(predictedMove) || GetWhoStrikesFirst(...) == 1) score -= 10;`
+        // A status predicted move short-circuits the strikes-first call.
+        let isStatus: boolean
+        if (predictedMove === MOVE_UNSET) {
+          // `gBattleMoves[0xFFFF]` is an out-of-bounds read in the C.
+          unmodelled.push('AI_CheckBadMove: gBattleMoves[0xFFFF] (MOVE_UNSET) split read at battle_ai_main.c:2076 is an out-of-bounds read in the C; treated as not STATUS')
+          isStatus = false
+        } else {
+          isStatus = deps.moveData(predictedMove)?.split === 'STATUS'
+        }
+        if (isStatus || getWhoStrikesFirst(state, battlerAtk, battlerDef, [null, null, null, null], true, deps.turnOrder, deps.statStageRatios) === 1) score -= 10
+      }
       break
     case 'EFFECT_TAILWIND':
       if (

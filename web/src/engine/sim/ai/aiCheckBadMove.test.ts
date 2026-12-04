@@ -775,11 +775,11 @@ describe('cycle17 (part 2) -- case-by-case coverage', () => {
     expect(check(s, 'MOVE_AFTER_YOU').score).toBe(90)
   })
 
-  it('EFFECT_SUCKER_PUNCH is gapped unreachable (predictedMove always MOVE_NONE) and never penalised', () => {
+  it('EFFECT_SUCKER_PUNCH: no predicted move (fresh state lastMove null) means no draw and no penalty (battle_ai_main.c:2073)', () => {
     const s = state()
     const r = check(s, 'MOVE_SUCKER_PUNCH')
     expect(r.score).toBe(100)
-    expect(r.unmodelled.some((u) => u.includes('EFFECT_SUCKER_PUNCH'))).toBe(true)
+    expect(r.unmodelled.some((u) => u.includes('EFFECT_SUCKER_PUNCH'))).toBe(false)
   })
 
   it('EFFECT_TAILWIND: -10 when Tailwind is already up on the attacker\'s side', () => {
@@ -874,11 +874,10 @@ describe('cycle17 (part 2) -- case-by-case coverage', () => {
     expect(check(s, 'MOVE_CONVERSION').score).toBe(90)
   })
 
-  it('EFFECT_COPYCAT/EFFECT_MIRROR_MOVE recurse with predictedMove always MOVE_NONE, matching the C\'s own no-prediction default path (no score change)', () => {
+  it('EFFECT_COPYCAT/EFFECT_MIRROR_MOVE recurse with the predicted move (:1469-1470); a fresh state has no last move so MOVE_NONE recursion leaves the score unchanged', () => {
     const s = state()
     const r = check(s, eff('EFFECT_COPYCAT'))
     expect(r.score).toBe(100)
-    expect(r.unmodelled.some((u) => u.includes('recurses into AI_CheckBadMove'))).toBe(true)
   })
 
   it('EFFECT_DESTINY_BOND: -10 while already active on the target', () => {
@@ -1007,7 +1006,7 @@ describe('cycle17 (part 2) -- case-by-case coverage', () => {
     expect(check(s, 'MOVE_INGRAIN').score).toBe(90)
   })
 
-  it('EFFECT_INSTRUCT: -10 by default (no last move revealed, and predictedMove is always MOVE_NONE, so both strikes-first branches give an unusable instructedMove)', () => {
+  it('EFFECT_INSTRUCT: -10 by default (no last move revealed, so both strikes-first branches -- predictedMove or gLastMoves, both defender.lastMove -- give an unusable instructedMove)', () => {
     const s = state()
     expect(check(s, 'MOVE_INSTRUCT').score).toBe(90)
   })
@@ -1041,11 +1040,10 @@ describe('cycle17 (part 2) -- case-by-case coverage', () => {
     expect(check(s, 'MOVE_MAGIC_COAT').score).toBe(90)
   })
 
-  it('EFFECT_ME_FIRST always scores -10 (predictedMove is always MOVE_NONE)', () => {
+  it('EFFECT_ME_FIRST: -10 when there is no predicted move (:1873-1874)', () => {
     const s = state()
     const r = check(s, 'MOVE_ME_FIRST')
     expect(r.score).toBe(90)
-    expect(r.unmodelled.some((u) => u.includes('EFFECT_ME_FIRST'))).toBe(true)
   })
 
   it('EFFECT_MEMENTO: -10 with no usable party mons', () => {
@@ -1053,7 +1051,7 @@ describe('cycle17 (part 2) -- case-by-case coverage', () => {
     expect(check(s, 'MOVE_MEMENTO').score).toBe(90)
   })
 
-  it('EFFECT_MIMIC/EFFECT_SPITE: -10 by default (a fresh state has no revealed last move either way)', () => {
+  it('EFFECT_MIMIC/EFFECT_SPITE: -10 by default (a fresh state has no last move, so both strikes-first branches see MOVE_NONE)', () => {
     const s = state()
     expect(check(s, 'MOVE_MIMIC').score).toBe(90)
     expect(check(s, eff('EFFECT_SPITE')).score).toBe(90)
@@ -1139,11 +1137,10 @@ describe('cycle17 (part 2) -- case-by-case coverage', () => {
     expect(check(s, eff('EFFECT_RESTORE_HP')).score).toBe(90)
   })
 
-  it('EFFECT_SEMI_INVULNERABLE: the predictedMove branch is always unreachable (gapped); BattlerWillFaintFromWeather is additionally gapped for Fly/Bounce', () => {
+  it('EFFECT_SEMI_INVULNERABLE: no predicted move means the :1714-1717 branch does not fire; BattlerWillFaintFromWeather is additionally gapped for Fly/Bounce', () => {
     const s = state()
     const r = check(s, 'MOVE_FLY')
     expect(r.score).toBe(100)
-    expect(r.unmodelled.some((u) => u.includes('opponent will use its own semi-invulnerable move'))).toBe(true)
     expect(r.unmodelled.some((u) => u.includes('BattlerWillFaintFromWeather'))).toBe(true)
   })
 
