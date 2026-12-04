@@ -16,7 +16,7 @@ import { chooseAiAction } from '../ai/chooseAiAction'
 import { getMostSuitableMonToSwitchInto } from '../ai/aiSwitching'
 import {
   BATTLE_TYPE_ARENA,
-  CHOICE_HOLD_EFFECTS,
+  BATTLE_TYPE_TRAINER,
   PARTY_SIZE,
   SIDE_STATUS_AURORA_VEIL,
   SIDE_STATUS_LIGHTSCREEN,
@@ -74,16 +74,16 @@ import {
 } from '../fieldEndTurn'
 import { createRandomSource } from '../rng'
 import { applyStatStage } from '../../stats'
-import { battlerHasSimAbility } from '../statBuffs'
 import type { BattleState, BattlerState, SimBattleMon, SimPartyMon } from '../state'
 import type { ChosenAction } from '../turnOrder'
 import { lockedMoveOf } from '../turn'
 import { canBattlerEscape, isAbilityPreventingEscape, type EscapeDeps } from '../escape'
+import { computeMoveLimitations } from '../ai/aiMoveLimitations'
 import { partySlotsFor } from '../partySlots'
 import { hasLiveReserve } from '../switchIn'
 import type { BattleFormat } from './battleFormat'
 import { defaultPlayerPolicy } from './runBattle'
-import { aiDamageDepsFor, buildMoveAction, cloneParty, cloneSession, beginTurn, createSession, firstLiveReplacement, holdEffectOfBattler, stepTurn, type BattleSession } from './session'
+import { aiDamageDepsFor, buildMoveAction, cloneParty, cloneSession, beginTurn, createSession, firstLiveReplacement, stepTurn, type BattleSession } from './session'
 import type { BattleSummary } from './lossAnatomy'
 import type { SimDataBundle } from './loadSimData'
 
@@ -1111,31 +1111,26 @@ export function legalChoices(session: BattleSession, battlerId = 0): PlayerChoic
     ]
   }
   const choices: PlayerChoice[] = []
-  // An Assault/Tactical Vest holder cannot select a status move (battle_util.c:1571-1578, the player-selection
-  // check, and battle_util.c:1651-1653 for the shared filter); MOVE_ME_FIRST is exempt. Both read the hold effect
-  // with GetBattlerHoldEffect(battler, TRUE) (battle_util.c:1418), so Klutz/Embargo leave the menu untouched.
-  const vestHoldEffect = holdEffectOfBattler(state, battlerId, data.dataContext)
-  const vestBlocksStatus = vestHoldEffect === 'HOLD_EFFECT_ASSAULT_VEST' || vestHoldEffect === 'HOLD_EFFECT_TACTICAL_VEST'
-  // TrySetCantSelectMoveBattleScript's choice branch (battle_util.c:1565-1571): a Choice Band/Scarf/Specs
-  // holder whose choicedMove is set may only select that move. Both the hold effect and the lock are read
-  // exactly as the C reads them: GetBattlerHoldEffect(battler, TRUE) (Klutz/Embargo negate) and
-  // gBattleStruct->choicedMove (0/0xFFFF == null). This is a selection-time filter only -- the turn loop,
-  // like the C, does not re-validate a move that was already chosen.
-  const holdsChoiceItem = vestHoldEffect !== null && CHOICE_HOLD_EFFECTS.includes(vestHoldEffect)
-  // TrySetCantSelectMoveBattleScript's "Sage Power and Gorilla Tactics" block (battle_util.c:1585-1596):
-  // Discipline, Gorilla Tactics and Sage Power all lock the holder to the recorded choicedMove. All three
-  // use BATTLER_HAS_ABILITY (checkMoldBreaker=TRUE); the battler's own ability cannot be mold-broken by
-  // itself, so attackerHasMoldBreaker is false. Selection-time filter only, like the Choice branch above.
-  const abilityLocksMove =
-    battlerHasSimAbility(state, battler, 'ABILITY_DISCIPLINE', true, battlerId, false, data.dataContext) ||
-    battlerHasSimAbility(state, battler, 'ABILITY_GORILLA_TACTICS', true, battlerId, false, data.dataContext) ||
-    battlerHasSimAbility(state, battler, 'ABILITY_SAGE_POWER', true, battlerId, false, data.dataContext)
+  // CheckMoveLimitations(battlerId, 0, 0xFF) (battle_util.c:1622-1666) is the game's own
+  // "may this slot be selected" test: PP, the Assault/Tactical Vest, the Choice / Discipline /
+  // Gorilla Tactics / Sage Power locks, Taunt, Disable, Torment, Imprison, Encore, Heal Block,
+  // Gravity, Belch, Throat Chop, Sleep Clause and every-other-turn moves all live there, so a
+  // slot whose bit is set is refused at selection. The AI already ports it
+  // (computeMoveLimitations), so reuse that mask rather than restating the rules here.
+  const limits = computeMoveLimitations(state, battlerId, aiDamageDepsFor(data, state)).mask
+  // IsEvasionClauseDisablingMove (battle_util.c:4931-4952): Hell mode, trainer battle, player
+  // side, EFFECT_EVASION_UP / EFFECT_MINIMIZE. CheckMoveLimitations does not carry this rule;
+  // TrySetCantSelectMoveBattleScript adds it at :1543.
+  const evasionClause =
+    state.tier === 'hell' && (battlerId & 1) === 0 && hasFlag(state.battleTypeFlags, BATTLE_TYPE_TRAINER)
   for (let i = 0; i < battler.mon.moves.length; i++) {
     const moveId = battler.mon.moves[i]
     if (moveId && battler.mon.pp[i] > 0) {
-      if (vestBlocksStatus && moveId !== 'MOVE_ME_FIRST' && data.dataContext.move(moveId)?.split === 'STATUS') continue
-      if (holdsChoiceItem && battler.choicedMove !== null && battler.choicedMove !== moveId) continue
-      if (abilityLocksMove && battler.choicedMove !== null && battler.choicedMove !== moveId) continue
+      if (limits & (1 << i)) continue
+      if (evasionClause) {
+        const effect = data.dataContext.move(moveId)?.effect
+        if (effect === 'EFFECT_EVASION_UP' || effect === 'EFFECT_MINIMIZE') continue
+      }
       const action = buildMoveAction(state, data, battlerId, moveId, session.turnDeps.damage)
       choices.push({ action })
     }

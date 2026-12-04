@@ -2356,6 +2356,9 @@ function applyEncore(state: BattleState, battlerId: number, action: ChosenAction
   const battler = state.battlers[battlerId]
   const encoredMove = battler?.volatiles.encoredMove ?? null
   if (!action || action.action !== 'USE_MOVE' || !action.chosenMove || !battler || encoredMove === null) return action
+  // battle_util.c:215-219: noValidMoves (the forced Struggle) is tested before both Encore
+  // branches, so an encored battler with no usable move still uses Struggle.
+  if (action.chosenMove.id === 'MOVE_STRUGGLE') return action
   // Same gate as applyLockedMove (:217-219), which runs before the Encore branches.
   if (battler.mon.hp !== 0 && state.lockedMoves[battlerId] && hasFlag(battler.mon.status2, STATUS2_MULTIPLETURNS | STATUS2_RECHARGE)) return action
   // An empty slot has no move to run; the C's :229-235 would set gCurrentMove = MOVE_NONE,
