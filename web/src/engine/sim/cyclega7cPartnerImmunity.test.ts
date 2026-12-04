@@ -12,6 +12,7 @@
 //   abilities.cc:190-198     IsApplyOnFlagAppropriate: SELF means holder == target,
 //                            ALLY also allows the target's side, ANY allows everyone.
 //   abilities.cc:2981-2991   Queenly Majesty: different sides and GetMovePriority > 0.
+//   abilities.cc:7510        Noise Cancel: onImmuneFor = APPLY_ON_ALLY (sound moves).
 //   abilities.cc:5544-5553   Radiance: onImmuneFor = APPLY_ON_ANY.
 //   battle_util.c:9253-9261  IsSuppressed: the attacker's own ability is never
 //                            suppressed by its own Mold Breaker.
@@ -199,6 +200,38 @@ describe('cycle ga7c - immunity abilities of every relevant battler', () => {
     const acid = doubleSession('ABILITY_GUTS', 'ABILITY_QUEENLY_MAJESTY')
     acid.state.battlers[3]!.statuses3 |= STATUS3_GASTRO_ACID
     expect(aiCheckBadMove(acid.state, 0, 1, 'MOVE_QUICK_ATTACK', 100, damageDeps(acid)).score).toBe(100)
+  })
+
+  it('an attacker\'s ally-scoped Noise Cancel blocks its own sound move aimed at its partner', () => {
+    // battler 0 is the attacker and battler 2 its partner. TestImmunityAbilities
+    // visits the attacker too (battle_util.c:8956) and asks
+    // IsApplyOnFlagAppropriate(target=2, holder=0, onImmuneFor): the two are on the
+    // same side, so an APPLY_ON_ALLY ability applies (abilities.cc:190-198). Noise
+    // Cancel is APPLY_ON_ALLY (abilities.cc:7510) and blocks sound moves.
+    const s = doubleSession('ABILITY_GUTS', 'ABILITY_GUTS')
+    s.state.battlers[0]!.mon.abilities = { ability: 'ABILITY_NOISE_CANCEL', innates: [null, null, null] }
+    expect(aiCalcDamage(s.state, 'MOVE_BUG_BUZZ', 0, 2, damageDeps(s)).dmg).toBe(0)
+    expect(ourDamageRange(s, 'MOVE_BUG_BUZZ', 0, 2)!.isImmune).toBe(true)
+    // The turn path has no targetAlly fallback here (battler 2 IS the attacker's
+    // partner), so this status check exercises computeIsImmune's attacker slot.
+    expect(blocksStatusMove(s.state, 0, 2, 'MOVE_CONFIDE', statusDeps(s))).toBe(true)
+    expect(runDoubleTurn(s, 'MOVE_BUG_BUZZ', 2)).toBe(0)
+
+    // The attacker's own ability is never suppressed by its own Mold Breaker
+    // (IsSuppressed skips `battler == gBattlerAttacker`, battle_util.c:9253-9261).
+    const moldBreaker = doubleSession('ABILITY_GUTS', 'ABILITY_GUTS')
+    moldBreaker.state.battlers[0]!.mon.abilities = {
+      ability: 'ABILITY_NOISE_CANCEL',
+      innates: ['ABILITY_MOLD_BREAKER', null, null],
+    }
+    expect(aiCalcDamage(moldBreaker.state, 'MOVE_BUG_BUZZ', 0, 2, damageDeps(moldBreaker)).dmg).toBe(0)
+    expect(ourDamageRange(moldBreaker, 'MOVE_BUG_BUZZ', 0, 2)!.isImmune).toBe(true)
+
+    // Control: without Noise Cancel, Bug Buzz on the partner lands.
+    const control = doubleSession('ABILITY_GUTS', 'ABILITY_GUTS')
+    expect(aiCalcDamage(control.state, 'MOVE_BUG_BUZZ', 0, 2, damageDeps(control)).dmg).toBeGreaterThan(0)
+    expect(ourDamageRange(control, 'MOVE_BUG_BUZZ', 0, 2)!.isImmune).toBe(false)
+    expect(blocksStatusMove(control.state, 0, 2, 'MOVE_CONFIDE', statusDeps(control))).toBe(false)
   })
 
   it('a Radiance holder\'s own damaging Dark move fails, even with Mold Breaker', () => {

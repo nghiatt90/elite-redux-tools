@@ -232,6 +232,16 @@ export interface ImmunityOthers {
  * `others` lets a caller supply the living partners. Existing callers without it
  * still get the attacker's own Radiance (the singles fix); every damage-path
  * caller that has a double's partner slots passes them.
+ *
+ * The attacker is one of the loop's own battlers (:8956). IsApplyOnFlagAppropriate
+ * resolves it against the TARGET: when the two are on the same side (a move aimed
+ * at the user's own partner) the attacker is an ALLY, so ALLY- and ANY-scoped
+ * abilities apply -- e.g. a Noise Cancel holder blasting its partner with a sound
+ * move is blocked by its own ability; on the opposite side the attacker is a FOE,
+ * and no immunity ability uses APPLY_ON_FOE, leaving ANY only. Its own ability is
+ * never suppressed by its own Mold Breaker -- IsSuppressed skips
+ * `battler == gBattlerAttacker` (battle_util.c:9253-9261) -- hence NEVER_SUPPRESSED
+ * for that position regardless of the scope.
  */
 export function computeIsImmune(
   defenderSlots: AbilitySlots,
@@ -246,7 +256,7 @@ export function computeIsImmune(
   }
   const moldBreakerSuppressed = suppressedByMoldBreaker(attackerHasMoldBreaker)
   // `scope` is the holder's relationship to the TARGET: SELF runs every onImmune,
-  // ALLY runs ALLY/ANY, ANY (the attacker positions) runs ANY only.
+  // ALLY runs ALLY/ANY, ANY (a foe-position holder) runs ANY only.
   const scan = (
     slots: AbilitySlots | null | undefined,
     isSuppressed: (id: string, entry: AbilityEntry) => boolean,
@@ -265,10 +275,14 @@ export function computeIsImmune(
     })
     return blocked
   }
+  // The attacker's position: ALLY-scoped abilities apply only when it shares the
+  // target's side (it is hitting its own partner); opposite sides leave ANY only
+  // (see this function's own doc). Its ability is never Mold-Breaker-suppressed.
+  const attackerScope: 'ALLY' | 'ANY' = inputs.attackerOnTargetSide ? 'ALLY' : 'ANY'
   return (
     scan(defenderSlots, moldBreakerSuppressed, 'SELF') ||
     scan(others?.targetAlly, moldBreakerSuppressed, 'ALLY') ||
-    scan(attackerSlots, NEVER_SUPPRESSED, 'ANY') ||
+    scan(attackerSlots, NEVER_SUPPRESSED, attackerScope) ||
     scan(others?.attackerAlly, moldBreakerSuppressed, 'ANY')
   )
 }
