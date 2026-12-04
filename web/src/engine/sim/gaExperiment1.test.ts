@@ -35,14 +35,21 @@ const MAX_TURNS = 200
 const REPORT_GAMES = 80
 const REPORT_SEED_OFFSET = 10_000_000
 const MIN_BEST_GAMES = 16
-const RERUN_FIGHT_KEYS = ['TRAINER_DRAKE-attack', 'TRAINER_GLACIA-attack', 'TRAINER_GLACIA-stall'] as const
-const RERUN_SEEDS = [1, 2] as const
+const RERUN_FIGHT_KEYS = [
+  'TRAINER_SIDNEY-attack',
+  'TRAINER_PHOEBE-attack',
+  'TRAINER_GLACIA-attack',
+  'TRAINER_DRAKE-attack',
+  'TRAINER_STEVEN-attack',
+  'TRAINER_GLACIA-stall',
+] as const
+const RERUN_SEEDS = [1] as const
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../../../')
 const FIXTURE_PATH = resolve(REPO_ROOT, 'docs/battle-sim/role-policy-test-fights.json')
-const OUT_DIR = resolve(REPO_ROOT, 'docs/battle-sim/ga-experiment-1-rerun')
+const OUT_DIR = resolve(REPO_ROOT, 'docs/battle-sim/ga-experiment-1-fixed')
 const FIRST_RUN_DIR = resolve(REPO_ROOT, 'docs/battle-sim/ga-experiment-1')
-const RENDER_OUT_PATH = resolve(REPO_ROOT, 'ga5-section.md')
+const RENDER_OUT_PATH = resolve(REPO_ROOT, 'ga12-section.md')
 
 const fixture = JSON.parse(readFileSync(FIXTURE_PATH, 'utf8')) as PolicyComparisonFixture
 
@@ -295,27 +302,27 @@ describe.skipIf(process.env.SIM_GA !== '1')('GA experiment 1', () => {
 })
 
 describe.skipIf(process.env.SIM_GA !== 'render')('GA experiment 1 render', () => {
-  it('renders ga5-section.md from per-fight JSON files', () => {
-    const commit = '87172c0'
+  it('renders ga12-section.md from per-fight JSON files', () => {
+    const commit = 'e3cfc05'
     const lines: string[] = []
-    lines.push('### Experiment 1 re-run results')
+    lines.push('### Experiment 1 results after the C engine fixes')
     lines.push('')
-    lines.push('**Not re-tested on the C engine.**')
+    lines.push('**Not yet re-tested on the C engine.**')
     lines.push('')
     lines.push(
-      `Settings: commit \`${commit}\`, \`gaSeed\` 1 and 2, P ${POPULATION_SIZE}, G ${GENERATIONS}, ${MAX_TURNS}-turn cap, tuning seeds \`gameSeed(0, g)\`, ${REPORT_GAMES} report games on \`gameSeed(10_000_000, g)\`, six processes in parallel on 8 cores. Only \`TRAINER_DRAKE-attack\`, \`TRAINER_GLACIA-attack\`, and \`TRAINER_GLACIA-stall\` were re-run.`,
+      `Settings: commit \`${commit}\`, \`gaSeed\` 1, P ${POPULATION_SIZE}, G ${GENERATIONS}, ${MAX_TURNS}-turn cap, tuning seeds \`gameSeed(0, g)\`, ${REPORT_GAMES} report games on \`gameSeed(10_000_000, g)\`, six processes in parallel on 8 cores. All six fights: \`TRAINER_SIDNEY-attack\`, \`TRAINER_PHOEBE-attack\`, \`TRAINER_GLACIA-attack\`, \`TRAINER_DRAKE-attack\`, \`TRAINER_STEVEN-attack\`, and \`TRAINER_GLACIA-stall\`.`,
     )
     lines.push('')
     lines.push(
-      'Commits since `a0d7d6e` that touch the sim or the role policy: `5a0739c` (role policy skips moves Psychic Terrain blocks, `driver/rolePolicy.ts`), `c3630c9` (its test only), `87172c0` (GA elites need at least 16 games, `driver/roleGa.ts`). A difference from the first run is not attributable to the elite rule alone.',
+      'Commits since `a0d7d6e` that touch the sim or the role policy: `5a0739c` (role policy skips moves Psychic Terrain blocks, `driver/rolePolicy.ts`), `87172c0` (GA elites need at least 16 games, `driver/roleGa.ts`), `185313b` (AI_CheckBadMove reads the defender\'s last move as the predicted move, `ai/aiCheckBadMove.ts`), `316eeeb` (priority blockers see the attacker\'s ability priority, `calculate.ts`, `ai/aiCheckBadMove.ts`, `priority.ts`), `5fa08a6` (move-based Mega Evolution for Rayquaza with Dragon Ascent, `formChange.ts`, `driver/loadSimData.ts`), `13bae7c` (legalChoices drops switches the game refuses, `driver/expectimax.ts`, `driver/teamLayer.ts`), `b4e511c` (preserve rule only switches into a safe teammate, `driver/teamLayer.ts`), `e3cfc05` (role pivot respects speed order and fallback skips failing moves, `driver/rolePolicy.ts`, `driver/teamLayer.ts`). A difference from the first run is not attributable to any one of them.',
     )
     lines.push('')
     lines.push(
-      "Lineage ids have the form `g<generation>-i<index>` (generation first seen and 0-based index in that generation's `individuals` array); full genomes are in `docs/battle-sim/ga-experiment-1-rerun/<fightKey>-seed<N>.json`.",
+      "Lineage ids have the form `g<generation>-i<index>` (generation first seen and 0-based index in that generation's `individuals` array); full genomes are in `docs/battle-sim/ga-experiment-1-fixed/<fightKey>-seed<N>.json`.",
     )
     lines.push('')
     lines.push(
-      "Success criterion (experiment 1 plan Goal), as it applies to the re-run fights: on REPORT seeds the GA's best individual beats the hand-tagged configuration with disjoint 95% Wilson intervals on `TRAINER_DRAKE-attack`, and its win rate is reported next to expectimax on every fight.",
+      "Success criterion (experiment 1 plan Goal): on REPORT seeds, the GA's best individual beats the hand-tagged fixture configuration with disjoint 95% Wilson intervals on `TRAINER_SIDNEY-attack` and `TRAINER_DRAKE-attack`, and its win rate is reported next to expectimax on every fight.",
     )
     lines.push('')
 
@@ -455,7 +462,7 @@ describe.skipIf(process.env.SIM_GA !== 'render')('GA experiment 1 render', () =>
       lines.push(
         `- Overfitting: tuning win rate ${tuneRate} (${data.best.wins}/${data.best.games}) vs report win rate ${repRate} (${data.report.gaBest.wins}/${data.report.gaBest.games}).`,
       )
-      lines.push(`- Battle log (report games 1 and 2): \`docs/battle-sim/ga-experiment-1-rerun/${key}-seed${gaSeed}.log\``)
+      lines.push(`- Battle log (report games 1 and 2): \`docs/battle-sim/ga-experiment-1-fixed/${key}-seed${gaSeed}.log\``)
       lines.push('')
     }
 
