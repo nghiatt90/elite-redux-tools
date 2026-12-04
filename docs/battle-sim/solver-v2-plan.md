@@ -1539,6 +1539,519 @@ GA best genome:
 - Overfitting: tuning win rate 0.0% (0/16) vs report win rate 2.5% (2/80).
 - Battle log (report games 1 and 2): `docs/battle-sim/ga-experiment-1/TRAINER_GLACIA-stall.log`
 
+### Experiment 1 re-run results
+
+**Not re-tested on the C engine.**
+
+Settings: commit `87172c0`, `gaSeed` 1 and 2, P 20, G 10, 200-turn cap, tuning seeds `gameSeed(0, g)`, 80 report games on `gameSeed(10_000_000, g)`, six processes in parallel on 8 cores. Only `TRAINER_DRAKE-attack`, `TRAINER_GLACIA-attack`, and `TRAINER_GLACIA-stall` were re-run.
+
+Commits since `a0d7d6e` that touch the sim or the role policy: `5a0739c` (role policy skips moves Psychic Terrain blocks, `driver/rolePolicy.ts`), `c3630c9` (its test only), `87172c0` (GA elites need at least 16 games, `driver/roleGa.ts`). A difference from the first run is not attributable to the elite rule alone.
+
+Lineage ids have the form `g<generation>-i<index>` (generation first seen and 0-based index in that generation's `individuals` array); full genomes are in `docs/battle-sim/ga-experiment-1-rerun/<fightKey>-seed<N>.json`.
+
+Success criterion (experiment 1 plan Goal), as it applies to the re-run fights: on REPORT seeds the GA's best individual beats the hand-tagged configuration with disjoint 95% Wilson intervals on `TRAINER_DRAKE-attack`, and its win rate is reported next to expectimax on every fight.
+
+| Fight | gaSeed | GA best report wins/80 [Wilson] | hand-tagged report wins/80 [Wilson] | expectimax report wins/80 [Wilson] | GA best tuning win rate | tuning games spent |
+| --- | --- | --- | --- | --- | --- | --- |
+| TRAINER_DRAKE-attack | 1 | 31/80 [0.288, 0.497] | 0/80 [0.000, 0.046] | 28/80 [0.255, 0.459] | 25.0% (4/16) | 890 |
+| TRAINER_DRAKE-attack | 2 | 5/80 [0.027, 0.138] | 0/80 [0.000, 0.046] | 28/80 [0.255, 0.459] | 18.8% (3/16) | 966 |
+| TRAINER_GLACIA-attack | 1 | 0/80 [0.000, 0.046] | 0/80 [0.000, 0.046] | 0/80 [0.000, 0.046] | 0.0% (0/16) | 966 |
+| TRAINER_GLACIA-attack | 2 | 0/80 [0.000, 0.046] | 0/80 [0.000, 0.046] | 0/80 [0.000, 0.046] | 0.0% (0/16) | 966 |
+| TRAINER_GLACIA-stall | 1 | 2/80 [0.007, 0.087] | 0/80 [0.000, 0.046] | 3/80 [0.013, 0.105] | 0.0% (0/16) | 986 |
+| TRAINER_GLACIA-stall | 2 | 4/80 [0.020, 0.122] | 0/80 [0.000, 0.046] | 3/80 [0.013, 0.105] | 14.3% (4/28) | 954 |
+
+First run (commit `a0d7d6e`, `gaSeed` 1) report wins/80 [Wilson]:
+
+| Fight | first run GA best | first run hand-tagged | first run expectimax |
+| --- | --- | --- | --- |
+| TRAINER_DRAKE-attack | 9/80 [0.060, 0.200] | 0/80 [0.000, 0.046] | 28/80 [0.255, 0.459] |
+| TRAINER_GLACIA-attack | 0/80 [0.000, 0.046] | 0/80 [0.000, 0.046] | 0/80 [0.000, 0.046] |
+| TRAINER_GLACIA-stall | 2/80 [0.007, 0.087] | 0/80 [0.000, 0.046] | 3/80 [0.013, 0.105] |
+
+Capped report games (out of 80):
+
+| Fight | gaSeed | GA best capped | hand-tagged capped | expectimax capped |
+| --- | --- | --- | --- | --- |
+| TRAINER_DRAKE-attack | 1 | 0 | 0 | 0 |
+| TRAINER_DRAKE-attack | 2 | 0 | 0 | 0 |
+| TRAINER_GLACIA-attack | 1 | 0 | 0 | 0 |
+| TRAINER_GLACIA-attack | 2 | 0 | 0 | 0 |
+| TRAINER_GLACIA-stall | 1 | 0 | 0 | 0 |
+| TRAINER_GLACIA-stall | 2 | 0 | 0 | 0 |
+
+#### TRAINER_DRAKE-attack gaSeed 1
+
+Per-generation learning curve:
+
+| Gen | Best mean fitness | Best mean fitness (>= 16 games) | Pop mean fitness | Best tuning wins/games | Games played |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0.9488 | 0.9020 | 0.5976 | 0/8 | 92 |
+| 1 | 1.1635 | 1.1635 | 0.6700 | 3/16 | 94 |
+| 2 | 1.1124 | 1.1124 | 0.8106 | 3/16 | 90 |
+| 3 | 1.6371 | 1.1310 | 1.0403 | 2/4 | 88 |
+| 4 | 1.4471 | 1.2136 | 1.0202 | 3/8 | 86 |
+| 5 | 1.4471 | 1.2136 | 1.0687 | 3/8 | 70 |
+| 6 | 1.4471 | 1.2095 | 1.0857 | 3/8 | 80 |
+| 7 | 1.4090 | 1.4090 | 1.0823 | 6/16 | 82 |
+| 8 | 1.3082 | 1.3082 | 1.0768 | 6/20 | 84 |
+| 9 | 1.3015 | 1.3015 | 1.0995 | 7/24 | 70 |
+| 10 | 1.2726 | 1.2726 | 1.0217 | 4/16 | 54 |
+
+GA best genome:
+
+| Slot | Species | Role | Parameters | Sacrifice priority |
+| --- | --- | --- | --- | --- |
+| 0 | SPECIES_KINGDRA_MEGA | attacker | safetyPct=25 | 0.0452 |
+| 1 | SPECIES_KAIOSEA | attacker | safetyPct=25 | 0.9280 |
+| 2 | SPECIES_STARMIE_MEGA | attacker | safetyPct=25 | 0.6222 |
+| 3 | SPECIES_MR_MIME | pivot | safetyPct=25, badMatchup=threatened | 0.3251 |
+| 4 | SPECIES_SCYTHER_MEGA | attacker | safetyPct=75 | 0.9233 |
+| 5 | SPECIES_SOPRANICE | attacker | safetyPct=50 | 0.8344 |
+
+- Lead: slot 3 (SPECIES_MR_MIME)
+- Sacrifice order (first to last): SPECIES_KINGDRA_MEGA (0) -> SPECIES_MR_MIME (3) -> SPECIES_STARMIE_MEGA (2) -> SPECIES_SOPRANICE (5) -> SPECIES_SCYTHER_MEGA (4) -> SPECIES_KAIOSEA (1)
+- Purpose order: ppLoop, entryAbility, doubleSwitch, support, sacrifice, preserve, counter
+- Purpose flags: preserve=false, sacrifice=true, counter=false, doubleSwitch=false, entryAbility=false, support=true, ppLoop=true
+- Thresholds: `switchInSafety`=10, `otherMoveKoRisk`=0.05
+- Origin: `crossover` (`g8-i12`)
+- Lineage:
+  - `g0-i15` `random` (parents: none)
+  - `g0-i3` `random` (parents: none)
+  - `g0-i14` `random` (parents: none)
+  - `g0-i12` `random` (parents: none)
+  - `g0-i2` `random` (parents: none)
+  - `g0-i5` `random` (parents: none)
+  - `g0-i7` `random` (parents: none)
+  - `g1-i17` `crossover` (parents: `g0-i15`, `g0-i12`)
+  - `g1-i18` `crossover` (parents: `g0-i14`, `g0-i15`)
+  - `g1-i7` `crossover` (parents: `g0-i3`, `g0-i2`)
+  - `g1-i19` `crossover+mutation` (parents: `g0-i14`, `g0-i5`)
+  - `g1-i16` `crossover+mutation` (parents: `g0-i7`, `g0-i14`)
+  - `g2-i13` `crossover+mutation` (parents: `g1-i18`, `g0-i15`)
+  - `g2-i3` `crossover` (parents: `g1-i7`, `g1-i17`)
+  - `g2-i18` `crossover` (parents: `g1-i19`, `g1-i17`)
+  - `g2-i17` `crossover` (parents: `g0-i3`, `g1-i16`)
+  - `g3-i12` `crossover+mutation` (parents: `g2-i3`, `g2-i3`)
+  - `g3-i3` `crossover` (parents: `g2-i3`, `g2-i18`)
+  - `g3-i9` `crossover+mutation` (parents: `g2-i13`, `g2-i17`)
+  - `g3-i16` `mutation` (parents: `g2-i3`)
+  - `g3-i14` `crossover+mutation` (parents: `g2-i3`, `g2-i3`)
+  - `g4-i10` `mutation` (parents: `g3-i3`)
+  - `g4-i18` `crossover+mutation` (parents: `g2-i3`, `g3-i3`)
+  - `g4-i4` `crossover+mutation` (parents: `g2-i3`, `g3-i16`)
+  - `g4-i6` `crossover+mutation` (parents: `g3-i14`, `g3-i9`)
+  - `g5-i7` `crossover` (parents: `g4-i10`, `g4-i6`)
+  - `g5-i17` `crossover` (parents: `g4-i18`, `g3-i12`)
+  - `g6-i16` `crossover+mutation` (parents: `g4-i18`, `g5-i17`)
+  - `g6-i2` `crossover` (parents: `g4-i4`, `g5-i7`)
+  - `g7-i16` `crossover+mutation` (parents: `g3-i12`, `g6-i16`)
+  - `g8-i12` `crossover` (parents: `g7-i16`, `g6-i2`)
+- Overfitting: tuning win rate 25.0% (4/16) vs report win rate 38.8% (31/80).
+- Battle log (report games 1 and 2): `docs/battle-sim/ga-experiment-1-rerun/TRAINER_DRAKE-attack-seed1.log`
+
+#### TRAINER_DRAKE-attack gaSeed 2
+
+Per-generation learning curve:
+
+| Gen | Best mean fitness | Best mean fitness (>= 16 games) | Pop mean fitness | Best tuning wins/games | Games played |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1.1203 | 1.1203 | 0.5657 | 3/16 | 92 |
+| 1 | 1.1203 | 1.1203 | 0.7058 | 3/16 | 92 |
+| 2 | 1.1203 | 1.1203 | 0.7479 | 3/16 | 86 |
+| 3 | 1.1203 | 1.1203 | 0.8277 | 3/16 | 82 |
+| 4 | 1.2947 | 1.1203 | 1.0596 | 1/4 | 88 |
+| 5 | 1.5975 | 1.1203 | 1.1716 | 1/2 | 82 |
+| 6 | 1.5975 | 1.1203 | 1.1503 | 1/2 | 94 |
+| 7 | 1.5975 | 1.1203 | 1.1555 | 1/2 | 84 |
+| 8 | 1.5975 | 1.1203 | 1.1460 | 1/2 | 88 |
+| 9 | 1.5975 | 1.1203 | 1.2369 | 1/2 | 90 |
+| 10 | 1.5975 | 1.1203 | 1.3108 | 1/2 | 88 |
+
+GA best genome:
+
+| Slot | Species | Role | Parameters | Sacrifice priority |
+| --- | --- | --- | --- | --- |
+| 0 | SPECIES_KINGDRA_MEGA | attacker | safetyPct=25 | 0.0053 |
+| 1 | SPECIES_KAIOSEA | attacker | safetyPct=75 | 0.2531 |
+| 2 | SPECIES_STARMIE_MEGA | attacker | safetyPct=50 | 0.5439 |
+| 3 | SPECIES_MR_MIME | setupSweeper | safetyPct=25, targetStage=2 | 0.0477 |
+| 4 | SPECIES_SCYTHER_MEGA | attacker | safetyPct=25 | 0.5488 |
+| 5 | SPECIES_SOPRANICE | attacker | safetyPct=75 | 0.6101 |
+
+- Lead: slot 5 (SPECIES_SOPRANICE)
+- Sacrifice order (first to last): SPECIES_KINGDRA_MEGA (0) -> SPECIES_MR_MIME (3) -> SPECIES_KAIOSEA (1) -> SPECIES_STARMIE_MEGA (2) -> SPECIES_SCYTHER_MEGA (4) -> SPECIES_SOPRANICE (5)
+- Purpose order: support, sacrifice, counter, ppLoop, preserve, entryAbility, doubleSwitch
+- Purpose flags: preserve=true, sacrifice=false, counter=false, doubleSwitch=true, entryAbility=true, support=false, ppLoop=true
+- Thresholds: `switchInSafety`=30, `otherMoveKoRisk`=0.15
+- Origin: `crossover` (`g10-i5`)
+- Lineage:
+  - `g0-i13` `random` (parents: none)
+  - `g0-i8` `random` (parents: none)
+  - `g0-i12` `random` (parents: none)
+  - `g0-i4` `random` (parents: none)
+  - `g1-i10` `crossover` (parents: `g0-i13`, `g0-i12`)
+  - `g1-i15` `crossover+mutation` (parents: `g0-i13`, `g0-i13`)
+  - `g1-i6` `crossover` (parents: `g0-i12`, `g0-i8`)
+  - `g2-i10` `crossover+mutation` (parents: `g1-i15`, `g1-i15`)
+  - `g2-i6` `crossover` (parents: `g0-i4`, `g1-i6`)
+  - `g2-i3` `crossover` (parents: `g1-i10`, `g1-i6`)
+  - `g3-i7` `crossover` (parents: `g2-i10`, `g2-i6`)
+  - `g3-i2` `crossover` (parents: `g2-i10`, `g2-i3`)
+  - `g3-i15` `crossover` (parents: `g2-i3`, `g2-i10`)
+  - `g4-i7` `crossover` (parents: `g1-i15`, `g3-i2`)
+  - `g4-i18` `crossover` (parents: `g3-i2`, `g3-i7`)
+  - `g4-i9` `crossover` (parents: `g3-i2`, `g2-i10`)
+  - `g4-i16` `crossover+mutation` (parents: `g3-i2`, `g0-i13`)
+  - `g4-i3` `crossover+mutation` (parents: `g1-i15`, `g2-i10`)
+  - `g4-i12` `crossover+mutation` (parents: `g3-i15`, `g0-i13`)
+  - `g5-i12` `crossover+mutation` (parents: `g4-i18`, `g4-i9`)
+  - `g5-i7` `crossover` (parents: `g4-i3`, `g3-i2`)
+  - `g5-i3` `crossover+mutation` (parents: `g4-i9`, `g2-i10`)
+  - `g5-i16` `crossover` (parents: `g4-i12`, `g3-i2`)
+  - `g6-i7` `crossover+mutation` (parents: `g5-i12`, `g5-i12`)
+  - `g6-i13` `crossover` (parents: `g3-i15`, `g4-i18`)
+  - `g6-i14` `crossover` (parents: `g4-i16`, `g4-i9`)
+  - `g6-i5` `crossover+mutation` (parents: `g5-i7`, `g4-i18`)
+  - `g6-i12` `crossover` (parents: `g5-i3`, `g4-i18`)
+  - `g6-i2` `crossover` (parents: `g5-i3`, `g4-i18`)
+  - `g6-i17` `crossover+mutation` (parents: `g4-i7`, `g5-i16`)
+  - `g7-i19` `crossover+mutation` (parents: `g6-i5`, `g6-i5`)
+  - `g7-i18` `crossover` (parents: `g6-i5`, `g6-i13`)
+  - `g7-i7` `crossover` (parents: `g6-i7`, `g6-i2`)
+  - `g7-i8` `crossover` (parents: `g6-i12`, `g6-i17`)
+  - `g7-i14` `crossover+mutation` (parents: `g6-i14`, `g6-i17`)
+  - `g8-i19` `crossover+mutation` (parents: `g7-i19`, `g7-i18`)
+  - `g8-i18` `crossover+mutation` (parents: `g7-i7`, `g7-i7`)
+  - `g8-i13` `crossover+mutation` (parents: `g7-i14`, `g7-i8`)
+  - `g9-i19` `crossover` (parents: `g8-i19`, `g7-i7`)
+  - `g9-i11` `crossover` (parents: `g8-i13`, `g8-i18`)
+  - `g10-i5` `crossover` (parents: `g9-i19`, `g9-i11`)
+- Overfitting: tuning win rate 18.8% (3/16) vs report win rate 6.3% (5/80).
+- Battle log (report games 1 and 2): `docs/battle-sim/ga-experiment-1-rerun/TRAINER_DRAKE-attack-seed2.log`
+
+#### TRAINER_GLACIA-attack gaSeed 1
+
+Per-generation learning curve:
+
+| Gen | Best mean fitness | Best mean fitness (>= 16 games) | Pop mean fitness | Best tuning wins/games | Games played |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0.7341 | 0.7341 | 0.5397 | 0/16 | 92 |
+| 1 | 0.7955 | 0.7955 | 0.5751 | 0/16 | 90 |
+| 2 | 0.8342 | 0.8093 | 0.6630 | 0/8 | 88 |
+| 3 | 0.8342 | 0.8093 | 0.6922 | 0/8 | 86 |
+| 4 | 0.9556 | 0.8093 | 0.7645 | 0/4 | 88 |
+| 5 | 0.9741 | 0.7955 | 0.8652 | 0/2 | 88 |
+| 6 | 0.9741 | 0.8093 | 0.8659 | 0/2 | 88 |
+| 7 | 0.9741 | 0.7955 | 0.8186 | 0/2 | 84 |
+| 8 | 0.9741 | 0.7955 | 0.8857 | 0/2 | 86 |
+| 9 | 0.9741 | 0.7955 | 0.8163 | 0/2 | 88 |
+| 10 | 0.9741 | 0.7955 | 0.8494 | 0/2 | 88 |
+
+GA best genome:
+
+| Slot | Species | Role | Parameters | Sacrifice priority |
+| --- | --- | --- | --- | --- |
+| 0 | SPECIES_KINGDRA_MEGA | attacker | safetyPct=50 | 0.1379 |
+| 1 | SPECIES_KAIOSEA | attacker | safetyPct=25 | 0.9280 |
+| 2 | SPECIES_STARMIE_MEGA | attacker | safetyPct=25 | 0.8388 |
+| 3 | SPECIES_MR_MIME | support | safetyPct=50, fallbackRole=staller, targetStage=6, supportOverKo=false | 0.1799 |
+| 4 | SPECIES_SCYTHER_MEGA | attacker | safetyPct=25 | 0.6252 |
+| 5 | SPECIES_SOPRANICE | attacker | safetyPct=50 | 0.4534 |
+
+- Lead: slot 4 (SPECIES_SCYTHER_MEGA)
+- Sacrifice order (first to last): SPECIES_KINGDRA_MEGA (0) -> SPECIES_MR_MIME (3) -> SPECIES_SOPRANICE (5) -> SPECIES_SCYTHER_MEGA (4) -> SPECIES_STARMIE_MEGA (2) -> SPECIES_KAIOSEA (1)
+- Purpose order: counter, doubleSwitch, preserve, entryAbility, sacrifice, ppLoop, support
+- Purpose flags: preserve=false, sacrifice=true, counter=true, doubleSwitch=true, entryAbility=false, support=true, ppLoop=false
+- Thresholds: `switchInSafety`=30, `otherMoveKoRisk`=0.3
+- Origin: `crossover` (`g10-i4`)
+- Lineage:
+  - `g0-i16` `random` (parents: none)
+  - `g0-i12` `random` (parents: none)
+  - `g0-i6` `random` (parents: none)
+  - `g0-i1` `random` (parents: none)
+  - `g0-i13` `random` (parents: none)
+  - `g0-i7` `random` (parents: none)
+  - `g1-i12` `crossover` (parents: `g0-i7`, `g0-i16`)
+  - `g1-i9` `crossover` (parents: `g0-i12`, `g0-i16`)
+  - `g1-i6` `crossover+mutation` (parents: `g0-i16`, `g0-i13`)
+  - `g1-i19` `crossover+mutation` (parents: `g0-i6`, `g0-i6`)
+  - `g1-i5` `crossover+mutation` (parents: `g0-i1`, `g0-i6`)
+  - `g1-i4` `mutation` (parents: `g0-i16`)
+  - `g2-i8` `crossover` (parents: `g1-i9`, `g1-i12`)
+  - `g2-i5` `crossover` (parents: `g1-i9`, `g0-i16`)
+  - `g2-i7` `mutation` (parents: `g1-i9`)
+  - `g2-i9` `mutation` (parents: `g1-i9`)
+  - `g2-i14` `crossover` (parents: `g1-i19`, `g1-i12`)
+  - `g2-i10` `crossover` (parents: `g1-i6`, `g1-i12`)
+  - `g2-i11` `crossover` (parents: `g1-i6`, `g1-i5`)
+  - `g3-i18` `crossover` (parents: `g2-i8`, `g2-i5`)
+  - `g3-i14` `crossover` (parents: `g2-i9`, `g2-i5`)
+  - `g3-i15` `crossover` (parents: `g2-i10`, `g1-i9`)
+  - `g3-i17` `crossover` (parents: `g2-i9`, `g2-i8`)
+  - `g3-i7` `crossover` (parents: `g1-i9`, `g2-i14`)
+  - `g3-i16` `crossover` (parents: `g2-i8`, `g2-i11`)
+  - `g3-i3` `crossover+mutation` (parents: `g2-i10`, `g2-i10`)
+  - `g3-i13` `crossover+mutation` (parents: `g1-i9`, `g1-i4`)
+  - `g4-i14` `crossover+mutation` (parents: `g3-i18`, `g3-i7`)
+  - `g4-i15` `crossover` (parents: `g3-i16`, `g1-i9`)
+  - `g4-i13` `crossover` (parents: `g2-i8`, `g3-i15`)
+  - `g4-i5` `crossover` (parents: `g3-i14`, `g3-i3`)
+  - `g4-i17` `crossover+mutation` (parents: `g3-i14`, `g1-i9`)
+  - `g4-i18` `crossover` (parents: `g2-i7`, `g3-i17`)
+  - `g4-i16` `crossover+mutation` (parents: `g3-i14`, `g3-i17`)
+  - `g4-i19` `crossover` (parents: `g3-i14`, `g2-i7`)
+  - `g4-i3` `crossover` (parents: `g2-i8`, `g3-i17`)
+  - `g4-i10` `crossover` (parents: `g3-i14`, `g3-i13`)
+  - `g5-i4` `crossover+mutation` (parents: `g4-i17`, `g4-i3`)
+  - `g5-i16` `crossover` (parents: `g4-i13`, `g4-i16`)
+  - `g5-i10` `crossover` (parents: `g4-i18`, `g4-i19`)
+  - `g5-i5` `crossover` (parents: `g4-i14`, `g4-i10`)
+  - `g5-i3` `crossover` (parents: `g4-i5`, `g4-i3`)
+  - `g5-i14` `crossover+mutation` (parents: `g4-i19`, `g4-i15`)
+  - `g6-i18` `crossover` (parents: `g5-i5`, `g5-i4`)
+  - `g6-i6` `mutation` (parents: `g5-i16`)
+  - `g6-i9` `crossover` (parents: `g4-i19`, `g5-i3`)
+  - `g6-i5` `crossover` (parents: `g5-i10`, `g5-i14`)
+  - `g6-i14` `crossover` (parents: `g5-i3`, `g5-i14`)
+  - `g7-i11` `crossover` (parents: `g6-i6`, `g6-i14`)
+  - `g8-i7` `crossover` (parents: `g6-i5`, `g6-i18`)
+  - `g8-i9` `crossover` (parents: `g6-i9`, `g7-i11`)
+  - `g9-i2` `crossover` (parents: `g8-i9`, `g6-i14`)
+  - `g10-i4` `crossover` (parents: `g8-i7`, `g9-i2`)
+- Overfitting: tuning win rate 0.0% (0/16) vs report win rate 0.0% (0/80).
+- Battle log (report games 1 and 2): `docs/battle-sim/ga-experiment-1-rerun/TRAINER_GLACIA-attack-seed1.log`
+
+#### TRAINER_GLACIA-attack gaSeed 2
+
+Per-generation learning curve:
+
+| Gen | Best mean fitness | Best mean fitness (>= 16 games) | Pop mean fitness | Best tuning wins/games | Games played |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0.6391 | 0.6391 | 0.5146 | 0/16 | 92 |
+| 1 | 0.7291 | 0.6785 | 0.5858 | 0/8 | 86 |
+| 2 | 0.7868 | 0.6944 | 0.6955 | 0/8 | 90 |
+| 3 | 0.7927 | 0.7102 | 0.6786 | 0/4 | 82 |
+| 4 | 0.7927 | 0.7104 | 0.6997 | 0/4 | 84 |
+| 5 | 0.7927 | 0.7171 | 0.7239 | 0/4 | 84 |
+| 6 | 0.8250 | 0.7160 | 0.7440 | 0/2 | 90 |
+| 7 | 0.8290 | 0.7217 | 0.7552 | 0/4 | 88 |
+| 8 | 0.8290 | 0.7173 | 0.7478 | 0/4 | 90 |
+| 9 | 0.8290 | 0.7116 | 0.7914 | 0/4 | 86 |
+| 10 | 0.8290 | 0.7102 | 0.7838 | 0/4 | 94 |
+
+GA best genome:
+
+| Slot | Species | Role | Parameters | Sacrifice priority |
+| --- | --- | --- | --- | --- |
+| 0 | SPECIES_KINGDRA_MEGA | attacker | safetyPct=25 | 0.7336 |
+| 1 | SPECIES_KAIOSEA | attacker | safetyPct=25 | 0.9701 |
+| 2 | SPECIES_STARMIE_MEGA | attacker | safetyPct=25 | 0.9124 |
+| 3 | SPECIES_MR_MIME | setupSweeper | safetyPct=75, targetStage=3 | 0.0967 |
+| 4 | SPECIES_SCYTHER_MEGA | attacker | safetyPct=75 | 0.2178 |
+| 5 | SPECIES_SOPRANICE | attacker | safetyPct=25 | 0.0088 |
+
+- Lead: slot 5 (SPECIES_SOPRANICE)
+- Sacrifice order (first to last): SPECIES_SOPRANICE (5) -> SPECIES_MR_MIME (3) -> SPECIES_SCYTHER_MEGA (4) -> SPECIES_KINGDRA_MEGA (0) -> SPECIES_STARMIE_MEGA (2) -> SPECIES_KAIOSEA (1)
+- Purpose order: sacrifice, support, preserve, doubleSwitch, ppLoop, entryAbility, counter
+- Purpose flags: preserve=false, sacrifice=false, counter=false, doubleSwitch=false, entryAbility=true, support=false, ppLoop=true
+- Thresholds: `switchInSafety`=30, `otherMoveKoRisk`=0.15
+- Origin: `crossover+mutation` (`g10-i12`)
+- Lineage:
+  - `g0-i13` `random` (parents: none)
+  - `g0-i19` `random` (parents: none)
+  - `g0-i7` `random` (parents: none)
+  - `g0-i15` `random` (parents: none)
+  - `g0-i17` `random` (parents: none)
+  - `g0-i18` `random` (parents: none)
+  - `g0-i12` `random` (parents: none)
+  - `g1-i10` `crossover` (parents: `g0-i13`, `g0-i12`)
+  - `g1-i15` `crossover+mutation` (parents: `g0-i13`, `g0-i13`)
+  - `g1-i6` `crossover` (parents: `g0-i15`, `g0-i7`)
+  - `g1-i2` `crossover` (parents: `g0-i15`, `g0-i18`)
+  - `g1-i5` `crossover` (parents: `g0-i17`, `g0-i15`)
+  - `g1-i4` `crossover` (parents: `g0-i13`, `g0-i17`)
+  - `g2-i14` `crossover+mutation` (parents: `g1-i6`, `g1-i6`)
+  - `g2-i6` `crossover` (parents: `g1-i6`, `g0-i19`)
+  - `g2-i15` `crossover` (parents: `g1-i10`, `g0-i15`)
+  - `g2-i18` `mutation` (parents: `g1-i2`)
+  - `g2-i5` `crossover` (parents: `g1-i6`, `g1-i5`)
+  - `g2-i10` `crossover` (parents: `g1-i15`, `g1-i4`)
+  - `g3-i9` `crossover+mutation` (parents: `g2-i18`, `g2-i5`)
+  - `g3-i11` `crossover+mutation` (parents: `g2-i14`, `g2-i6`)
+  - `g3-i7` `crossover+mutation` (parents: `g2-i18`, `g1-i6`)
+  - `g3-i14` `crossover` (parents: `g1-i6`, `g2-i18`)
+  - `g3-i6` `mutation` (parents: `g2-i18`)
+  - `g3-i19` `crossover` (parents: `g2-i18`, `g2-i10`)
+  - `g3-i8` `crossover` (parents: `g2-i10`, `g2-i18`)
+  - `g4-i7` `crossover` (parents: `g3-i7`, `g3-i9`)
+  - `g4-i2` `mutation` (parents: `g3-i9`)
+  - `g4-i13` `crossover` (parents: `g3-i11`, `g2-i14`)
+  - `g4-i14` `crossover+mutation` (parents: `g3-i14`, `g2-i15`)
+  - `g4-i8` `crossover` (parents: `g3-i8`, `g3-i14`)
+  - `g4-i10` `crossover+mutation` (parents: `g3-i9`, `g2-i15`)
+  - `g5-i11` `crossover+mutation` (parents: `g4-i2`, `g4-i10`)
+  - `g5-i17` `crossover` (parents: `g4-i14`, `g4-i7`)
+  - `g5-i18` `crossover+mutation` (parents: `g3-i6`, `g4-i8`)
+  - `g5-i9` `crossover+mutation` (parents: `g3-i6`, `g4-i10`)
+  - `g6-i14` `crossover` (parents: `g5-i11`, `g4-i13`)
+  - `g6-i16` `crossover` (parents: `g5-i17`, `g5-i18`)
+  - `g6-i11` `crossover` (parents: `g5-i18`, `g4-i10`)
+  - `g6-i4` `crossover` (parents: `g3-i11`, `g5-i9`)
+  - `g6-i2` `crossover` (parents: `g4-i10`, `g3-i19`)
+  - `g7-i4` `crossover` (parents: `g6-i16`, `g6-i11`)
+  - `g7-i2` `crossover` (parents: `g6-i2`, `g6-i16`)
+  - `g7-i15` `crossover+mutation` (parents: `g6-i14`, `g6-i4`)
+  - `g8-i2` `crossover` (parents: `g7-i2`, `g7-i4`)
+  - `g8-i6` `crossover` (parents: `g7-i4`, `g7-i15`)
+  - `g9-i8` `crossover` (parents: `g8-i6`, `g3-i19`)
+  - `g10-i12` `crossover+mutation` (parents: `g9-i8`, `g8-i2`)
+- Overfitting: tuning win rate 0.0% (0/16) vs report win rate 0.0% (0/80).
+- Battle log (report games 1 and 2): `docs/battle-sim/ga-experiment-1-rerun/TRAINER_GLACIA-attack-seed2.log`
+
+#### TRAINER_GLACIA-stall gaSeed 1
+
+Per-generation learning curve:
+
+| Gen | Best mean fitness | Best mean fitness (>= 16 games) | Pop mean fitness | Best tuning wins/games | Games played |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0.8668 | 0.8668 | 0.4912 | 0/16 | 92 |
+| 1 | 0.8689 | 0.8689 | 0.5858 | 0/20 | 94 |
+| 2 | 0.9419 | 0.9419 | 0.7136 | 0/16 | 86 |
+| 3 | 1.0691 | 1.0691 | 0.8108 | 0/16 | 94 |
+| 4 | 1.0989 | 1.0691 | 0.8821 | 0/8 | 78 |
+| 5 | 1.1143 | 1.0691 | 0.9965 | 0/2 | 94 |
+| 6 | 1.1143 | 1.0691 | 1.0241 | 0/2 | 86 |
+| 7 | 1.1143 | 1.0691 | 1.0410 | 0/2 | 92 |
+| 8 | 1.1143 | 1.0691 | 1.1010 | 0/2 | 90 |
+| 9 | 1.1143 | 1.0691 | 1.0457 | 0/2 | 90 |
+| 10 | 1.1143 | 1.0691 | 1.0995 | 0/2 | 90 |
+
+GA best genome:
+
+| Slot | Species | Role | Parameters | Sacrifice priority |
+| --- | --- | --- | --- | --- |
+| 0 | SPECIES_LICKILICKY | pivot | safetyPct=25, badMatchup=noDamage | 0.5913 |
+| 1 | SPECIES_WEEZING | leadHazard | safetyPct=25, targetLayers=1, fallbackRole=attacker | 0.6844 |
+| 2 | SPECIES_RHYPERIOR | attacker | safetyPct=25 | 0.7250 |
+| 3 | SPECIES_BLISSEY | pivot | safetyPct=75, badMatchup=either | 0.4969 |
+| 4 | SPECIES_TANGROWTH | staller | safetyPct=50, healThreshold=50 | 0.7354 |
+| 5 | SPECIES_KANGASKHAN_MEGA | attacker | safetyPct=75 | 0.7808 |
+
+- Lead: slot 1 (SPECIES_WEEZING)
+- Sacrifice order (first to last): SPECIES_BLISSEY (3) -> SPECIES_LICKILICKY (0) -> SPECIES_WEEZING (1) -> SPECIES_RHYPERIOR (2) -> SPECIES_TANGROWTH (4) -> SPECIES_KANGASKHAN_MEGA (5)
+- Purpose order: ppLoop, doubleSwitch, sacrifice, preserve, entryAbility, support, counter
+- Purpose flags: preserve=false, sacrifice=false, counter=false, doubleSwitch=false, entryAbility=true, support=false, ppLoop=true
+- Thresholds: `switchInSafety`=10, `otherMoveKoRisk`=0.3
+- Origin: `crossover+mutation` (`g10-i19`)
+- Lineage:
+  - `g0-i8` `random` (parents: none)
+  - `g0-i10` `random` (parents: none)
+  - `g0-i4` `random` (parents: none)
+  - `g0-i7` `random` (parents: none)
+  - `g0-i15` `random` (parents: none)
+  - `g1-i6` `crossover` (parents: `g0-i4`, `g0-i8`)
+  - `g1-i9` `crossover+mutation` (parents: `g0-i8`, `g0-i8`)
+  - `g1-i12` `crossover` (parents: `g0-i7`, `g0-i8`)
+  - `g1-i13` `crossover` (parents: `g0-i8`, `g0-i10`)
+  - `g1-i5` `crossover` (parents: `g0-i15`, `g0-i7`)
+  - `g2-i19` `crossover` (parents: `g1-i9`, `g1-i6`)
+  - `g2-i18` `crossover` (parents: `g1-i13`, `g1-i12`)
+  - `g2-i4` `crossover+mutation` (parents: `g0-i7`, `g0-i7`)
+  - `g2-i15` `crossover` (parents: `g1-i12`, `g1-i5`)
+  - `g3-i7` `crossover+mutation` (parents: `g2-i4`, `g2-i19`)
+  - `g3-i16` `crossover` (parents: `g1-i12`, `g0-i8`)
+  - `g3-i17` `crossover` (parents: `g2-i4`, `g1-i12`)
+  - `g3-i2` `crossover+mutation` (parents: `g2-i15`, `g1-i12`)
+  - `g4-i6` `crossover+mutation` (parents: `g3-i17`, `g3-i2`)
+  - `g4-i17` `crossover` (parents: `g2-i18`, `g3-i7`)
+  - `g4-i13` `crossover` (parents: `g3-i16`, `g3-i7`)
+  - `g4-i19` `crossover` (parents: `g3-i7`, `g3-i17`)
+  - `g4-i3` `crossover+mutation` (parents: `g3-i17`, `g3-i17`)
+  - `g5-i15` `crossover` (parents: `g4-i3`, `g4-i6`)
+  - `g5-i18` `crossover` (parents: `g4-i17`, `g4-i19`)
+  - `g5-i8` `mutation` (parents: `g4-i13`)
+  - `g5-i13` `crossover+mutation` (parents: `g4-i13`, `g4-i3`)
+  - `g5-i4` `crossover+mutation` (parents: `g4-i19`, `g4-i19`)
+  - `g5-i5` `crossover` (parents: `g4-i13`, `g4-i19`)
+  - `g5-i14` `crossover` (parents: `g4-i19`, `g3-i17`)
+  - `g5-i2` `crossover+mutation` (parents: `g4-i13`, `g4-i3`)
+  - `g6-i9` `crossover+mutation` (parents: `g5-i18`, `g5-i13`)
+  - `g6-i12` `crossover+mutation` (parents: `g5-i15`, `g5-i8`)
+  - `g6-i7` `crossover+mutation` (parents: `g5-i13`, `g5-i13`)
+  - `g6-i19` `crossover` (parents: `g5-i4`, `g5-i5`)
+  - `g6-i3` `mutation` (parents: `g5-i2`)
+  - `g7-i13` `crossover+mutation` (parents: `g6-i9`, `g6-i9`)
+  - `g7-i16` `crossover` (parents: `g5-i14`, `g6-i12`)
+  - `g7-i19` `mutation` (parents: `g6-i19`)
+  - `g7-i3` `crossover` (parents: `g6-i3`, `g6-i12`)
+  - `g7-i10` `crossover+mutation` (parents: `g6-i7`, `g6-i3`)
+  - `g8-i11` `crossover` (parents: `g7-i13`, `g7-i3`)
+  - `g8-i13` `crossover` (parents: `g7-i16`, `g7-i10`)
+  - `g8-i19` `crossover` (parents: `g7-i19`, `g6-i3`)
+  - `g8-i16` `crossover+mutation` (parents: `g7-i10`, `g7-i19`)
+  - `g9-i15` `crossover` (parents: `g8-i11`, `g8-i19`)
+  - `g9-i3` `crossover` (parents: `g8-i16`, `g8-i13`)
+  - `g10-i19` `crossover+mutation` (parents: `g9-i15`, `g9-i3`)
+- Overfitting: tuning win rate 0.0% (0/16) vs report win rate 2.5% (2/80).
+- Battle log (report games 1 and 2): `docs/battle-sim/ga-experiment-1-rerun/TRAINER_GLACIA-stall-seed1.log`
+
+#### TRAINER_GLACIA-stall gaSeed 2
+
+Per-generation learning curve:
+
+| Gen | Best mean fitness | Best mean fitness (>= 16 games) | Pop mean fitness | Best tuning wins/games | Games played |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0.6984 | 0.6984 | 0.4772 | 0/16 | 92 |
+| 1 | 0.7455 | 0.7455 | 0.5382 | 0/16 | 90 |
+| 2 | 1.2072 | 1.2072 | 0.6669 | 2/16 | 92 |
+| 3 | 1.2299 | 1.2299 | 0.7830 | 3/20 | 92 |
+| 4 | 1.2486 | 1.2299 | 0.9372 | 1/8 | 94 |
+| 5 | 1.2486 | 1.2299 | 1.0253 | 1/8 | 94 |
+| 6 | 1.2486 | 1.2299 | 1.0438 | 1/8 | 78 |
+| 7 | 1.2486 | 1.2299 | 1.0500 | 1/8 | 66 |
+| 8 | 1.2299 | 1.2299 | 1.0846 | 3/20 | 90 |
+| 9 | 1.2299 | 1.2299 | 1.0266 | 3/20 | 78 |
+| 10 | 1.1823 | 1.1823 | 1.0658 | 4/28 | 88 |
+
+GA best genome:
+
+| Slot | Species | Role | Parameters | Sacrifice priority |
+| --- | --- | --- | --- | --- |
+| 0 | SPECIES_LICKILICKY | staller | safetyPct=50, healThreshold=50 | 0.0000 |
+| 1 | SPECIES_WEEZING | leadHazard | safetyPct=50, targetLayers=1, fallbackRole=staller | 0.1667 |
+| 2 | SPECIES_RHYPERIOR | setupSweeper | safetyPct=25, targetStage=3 | 0.5945 |
+| 3 | SPECIES_BLISSEY | attacker | safetyPct=25 | 0.3036 |
+| 4 | SPECIES_TANGROWTH | staller | safetyPct=75, healThreshold=66 | 0.5469 |
+| 5 | SPECIES_KANGASKHAN_MEGA | attacker | safetyPct=50 | 0.5703 |
+
+- Lead: slot 1 (SPECIES_WEEZING)
+- Sacrifice order (first to last): SPECIES_LICKILICKY (0) -> SPECIES_WEEZING (1) -> SPECIES_BLISSEY (3) -> SPECIES_TANGROWTH (4) -> SPECIES_KANGASKHAN_MEGA (5) -> SPECIES_RHYPERIOR (2)
+- Purpose order: counter, preserve, support, doubleSwitch, ppLoop, entryAbility, sacrifice
+- Purpose flags: preserve=false, sacrifice=false, counter=true, doubleSwitch=false, entryAbility=true, support=false, ppLoop=true
+- Thresholds: `switchInSafety`=20, `otherMoveKoRisk`=0.15
+- Origin: `crossover` (`g6-i16`)
+- Lineage:
+  - `g0-i8` `random` (parents: none)
+  - `g0-i18` `random` (parents: none)
+  - `g0-i9` `random` (parents: none)
+  - `g0-i10` `random` (parents: none)
+  - `g0-i0` `handTagged` (parents: none)
+  - `g0-i19` `random` (parents: none)
+  - `g1-i17` `crossover+mutation` (parents: `g0-i18`, `g0-i18`)
+  - `g1-i11` `crossover+mutation` (parents: `g0-i10`, `g0-i18`)
+  - `g1-i14` `crossover` (parents: `g0-i19`, `g0-i9`)
+  - `g1-i3` `crossover` (parents: `g0-i8`, `g0-i0`)
+  - `g2-i2` `crossover` (parents: `g1-i14`, `g1-i17`)
+  - `g2-i6` `crossover+mutation` (parents: `g0-i18`, `g1-i11`)
+  - `g2-i12` `crossover` (parents: `g1-i3`, `g0-i18`)
+  - `g3-i8` `crossover` (parents: `g2-i6`, `g2-i12`)
+  - `g3-i10` `crossover+mutation` (parents: `g2-i2`, `g2-i12`)
+  - `g4-i17` `crossover` (parents: `g3-i8`, `g3-i10`)
+  - `g5-i3` `crossover` (parents: `g4-i17`, `g2-i12`)
+  - `g6-i16` `mutation` (parents: `g5-i3`)
+- Overfitting: tuning win rate 14.3% (4/28) vs report win rate 5.0% (4/80).
+- Battle log (report games 1 and 2): `docs/battle-sim/ga-experiment-1-rerun/TRAINER_GLACIA-stall-seed2.log`
+
 ### Step 2.1 results (cycle942)
 Landed: `web/src/engine/sim/driver/satisficingSearch.ts` (pure, headless, one unit per evaluator, evaluation and neighbour generation injected), covering decision 7 (a)-(d): the start build sampled on report seeds and returning immediately when `won`, screening by `fitnessValue`, at most `FINALISTS` (3) tuning samples per round in screen order, at most 3 report-seed confirmations, `UNIT_CAP` (6000, placeholder) with a per-run overshoot, `noNeighbours`, the highest-tuning-rate incumbent move, and the report-seed re-scoring of up to 3 candidates for units that end not reliably `won`. Candidate records carry `change` (`teamDiff`, decision 9a), `screenFitness`, `tuneVerdict/Wins/Games` and `reportVerdict/Wins/Games`; results carry `fragilityChecked: false` and `whatToChange: []` when `won`. `solver.ts` only exports `shuffled`. Tests: `cycle942SatisficingSearch.test.ts` (9 tests, fake evaluator, hand-derived game counts and seeds).
 Left: the Step 1.2 report writer (JSON + markdown), Step 2.2 (battle summary and loss anatomy), and wiring into `solverCli.ts`/`solverWorker.ts` with `improveTeam` removed. Fragility (2.3) is not modelled, so "reliably `won`" is verdict `won` only.

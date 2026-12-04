@@ -1,0 +1,421 @@
+== TRAINER_GLACIA-stall seed=1 ga-best report game 1 seed 10001000 ==
+Turn 1
+  player: SPECIES_WEEZING HP 301/301 status none
+  opponent: SPECIES_LAPRAS HP 373/373 status none
+  our choice: MOVE_TOXIC_SPIKES
+  trace: leadHazard:hazard MOVE_TOXIC_SPIKES
+  AI action: USE_MOVE MOVE_BLIZZARD
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=228 attackerDamage=- fainted=[] statusApplied=FROSTBITE->0
+Turn 2
+  player: SPECIES_WEEZING HP 37/301 status FRB
+  opponent: SPECIES_LAPRAS_MEGA HP 373/373 status none
+  our choice: MOVE_FIRE_BLAST
+  trace: leadHazard:damage MOVE_FIRE_BLAST
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=12 attackerDamage=- fainted=[] statusApplied=BURN->1
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=233 attackerDamage=- fainted=[0] statusApplied=none
+Turn 3
+  player: SPECIES_BLISSEY HP 573/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 350/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=83 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 4
+  player: SPECIES_BLISSEY HP 560/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 350/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=SKY_DROP targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=80 attackerDamage=- fainted=[] statusApplied=none
+Turn 5
+  player: SPECIES_BLISSEY HP 573/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 270/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=91 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 6
+  player: SPECIES_BLISSEY HP 552/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 270/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=SKY_DROP targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=80 attackerDamage=- fainted=[] statusApplied=none
+Turn 7
+  player: SPECIES_BLISSEY HP 573/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 190/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=89 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 8
+  player: SPECIES_BLISSEY HP 554/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 190/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=SKY_DROP targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=80 attackerDamage=- fainted=[] statusApplied=none
+Turn 9
+  player: SPECIES_BLISSEY HP 573/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 110/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=94 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 10
+  player: SPECIES_BLISSEY HP 549/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 110/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=SKY_DROP targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=80 attackerDamage=- fainted=[] statusApplied=none
+Turn 11
+  player: SPECIES_BLISSEY HP 573/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 30/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:ko MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=93 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 12
+  player: SPECIES_BLISSEY HP 550/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 30/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:ko MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=SKY_DROP targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=80 attackerDamage=- fainted=[1] statusApplied=none
+Turn 13
+  player: SPECIES_BLISSEY HP 573/573 status none
+  opponent: SPECIES_CHIEN_PAO HP 243/243 status PSN
+  our choice: MOVE_SAFE_PASSAGE (switchTo 4: SPECIES_TANGROWTH)
+  trace: pivot:pivot MOVE_SAFE_PASSAGE
+  AI action: USE_MOVE MOVE_ICE_FANG
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=626 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 14
+  player: SPECIES_RHYPERIOR HP 299/299 status none
+  opponent: SPECIES_CHIEN_PAO HP 213/243 status PSN
+  our choice: MOVE_ASTEROID_DOWNFALL
+  trace: attacker:ko MOVE_ASTEROID_DOWNFALL
+  AI action: USE_MOVE MOVE_ICE_FANG
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=275 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=425 attackerDamage=- fainted=[1] statusApplied=none
+Turn 15
+  player: SPECIES_RHYPERIOR HP 42/299 status none stages spe+4
+  opponent: SPECIES_ARTICUNO_EX HP 297/297 status none
+  our choice: MOVE_ASTEROID_DOWNFALL
+  trace: attacker:damage MOVE_ASTEROID_DOWNFALL
+  AI action: USE_MOVE MOVE_GUST
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=102 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 16
+  player: SPECIES_LICKILICKY HP 405/405 status none
+  opponent: SPECIES_ARTICUNO_EX_MEGA HP 297/297 status none
+  our choice: MOVE_WRING_OUT
+  trace: pivot:damage MOVE_WRING_OUT
+  AI action: USE_MOVE MOVE_AEROBLAST
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=284 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=28 attackerDamage=- fainted=[] statusApplied=GASTRO_ACID->1
+Turn 17
+  player: SPECIES_LICKILICKY HP 146/405 status none
+  opponent: SPECIES_ARTICUNO_EX_MEGA HP 269/297 status none
+  our choice: MOVE_WRING_OUT
+  trace: pivot:damage MOVE_WRING_OUT
+  AI action: USE_MOVE MOVE_BLIZZARD
+  action: battler=1 action=USE_MOVE missed=true cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=24 attackerDamage=- fainted=[] statusApplied=none
+Turn 18
+  player: SPECIES_LICKILICKY HP 171/405 status none
+  opponent: SPECIES_ARTICUNO_EX_MEGA HP 245/297 status none
+  our choice: MOVE_WRING_OUT
+  trace: pivot:damage MOVE_WRING_OUT
+  AI action: USE_MOVE MOVE_BLIZZARD
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=118 attackerDamage=- fainted=[] statusApplied=FROSTBITE->0
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=14 attackerDamage=- fainted=[] statusApplied=none
+Turn 19
+  player: SPECIES_LICKILICKY HP 53/405 status FRB
+  opponent: SPECIES_ARTICUNO_EX_MEGA HP 231/297 status none
+  our choice: MOVE_WRING_OUT
+  trace: pivot:damage MOVE_WRING_OUT
+  AI action: USE_MOVE MOVE_GUST
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=77 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 20
+  player: SPECIES_KANGASKHAN_MEGA HP 283/283 status none
+  opponent: SPECIES_ARTICUNO_EX_MEGA HP 231/297 status none
+  our choice: MOVE_FAKE_OUT
+  trace: attacker:fakeout MOVE_FAKE_OUT
+  AI action: USE_MOVE MOVE_BLIZZARD
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=79 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=FLINCH targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 21
+  player: SPECIES_KANGASKHAN_MEGA HP 283/283 status none
+  opponent: SPECIES_ARTICUNO_EX_MEGA HP 152/297 status none
+  our choice: MOVE_DOUBLE_EDGE
+  trace: attacker:ko MOVE_DOUBLE_EDGE
+  AI action: USE_MOVE MOVE_BLIZZARD
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=197 attackerDamage=50 fainted=[1] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 22
+  player: SPECIES_KANGASKHAN_MEGA HP 271/283 status none
+  opponent: SPECIES_KYUREM_WHITE HP 314/314 status PSN
+  our choice: MOVE_DOUBLE_EDGE
+  trace: attacker:damage MOVE_DOUBLE_EDGE
+  AI action: USE_MOVE MOVE_BLUE_FLARE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=228 attackerDamage=76 fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=430 attackerDamage=31 fainted=[0] statusApplied=none
+Turn 23
+  player: SPECIES_TANGROWTH HP 325/325 status none
+  opponent: SPECIES_KYUREM_WHITE HP 16/314 status PSN
+  our choice: MOVE_PROTECT
+  trace: staller:protect MOVE_PROTECT
+  AI action: USE_MOVE MOVE_BLUE_FLARE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=true cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 24
+  player: SPECIES_TANGROWTH HP 325/325 status none
+  opponent: SPECIES_DEWGONG HP 309/309 status PSN
+  our choice: MOVE_LEECH_SEED
+  trace: staller:residual MOVE_LEECH_SEED
+  AI action: USE_MOVE MOVE_ICICLE_IMPALE
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=118 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 25
+  player: SPECIES_TANGROWTH HP 265/325 status none
+  opponent: SPECIES_DEWGONG_MEGA HP 233/309 status PSN
+  our choice: MOVE_PROTECT
+  trace: staller:protect MOVE_PROTECT
+  AI action: USE_MOVE MOVE_ICICLE_IMPALE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=true cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 26
+  player: SPECIES_TANGROWTH HP 323/325 status none
+  opponent: SPECIES_DEWGONG_MEGA HP 176/309 status PSN
+  our choice: MOVE_LEECH_SEED
+  trace: staller:first MOVE_LEECH_SEED
+  AI action: USE_MOVE MOVE_ICICLE_IMPALE
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=101 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=true cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 27
+  player: SPECIES_TANGROWTH HP 280/325 status none
+  opponent: SPECIES_DEWGONG_MEGA HP 119/309 status PSN
+  our choice: MOVE_PROTECT
+  trace: staller:protect MOVE_PROTECT
+  AI action: USE_MOVE MOVE_ICICLE_IMPALE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=true cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 28
+  player: SPECIES_TANGROWTH HP 325/325 status none
+  opponent: SPECIES_DEWGONG_MEGA HP 62/309 status PSN
+  our choice: MOVE_LEECH_SEED
+  trace: staller:first MOVE_LEECH_SEED
+  AI action: USE_MOVE MOVE_ICICLE_IMPALE
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=108 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=true cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 29
+  player: SPECIES_TANGROWTH HP 275/325 status none
+  opponent: SPECIES_DEWGONG_MEGA HP 5/309 status PSN
+  our choice: MOVE_PROTECT
+  trace: staller:protect MOVE_PROTECT
+  AI action: USE_MOVE MOVE_ICICLE_IMPALE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=true cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 30
+  player: SPECIES_TANGROWTH HP 325/325 status none
+  opponent: SPECIES_BEEDRILL_REDUX HP 219/219 status none
+  our choice: MOVE_LEECH_SEED
+  trace: staller:residual MOVE_LEECH_SEED
+  AI action: USE_MOVE MOVE_TOXIC_NEEDLES
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=291 attackerDamage=- fainted=[] statusApplied=POISON->0
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 31
+  player: SPECIES_TANGROWTH HP 61/325 status PSN
+  opponent: SPECIES_BEEDRILL_REDUX HP 192/219 status none
+  our choice: MOVE_PROTECT
+  trace: staller:protect MOVE_PROTECT
+  AI action: USE_MOVE MOVE_PIN_MISSILE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=true cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 32
+  player: SPECIES_TANGROWTH HP 88/325 status PSN
+  opponent: SPECIES_BEEDRILL_REDUX HP 165/219 status none
+  our choice: MOVE_LEECH_SEED
+  trace: staller:first MOVE_LEECH_SEED
+  AI action: USE_MOVE MOVE_PIN_MISSILE
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=122 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Outcome: LOST in 32 turns
+
+== TRAINER_GLACIA-stall seed=1 ga-best report game 2 seed 10002000 ==
+Turn 1
+  player: SPECIES_WEEZING HP 301/301 status none
+  opponent: SPECIES_LAPRAS HP 373/373 status none
+  our choice: MOVE_TOXIC_SPIKES
+  trace: leadHazard:hazard MOVE_TOXIC_SPIKES
+  AI action: USE_MOVE MOVE_BLIZZARD
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=241 attackerDamage=- fainted=[] statusApplied=FROSTBITE->0
+Turn 2
+  player: SPECIES_WEEZING HP 24/301 status FRB
+  opponent: SPECIES_LAPRAS_MEGA HP 373/373 status none
+  our choice: MOVE_FIRE_BLAST
+  trace: leadHazard:damage MOVE_FIRE_BLAST
+  AI action: USE_MOVE MOVE_FREEZE_DRY
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=12 attackerDamage=- fainted=[] statusApplied=BURN->1
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=156 attackerDamage=- fainted=[0] statusApplied=none
+Turn 3
+  player: SPECIES_BLISSEY HP 573/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 350/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=95 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 4
+  player: SPECIES_BLISSEY HP 548/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 350/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=SKY_DROP targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=80 attackerDamage=- fainted=[] statusApplied=none
+Turn 5
+  player: SPECIES_BLISSEY HP 573/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 270/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=91 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 6
+  player: SPECIES_BLISSEY HP 552/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 270/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=SKY_DROP targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=80 attackerDamage=- fainted=[] statusApplied=none
+Turn 7
+  player: SPECIES_BLISSEY HP 573/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 190/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=84 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 8
+  player: SPECIES_BLISSEY HP 559/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 190/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=SKY_DROP targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=80 attackerDamage=- fainted=[] statusApplied=none
+Turn 9
+  player: SPECIES_BLISSEY HP 573/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 110/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=93 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 10
+  player: SPECIES_BLISSEY HP 550/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 110/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:damage MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=SKY_DROP targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=80 attackerDamage=- fainted=[] statusApplied=none
+Turn 11
+  player: SPECIES_BLISSEY HP 573/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 30/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:ko MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=90 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 12
+  player: SPECIES_BLISSEY HP 553/573 status none
+  opponent: SPECIES_LAPRAS_MEGA HP 30/373 status BRN
+  our choice: MOVE_SEISMIC_TOSS
+  trace: pivot:ko MOVE_SEISMIC_TOSS
+  AI action: USE_MOVE MOVE_SPARKLING_ARIA
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=SKY_DROP targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=80 attackerDamage=- fainted=[1] statusApplied=none
+Turn 13
+  player: SPECIES_BLISSEY HP 573/573 status none
+  opponent: SPECIES_CHIEN_PAO HP 243/243 status PSN
+  our choice: MOVE_SAFE_PASSAGE (switchTo 4: SPECIES_TANGROWTH)
+  trace: pivot:pivot MOVE_SAFE_PASSAGE
+  AI action: USE_MOVE MOVE_CRUNCH
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=751 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 14
+  player: SPECIES_RHYPERIOR HP 299/299 status none
+  opponent: SPECIES_CHIEN_PAO HP 213/243 status PSN
+  our choice: MOVE_ASTEROID_DOWNFALL
+  trace: attacker:ko MOVE_ASTEROID_DOWNFALL
+  AI action: USE_MOVE MOVE_ICE_FANG
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=306 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 15
+  player: SPECIES_KANGASKHAN_MEGA HP 283/283 status none
+  opponent: SPECIES_CHIEN_PAO HP 183/243 status PSN
+  our choice: MOVE_FAKE_OUT
+  trace: attacker:fakeout MOVE_FAKE_OUT
+  AI action: USE_MOVE MOVE_CRUNCH
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=74 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=FLINCH targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 16
+  player: SPECIES_KANGASKHAN_MEGA HP 283/283 status none
+  opponent: SPECIES_CHIEN_PAO HP 79/243 status PSN
+  our choice: MOVE_DOUBLE_EDGE
+  trace: attacker:ko MOVE_DOUBLE_EDGE
+  AI action: USE_MOVE MOVE_CRUNCH
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=288 attackerDamage=- fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 17
+  player: SPECIES_LICKILICKY HP 405/405 status none
+  opponent: SPECIES_CHIEN_PAO HP 49/243 status PSN
+  our choice: MOVE_WRING_OUT
+  trace: pivot:ko MOVE_WRING_OUT
+  AI action: USE_MOVE MOVE_SACRED_SWORD
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=196 attackerDamage=- fainted=[] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=104 attackerDamage=- fainted=[1] statusApplied=none
+Turn 18
+  player: SPECIES_LICKILICKY HP 234/405 status none
+  opponent: SPECIES_KYUREM_WHITE HP 314/314 status PSN
+  our choice: MOVE_WRING_OUT
+  trace: pivot:damage MOVE_WRING_OUT
+  AI action: USE_MOVE MOVE_DRAGON_PULSE
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=286 attackerDamage=31 fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 19
+  player: SPECIES_TANGROWTH HP 325/325 status none
+  opponent: SPECIES_KYUREM_WHITE HP 244/314 status PSN
+  our choice: MOVE_PROTECT
+  trace: staller:protect MOVE_PROTECT
+  AI action: USE_MOVE MOVE_BLUE_FLARE
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+  action: battler=1 action=USE_MOVE missed=true cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Turn 20
+  player: SPECIES_TANGROWTH HP 325/325 status none
+  opponent: SPECIES_KYUREM_WHITE HP 205/314 status PSN
+  our choice: MOVE_LEECH_SEED
+  trace: staller:residual MOVE_LEECH_SEED
+  AI action: USE_MOVE MOVE_BLUE_FLARE
+  action: battler=1 action=USE_MOVE missed=false cancelledBy=none targetDamage=996 attackerDamage=31 fainted=[0] statusApplied=none
+  action: battler=0 action=USE_MOVE missed=false cancelledBy=none targetDamage=- attackerDamage=- fainted=[] statusApplied=none
+Outcome: LOST in 20 turns
