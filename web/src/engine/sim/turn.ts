@@ -458,6 +458,14 @@ export interface ActionOutcome {
     keepChosenMove?: boolean
     targetId?: number | null
   }
+  /**
+   * The handler already ran Throat Spray's HOLD_EFFECT_THROAT_SPRAY case on the original
+   * user before switching it in place (EFFECT_PARTING_SHOT). The C's
+   * BattleScript_MoveSwitch (data/battle_scripts_1.s:5371-5373) runs the whole move end,
+   * item case included, for the user before the switch. Set so move-end bookkeeping does
+   * not run the case again on the replacement now occupying the battler slot.
+   */
+  throatSprayHandled?: boolean
 }
 
 export interface TurnOutcome {
@@ -3500,6 +3508,7 @@ export function executeAction(
             obeys: true,
             fainted: effectOutcome.fainted ?? [],
             unmodelled,
+            throatSprayHandled: effectOutcome.throatSprayHandled,
           })
           return { ...effectOutcome, turnOrderIndex: index, battlerId }
         } else {
@@ -3766,6 +3775,7 @@ export function executeAction(
         obeys: true,
         fainted: effectOutcome.fainted ?? [],
         unmodelled,
+        throatSprayHandled: effectOutcome.throatSprayHandled,
       })
       return effectOutcome
     }

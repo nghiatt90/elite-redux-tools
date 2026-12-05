@@ -535,7 +535,9 @@ describe('cycle 128 - Noble Roar (EFFECT_NOBLE_ROAR)', () => {
     state.battlers[1]!.mon.statStages[STAT_ATK] = MIN_STAT_STAGE
     state.battlers[1]!.mon.statStages[STAT_SPATK] = MIN_STAT_STAGE
     const out = executeTurn(state, [useMove(1, 'MOVE_NOBLE_ROAR'), null], loopDeps(state, fixedDamage(0)))
-    expect(actionOf(out, 0)?.missed).toBe(false)
+    // BattleScript_CantLowerMultipleStats sets MOVE_RESULT_FAILED (data/battle_scripts_1.s:6638-6643),
+    // which the outcome reports as missed.
+    expect(actionOf(out, 0)?.missed).toBe(true)
     expect(state.battlers[1]!.mon.statStages[STAT_ATK]).toBe(MIN_STAT_STAGE)
     expect(state.battlers[1]!.mon.statStages[STAT_SPATK]).toBe(MIN_STAT_STAGE)
     expect(rng.calls).toBe(0)

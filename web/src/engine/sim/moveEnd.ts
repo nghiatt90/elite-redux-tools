@@ -6898,6 +6898,14 @@ export interface MoveEndBookkeepingContext {
    * HOLD_EFFECT_THROAT_SPRAY, battle_util.c:6111-6124). Callers with a live array should pass it;
    * omitted means the item's stat-change call reports into a discarded array. */
   unmodelled?: string[]
+  /**
+   * The move's handler already ran the HOLD_EFFECT_THROAT_SPRAY case on the ORIGINAL user
+   * (EFFECT_PARTING_SHOT: battle_scripts_1.s:5371-5373 schedules the switch but
+   * `goto BattleScript_MoveEnd` first, so the whole item case runs before the user leaves).
+   * A handler that switches its battler in place performs the item first and sets this, so
+   * this helper must not run the case again on the replacement it now finds at `attackerId`.
+   */
+  throatSprayHandled?: boolean
 }
 
 /**
@@ -7000,7 +7008,7 @@ function applyMoveEndChoiceMove(
  * grant (Festivities / Musical Notes / Reverbate) -- see isSoundMove in statusEffects.ts.
  * NoAliveMonsForEitherParty() is state.battleOutcome, as in applyKnockOff above.
  */
-function applyThroatSpray(
+export function applyThroatSpray(
   state: BattleState,
   attackerId: number,
   moveId: string,
@@ -7210,7 +7218,7 @@ export function runMoveEndBookkeeping(ctx: MoveEndBookkeepingContext): void {
   // (clearBits=false, e.g. runMoveEnd's own cases-17/18 call and the Future Sight tail) stops before
   // this case, and the damaging path already ran it in runMoveEnd, so gating on clearBits avoids a
   // second +1 for a damaging sound move.
-  if ((ctx.clearBits ?? true) && currentMoveData?.split === 'STATUS' && obeys && !noEffect) {
+  if ((ctx.clearBits ?? true) && !ctx.throatSprayHandled && currentMoveData?.split === 'STATUS' && obeys && !noEffect) {
     applyThroatSpray(state, attackerId, currentMoveId, deps, ctx.unmodelled ?? [], null, true)
   }
 

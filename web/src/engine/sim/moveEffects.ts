@@ -330,6 +330,7 @@ import {
   type StatusDeps,
 } from './statusEffects'
 import { applySwitchInAbilities, getIllusionMonPtr } from './switchInAbility'
+import { applyThroatSpray } from './moveEnd'
 import {
   isEntrainmentBannedAbilityAttacker,
   isEntrainmentTargetOrSimpleBeamBannedAbility,
@@ -507,8 +508,10 @@ function handleSingleStatDown(
   stages: number,
 ): ActionOutcome {
   const { state, battlerId, targetId, action, deps, unmodelled, deductPp } = ctx
+  // No target to affect: the C fails before the script (BattleScript_ButItFailedAtkStringPpReduce,
+  // data/battle_scripts_1.s:5938-5945), so targetAffected stays clear for Throat Spray.
   if (targetId === null || !state.battlers[targetId] || state.battlers[targetId]!.mon.hp === 0) {
-    return outcome(ctx, { targetId })
+    return outcome(ctx, { targetId, missed: true })
   }
 
   const moveId = action.chosenMove!.id
@@ -627,8 +630,10 @@ function handleTwoStatDown(
   stat2: number,
 ): ActionOutcome {
   const { state, battlerId, targetId, action, deps, unmodelled, deductPp } = ctx
+  // No target to affect: the C fails before the script (BattleScript_ButItFailedAtkStringPpReduce,
+  // data/battle_scripts_1.s:5938-5945), so targetAffected stays clear for Throat Spray.
   if (targetId === null || !state.battlers[targetId] || state.battlers[targetId]!.mon.hp === 0) {
-    return outcome(ctx, { targetId })
+    return outcome(ctx, { targetId, missed: true })
   }
 
   const target = state.battlers[targetId]!
@@ -641,7 +646,8 @@ function handleTwoStatDown(
 
   // BattleScript_CantLowerMultipleStats check
   if (s1Stage === MIN_STAT_STAGE && s2Stage === MIN_STAT_STAGE) {
-    return outcome(ctx, { targetId })
+    // BattleScript_CantLowerMultipleStats sets MOVE_RESULT_FAILED (data/battle_scripts_1.s:6638-6643).
+    return outcome(ctx, { targetId, missed: true })
   }
 
   // accuracycheck BattleScript_ButItFailed, ACC_CURR_MOVE
@@ -1761,8 +1767,10 @@ function handleBellyDrum(ctx: MoveEffectContext): ActionOutcome {
  */
 function handleSleep(ctx: MoveEffectContext): ActionOutcome {
   const { state, battlerId, targetId, action, deps, unmodelled, deductPp } = ctx
+  // No target to affect: the C fails before the script (BattleScript_ButItFailedAtkStringPpReduce,
+  // data/battle_scripts_1.s:5938-5945), so targetAffected stays clear for Throat Spray.
   if (targetId === null || !state.battlers[targetId] || state.battlers[targetId]!.mon.hp === 0) {
-    return outcome(ctx, { targetId })
+    return outcome(ctx, { targetId, missed: true })
   }
 
   const moveId = action.chosenMove!.id
@@ -1777,7 +1785,10 @@ function handleSleep(ctx: MoveEffectContext): ActionOutcome {
   // (JumpIfStandardStatusBlocking :6600) once CanSleep has failed, so a Substitute alone does not stop
   // the accuracy draw -- SetMoveEffect's own DoesSubstituteBlockMove blocks the status afterwards.
   if (!canSleep(state, targetId, battlerId, deps)) {
-    return outcome(ctx, { targetId })
+    // BattleScript_AlreadyAsleep (:3235-3242), ElectricTerrainPrevents (:3149-3154),
+    // MistyTerrainPrevents (:3156-3160) and BattleScript_ButItFailed (:5942-5945) all set
+    // MOVE_RESULT_FAILED, so this is a failed move and must not consume Throat Spray.
+    return outcome(ctx, { targetId, missed: true })
   }
 
   // 4. accuracycheck BattleScript_ButItFailed, ACC_CURR_MOVE (:3108)
@@ -2269,14 +2280,21 @@ function confusionBlocked(ctx: MoveEffectContext, targetId: number): boolean {
  */
 function handleConfuse(ctx: MoveEffectContext): ActionOutcome {
   const { state, battlerId, targetId, action, deps, unmodelled, deductPp } = ctx
+  // No target to affect: the C fails before the script (BattleScript_ButItFailedAtkStringPpReduce,
+  // data/battle_scripts_1.s:5938-5945), so targetAffected stays clear for Throat Spray.
   if (targetId === null || !state.battlers[targetId] || state.battlers[targetId]!.mon.hp === 0) {
-    return outcome(ctx, { targetId })
+    return outcome(ctx, { targetId, missed: true })
   }
   const moveId = action.chosenMove!.id
 
   // ppreduce (:4222), requirecandoeffect (:4223), accuracycheck BattleScript_ButItFailed (:4224)
   deductPp(state, battlerId, moveId, action.chosenMove!.effect, unmodelled)
-  if (confusionBlocked(ctx, targetId)) return outcome(ctx, { targetId })
+  // JumpIfStandardStatusBlocking's fail branches (battle_script_commands.c:6593-6618) never reach
+  // MOVEEND_NEXT_TARGET: most set MOVE_RESULT_FAILED, and the Safeguard branch
+  // (BattleScript_SafeguardProtected, data/battle_scripts_1.s:7466-7468) ends with `end2`, which
+  // skips the move-end walk entirely. Either way targetAffected stays clear. BattleScript_AlreadyConfused
+  // (:4233-4238) sets no flag and is handled below via applyPrimaryStatusEffect not applying -- not here.
+  if (confusionBlocked(ctx, targetId)) return outcome(ctx, { targetId, missed: true })
   if (checkAccuracy(ctx, targetId, moveId)) return outcome(ctx, { targetId, missed: true })
 
   // setmoveeffect MOVE_EFFECT_CONFUSION, seteffectprimary (:4227-4228)
@@ -10878,8 +10896,11 @@ export function handleSpectralFlame(ctx: MoveEffectContext): ActionOutcome {
  */
 export function handlePartingShot(ctx: MoveEffectContext): ActionOutcome {
   const { state, battlerId, targetId, action, deps, unmodelled, deductPp } = ctx
+  // The C fails before the script when there is no target to affect
+  // (BattleScript_ButItFailedAtkStringPpReduce), which sets MOVE_RESULT_FAILED
+  // (data/battle_scripts_1.s:5938-5945); targetAffected must stay clear for Throat Spray.
   if (targetId === null || !state.battlers[targetId] || state.battlers[targetId]!.mon.hp === 0) {
-    return outcome(ctx, { targetId })
+    return outcome(ctx, { targetId, missed: true })
   }
 
   const target = state.battlers[targetId]!
@@ -10893,7 +10914,8 @@ export function handlePartingShot(ctx: MoveEffectContext): ActionOutcome {
   const atkStage = target.mon.statStages[STAT_ATK] ?? DEFAULT_STAT_STAGE
   const spAtkStage = target.mon.statStages[STAT_SPATK] ?? DEFAULT_STAT_STAGE
   if (atkStage === MIN_STAT_STAGE && spAtkStage === MIN_STAT_STAGE) {
-    return outcome(ctx, { targetId })
+    // BattleScript_CantLowerMultipleStats sets MOVE_RESULT_FAILED (data/battle_scripts_1.s:6638-6643).
+    return outcome(ctx, { targetId, missed: true })
   }
 
   // 3. accuracycheck BattleScript_PrintMoveMissed, ACC_CURR_MOVE (:1098)
@@ -10945,13 +10967,20 @@ export function handlePartingShot(ctx: MoveEffectContext): ActionOutcome {
   }
 
   // 6. BattleScript_DoMoveSwitch (:5375-5379)
+  // BattleScript_EffectPartingShotSwitch is BattleScript_MoveSwitch (data/battle_scripts_1.s:5371-5373):
+  // `scheduleswitch BS_ATTACKER, BattleScript_DoMoveSwitch; goto BattleScript_MoveEnd`. The move end --
+  // including HOLD_EFFECT_THROAT_SPRAY (battle_util.c:6111-6124) -- therefore runs for the ORIGINAL user
+  // and the switch itself follows. Run the item case here first; the handler switches the battler in
+  // place, so runMoveEndBookkeeping would otherwise read the replacement (see throatSprayHandled).
+  applyThroatSpray(state, battlerId, moveId, deps, unmodelled, statChanges, true)
+
   // Switch skipped if battle outcome set, arena battle, or user cannot switch (commanded / no valid reserve).
   if (!state.battleOutcome && !hasFlag(state.battleTypeFlags, BATTLE_TYPE_ARENA) && canBattlerSwitch(state, battlerId)) {
     const switchUnmodelled = performSwitchAction(state, battlerId, deps, { ignoreEscapePrevention: true })
     unmodelled.push(...switchUnmodelled)
   }
 
-  return outcome(ctx, { targetId, statChanges, missed: false })
+  return outcome(ctx, { targetId, statChanges, missed: false, throatSprayHandled: true })
 }
 
 /**
@@ -10977,8 +11006,10 @@ export function handlePartingShot(ctx: MoveEffectContext): ActionOutcome {
  */
 export function handleRoar(ctx: MoveEffectContext): ActionOutcome {
   const { state, battlerId, targetId, action, deps, unmodelled, deductPp } = ctx
+  // No target to affect: the C fails before the script (BattleScript_ButItFailedAtkStringPpReduce,
+  // data/battle_scripts_1.s:5938-5945), so targetAffected stays clear for Throat Spray.
   if (targetId === null || !state.battlers[targetId] || state.battlers[targetId]!.mon.hp === 0) {
-    return outcome(ctx, { targetId })
+    return outcome(ctx, { targetId, missed: true })
   }
 
   const moveId = action.chosenMove!.id

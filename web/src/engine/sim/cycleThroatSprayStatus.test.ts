@@ -20,7 +20,7 @@
 // boost is stage 7. Sing is STATUS / 60 accuracy / MOVE_FLAG_SOUND (data/v2.65beta/moves.json).
 import { describe, expect, it } from 'vitest'
 
-import { DEFAULT_STAT_STAGE, STAT_SPATK } from './constants'
+import { DEFAULT_STAT_STAGE, MIN_STAT_STAGE, STAT_ATK, STAT_SPATK } from './constants'
 import { buildPlayerParty } from './driver/buildParty'
 import { loadSimData, type TrainerData, type TrainerMonData } from './driver/loadSimData'
 import { buildMoveAction, createSession, stepTurn, type BattleSession } from './driver/session'
@@ -63,12 +63,24 @@ interface PlayerSpec {
 /** Player at level 50, foe at the same level (the driver derives the opponent level from the
  * player's highest level). Innates are cleared so no unrelated onEntry innate perturbs the scan. */
 function session(player: PlayerSpec, foe: TrainerMonData, rng: RandomSource = fixedRng(1)): BattleSession {
+  return sessionWithParty([player], foe, rng)
+}
+
+/** Like `session`, but the player brings a whole party so a switch move has a reserve. */
+function sessionWithParty(players: PlayerSpec[], foe: TrainerMonData, rng: RandomSource = fixedRng(1)): BattleSession {
   const party = buildPlayerParty(
-    [{ species: player.species, level: 50, item: player.item ?? null, moves: player.moves }],
+    players.map((player) => ({
+      species: player.species,
+      level: 50,
+      item: player.item ?? null,
+      moves: player.moves,
+    })),
     50,
     data,
   )
-  party[0]!.abilities = { ability: player.ability, innates: [null, null, null] }
+  players.forEach((player, index) => {
+    party[index]!.abilities = { ability: player.ability, innates: [null, null, null] }
+  })
   return createSession({ data, playerParty: party, opponentTrainer: trainer([foe]), rng })
 }
 
@@ -146,5 +158,85 @@ describe('cycle throatspray - a sound STATUS move triggers Throat Spray', () => 
     expect(s.state.battleOutcome).toBeNull()
     expect(spAtkStage(s)).toBe(DEFAULT_STAT_STAGE + 1) // 7, a second trigger would make it 8
     expect(heldItem(s)).toBeNull()
+  })
+
+  // --- Failed moves do not consume the item ------------------------------------------------
+  // battle_script_commands.c:4782-4785 sets targetAffected only when the move is not
+  // MOVE_RESULT_NO_EFFECT, and MOVE_RESULT_FAILED (include/constants/battle.h:389) is part of
+  // that mask. Every failure script below sets MOVE_RESULT_FAILED, so the item case
+  // (battle_util.c:6113) never runs.
+
+  it('negative: Sing against an Insomnia target fails (BattleScript_ButItFailed), so the item stays', () => {
+    // canSleep rejects ABILITY_INSOMNIA; the C jumps to BattleScript_ButItFailed
+    // (data/battle_scripts_1.s:5942-5945), which sets MOVE_RESULT_FAILED.
+    const s = session(
+      { species: 'SPECIES_MUDKIP', ability: 'ABILITY_NONE', item: 'ITEM_THROAT_SPRAY', moves: ['MOVE_SING'] },
+      foeMon('SPECIES_MAGIKARP', 'ABILITY_INSOMNIA', ['MOVE_TACKLE']),
+      fixedRng(1),
+    )
+
+    stepTurn(s, buildMoveAction(s.state, data, 0, 'MOVE_SING'), null)
+
+    expect(spAtkStage(s)).toBe(DEFAULT_STAT_STAGE) // 6
+    expect(heldItem(s)).toBe('ITEM_THROAT_SPRAY')
+  })
+
+  it('negative: Noble Roar with the target at minimum Atk and Sp. Atk fails (CantLowerMultipleStats)', () => {
+    // data/battle_scripts_1.s:6638-6643 sets MOVE_RESULT_FAILED, and the item case requires
+    // targetAffected, which MOVE_RESULT_NO_EFFECT clears.
+    const s = session(
+      { species: 'SPECIES_MUDKIP', ability: 'ABILITY_NONE', item: 'ITEM_THROAT_SPRAY', moves: ['MOVE_NOBLE_ROAR'] },
+      foeMon('SPECIES_MAGIKARP', 'ABILITY_NONE', ['MOVE_TACKLE']),
+      fixedRng(1),
+    )
+    s.state.battlers[1]!.mon.statStages[STAT_ATK] = MIN_STAT_STAGE
+    s.state.battlers[1]!.mon.statStages[STAT_SPATK] = MIN_STAT_STAGE
+
+    stepTurn(s, buildMoveAction(s.state, data, 0, 'MOVE_NOBLE_ROAR'), null)
+
+    expect(spAtkStage(s)).toBe(DEFAULT_STAT_STAGE) // 6
+    expect(heldItem(s)).toBe('ITEM_THROAT_SPRAY')
+  })
+
+  // --- Parting Shot's switch runs AFTER the move end ---------------------------------------
+  // BattleScript_EffectPartingShotSwitch is BattleScript_MoveSwitch
+  // (data/battle_scripts_1.s:5371-5373): scheduleswitch BS_ATTACKER, then goto BattleScript_MoveEnd.
+  // The whole move end, HOLD_EFFECT_THROAT_SPRAY included, runs for the ORIGINAL user before
+  // BattleScript_DoMoveSwitch brings the replacement in.
+
+  it('Parting Shot: the outgoing Throat Spray user consumes its own item before switching', () => {
+    const s = sessionWithParty(
+      [
+        { species: 'SPECIES_MUDKIP', ability: 'ABILITY_NONE', item: 'ITEM_THROAT_SPRAY', moves: ['MOVE_PARTING_SHOT'] },
+        { species: 'SPECIES_MAGIKARP', ability: 'ABILITY_NONE', moves: ['MOVE_TACKLE'] },
+      ],
+      foeMon('SPECIES_WAILORD', 'ABILITY_NONE', ['MOVE_TACKLE']),
+      fixedRng(1),
+    )
+    expect(s.state.sides[0].party[0]!.itemId).toBe('ITEM_THROAT_SPRAY')
+
+    stepTurn(s, buildMoveAction(s.state, data, 0, 'MOVE_PARTING_SHOT'), null)
+
+    // The switch really happened (firstLiveReplacement picks the only live reserve, slot 1).
+    expect(s.state.battlers[0]!.partyIndex).toBe(1)
+    // The item case ran on the outgoing mon, which carried the consumed item into its party slot.
+    expect(s.state.sides[0].party[0]!.itemId).toBeNull()
+  })
+
+  it('Parting Shot: a replacement holding Throat Spray never triggers it from this move', () => {
+    const s = sessionWithParty(
+      [
+        { species: 'SPECIES_MUDKIP', ability: 'ABILITY_NONE', moves: ['MOVE_PARTING_SHOT'] },
+        { species: 'SPECIES_MAGIKARP', ability: 'ABILITY_NONE', item: 'ITEM_THROAT_SPRAY', moves: ['MOVE_TACKLE'] },
+      ],
+      foeMon('SPECIES_WAILORD', 'ABILITY_NONE', ['MOVE_TACKLE']),
+      fixedRng(1),
+    )
+
+    stepTurn(s, buildMoveAction(s.state, data, 0, 'MOVE_PARTING_SHOT'), null)
+
+    expect(s.state.battlers[0]!.partyIndex).toBe(1)
+    expect(s.state.battlers[0]!.mon.itemId).toBe('ITEM_THROAT_SPRAY')
+    expect(s.state.battlers[0]!.mon.statStages[STAT_SPATK]).toBe(DEFAULT_STAT_STAGE) // 6
   })
 })
