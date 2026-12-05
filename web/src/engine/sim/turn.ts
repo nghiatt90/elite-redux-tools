@@ -3499,6 +3499,7 @@ export function executeAction(
             moveFailed: Boolean(effectOutcome.missed),
             obeys: true,
             fainted: effectOutcome.fainted ?? [],
+            unmodelled,
           })
           return { ...effectOutcome, turnOrderIndex: index, battlerId }
         } else {
@@ -3761,9 +3762,10 @@ export function executeAction(
         chosenMoveId: currentChosenMoveId,
         deps,
         noEffect: Boolean(effectOutcome.missed),
-            moveFailed: Boolean(effectOutcome.missed),
+        moveFailed: Boolean(effectOutcome.missed),
         obeys: true,
         fainted: effectOutcome.fainted ?? [],
+        unmodelled,
       })
       return effectOutcome
     }

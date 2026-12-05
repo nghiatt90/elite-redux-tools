@@ -6894,6 +6894,10 @@ export interface MoveEndBookkeepingContext {
    * the Future Sight tail (a `moveendfromto ... MOVEEND_UPDATE_LAST_MOVES` that stops at case 17).
    */
   recordLastUsedMove?: boolean
+  /** Gap channel for the one item effect this helper runs (Throat Spray's
+   * HOLD_EFFECT_THROAT_SPRAY, battle_util.c:6111-6124). Callers with a live array should pass it;
+   * omitted means the item's stat-change call reports into a discarded array. */
+  unmodelled?: string[]
 }
 
 /**
@@ -6972,6 +6976,73 @@ function applyMoveEndChoiceMove(
   if (attacker.choicedMove !== null && !attacker.mon.moves.includes(attacker.choicedMove)) {
     attacker.choicedMove = null
   }
+}
+
+/**
+ * ITEMEFFECT_LIFEORB_SHELLBELL, HOLD_EFFECT_THROAT_SPRAY case, src/battle_util.c:6111-6124:
+ *
+ *   case HOLD_EFFECT_THROAT_SPRAY:  // Does NOT need to be a damaging move
+ *       REQUIRE(IsBattlerAlive(gBattlerAttacker))
+ *       REQUIRE(gRoundStructs[gBattlerAttacker].targetAffected || gTurnStructs[gBattlerAttacker].damagedMons)
+ *       REQUIRE(IsSoundMove(gBattlerAttacker, gCurrentMove))
+ *       REQUIRE(CanRaiseStat(gBattlerAttacker, STAT_SPATK))
+ *       REQUIRE_NOT(NoAliveMonsForEitherParty())
+ *       gLastUsedItem = atkItem; ... SetStatChanger(STAT_SPATK, 1); effect = ITEM_STATS_CHANGE; ...
+ *
+ * `targetAffected` is set at MOVEEND_NEXT_TARGET for a move that was neither cancelled
+ * (HITMARKER_UNABLE_TO_USE_MOVE) nor no-effect, and cleared again by MOVEEND_CLEAR_BITS
+ * (src/battle_script_commands.c:4783-4785, :4946). `targetAffected` carries that answer, so
+ * a miss, a failure, a Protect block or a cancelled move leaves the item alone; a sound
+ * STATUS move that resolved reaches this case and triggers it, because the item does not
+ * need damage ("Does NOT need to be a damaging move").
+ *
+ * IsSoundMove (battle_util.c:9379) is the static MOVE_FLAG_SOUND bit or an onModifyMoveFlags
+ * grant (Festivities / Musical Notes / Reverbate) -- see isSoundMove in statusEffects.ts.
+ * NoAliveMonsForEitherParty() is state.battleOutcome, as in applyKnockOff above.
+ */
+function applyThroatSpray(
+  state: BattleState,
+  attackerId: number,
+  moveId: string,
+  deps: { dataContext: SimDataContext; grounding: GroundingContext },
+  unmodelled: string[],
+  statChanges: StatChangeOutcome[] | null,
+  targetAffected: boolean,
+): void {
+  const attacker = state.battlers[attackerId]
+  // REQUIRE(IsBattlerAlive(gBattlerAttacker))
+  if (!attacker || attacker.mon.hp <= 0) return
+  // REQUIRE(gRoundStructs[gBattlerAttacker].targetAffected || gTurnStructs[gBattlerAttacker].damagedMons)
+  if (!targetAffected) return
+  // REQUIRE_NOT(NoAliveMonsForEitherParty())
+  if (state.battleOutcome) return
+  // The item is the attacker's own hold effect. Re-read it so runMoveEndBookkeeping can call
+  // the helper without duplicating runMoveEnd's HOLD_EFFECT ladder.
+  if (deps.grounding.holdEffectOf(attackerId) !== 'HOLD_EFFECT_THROAT_SPRAY') return
+  // REQUIRE(IsSoundMove(gBattlerAttacker, gCurrentMove)) (battle_util.c:6114 -> :9379)
+  if (!isSoundMove(state, attackerId, moveId, deps, unmodelled)) return
+  // REQUIRE(CanRaiseStat(gBattlerAttacker, STAT_SPATK))
+  if (!canRaiseStat(state, attackerId, STAT_SPATK, deps.dataContext)) return
+
+  // gLastUsedItem = atkItem; gBattleScripting.battler = gBattlerAttacker;
+  // SetStatChanger(STAT_SPATK, 1); effect = ITEM_STATS_CHANGE;
+  const res = changeStatBuffs(
+    state,
+    attackerId,
+    attackerId,
+    attackerId,
+    1,
+    STAT_SPATK,
+    STAT_BUFF_ALLOW_PTR,
+    false,
+    { dataContext: deps.dataContext, grounding: deps.grounding },
+    unmodelled,
+    moveId,
+  )
+  if (statChanges && res.delta !== 0) {
+    statChanges.push({ battlerId: attackerId, stat: STAT_SPATK, change: res.delta })
+  }
+  attacker.mon.itemId = null
 }
 
 /**
@@ -7129,6 +7200,18 @@ export function runMoveEndBookkeeping(ctx: MoveEndBookkeepingContext): void {
   // (status moves, misses, canceller/failure paths) stop here, exactly where that `goto` lands.
   if (ctx.recordLastUsedMove ?? true) {
     recordLastUsedMoveBy(state, attackerId, currentMoveId)
+  }
+
+  // 3b. Case MOVEEND_LIFEORB_SHELLBELL's HOLD_EFFECT_THROAT_SPRAY (:4825-4827, battle_util.c:6111-6124).
+  // In the C this case runs after MOVEEND_NEXT_TARGET has set `targetAffected` (:4783-4785) and before
+  // MOVEEND_CLEAR_BITS clears it (:4946), so it belongs just ahead of applyMoveEndClearBits here.
+  // `targetAffected` is exactly "not cancelled and not no-effect" (:4783): a sounded STATUS move that
+  // hit reaches this helper instead of runMoveEnd, which only walks damaging moves. A partial walk
+  // (clearBits=false, e.g. runMoveEnd's own cases-17/18 call and the Future Sight tail) stops before
+  // this case, and the damaging path already ran it in runMoveEnd, so gating on clearBits avoids a
+  // second +1 for a damaging sound move.
+  if ((ctx.clearBits ?? true) && currentMoveData?.split === 'STATUS' && obeys && !noEffect) {
+    applyThroatSpray(state, attackerId, currentMoveId, deps, ctx.unmodelled ?? [], null, true)
   }
 
   // 4. Case 30: MOVEEND_CLEAR_BITS (battle_script_commands.c:4934-4957)
@@ -8138,36 +8221,11 @@ export function runMoveEnd(ctx: MoveEndContext): MoveEndOutcome {
         }
       }
     } else if (atkHoldEffect === 'HOLD_EFFECT_THROAT_SPRAY') {
-      // Throat Spray raises SpAtk by 1 when using a sound move (:6111-6124, battle_scripts_1.s:7618-7632). The C does not require a
-      // damaging move, but this ladder only runs for damaging moves, so a sound STATUS move (handler path) never triggers it here.
-      // REQUIRE(IsSoundMove(gBattlerAttacker, gCurrentMove)) (battle_util.c:6114 -> :9379) is
-      // DoesMoveMatchFlag(attacker, move, TYPE_NORMAL, MOVE_FLAG_SOUND): the static sound flag OR the
-      // ATTACKER's onModifyMoveFlags grant (Festivities, Reverbate, Musical Notes; abilities.cc:358-388).
-      const isSound = isSoundMove(state, attackerId, moveId, { dataContext: deps.dataContext, grounding: deps.grounding }, unmodelled)
+      // HOLD_EFFECT_THROAT_SPRAY (:6111-6124), factored into applyThroatSpray so the status-move
+      // path (runMoveEndBookkeeping) reaches the same item case. This ladder only runs for damaging
+      // moves; the C's targetAffected || damagedMons requirement is satisfied here by the hit terms.
       const hitOrAffected = !isNoEffect || targetTurnDamaged || targetDamage > 0
-      if (
-        isSound &&
-        hitOrAffected &&
-        canRaiseStat(state, attackerId, STAT_SPATK, deps.dataContext)
-      ) {
-        const res = changeStatBuffs(
-          state,
-          attackerId,
-          attackerId,
-          attackerId,
-          1,
-          STAT_SPATK,
-          STAT_BUFF_ALLOW_PTR,
-          false,
-          { dataContext: deps.dataContext, grounding: deps.grounding },
-          unmodelled,
-          moveId,
-        )
-        if (res.delta !== 0) {
-          statChanges.push({ battlerId: attackerId, stat: STAT_SPATK, change: res.delta })
-        }
-        attacker.mon.itemId = null
-      }
+      applyThroatSpray(state, attackerId, moveId, deps, unmodelled, statChanges, hitOrAffected)
     }
   }
 
