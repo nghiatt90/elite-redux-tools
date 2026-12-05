@@ -3268,7 +3268,12 @@ export function executeAction(
         moveView: currentMove,
       })
       if (block.blocked) {
-        performPpDeduct()
+        // battle_util.c:4419: an immunity block sets HITMARKER_NO_PPDEDUCT when the attacker is
+        // mid multi-turn move (STATUS2_MULTIPLETURNS), so the block script's ppreduce
+        // (data/battle_scripts_1.s:10117) skips. Read the flag before cancelMultiTurnMoves
+        // (statusEffects.ts:744) clears STATUS2_MULTIPLETURNS.
+        const duringMultiTurn = hasFlag(attackerBattler.mon.status2, STATUS2_MULTIPLETURNS)
+        if (!duringMultiTurn) performPpDeduct()
         cancelMultiTurnMoves(attackerBattler, state)
         attackerBattler.round.attackCancelled = true
         // :1093 is before OBEYS (:1146). A called move re-runs attackcanceler with OBEYS already set by
@@ -3318,7 +3323,12 @@ export function executeAction(
         moveView: currentMove,
       })
       if (block.blocked) {
-        performPpDeduct()
+        // battle_util.c:4419: an immunity block sets HITMARKER_NO_PPDEDUCT when the attacker is
+        // mid multi-turn move (STATUS2_MULTIPLETURNS), so the block script's ppreduce
+        // (data/battle_scripts_1.s:10117) skips. Read the flag before cancelMultiTurnMoves
+        // (statusEffects.ts:744) clears STATUS2_MULTIPLETURNS.
+        const duringMultiTurn = hasFlag(attackerBattler.mon.status2, STATUS2_MULTIPLETURNS)
+        if (!duringMultiTurn) performPpDeduct()
         cancelMultiTurnMoves(attackerBattler, state)
         attackerBattler.round.attackCancelled = true
         // Cases 0-8 still run in the C; the on-hit defender pass is case 5.
