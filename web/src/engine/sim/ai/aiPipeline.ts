@@ -179,7 +179,15 @@ export function doAiProcessing(state: BattleState, battlerAtk: number, battlerDe
     }
     if (scorer) {
       const result = scorer(state, battlerAtk, battlerDef, moveId as string, i, scores[i], deps)
-      scores[i] = result.score
+      // `s8 score[MAX_MON_MOVES]` (include/battle.h:370) is the storage the C's
+      // AIState_Processing assigns an `s16` scorer result into
+      // (battle_ai_main.c:459-460), so an in-range s16 above 127 truncates to a
+      // negative s8 (128 -> -128) exactly as a C s16-to-s8 narrowing does. The
+      // next scoring pass then hits the `score[...] > 0` guard (:456) and zeroes
+      // it (:463) -- reproduced by the `scores[i] <= 0` check above. Do not wrap
+      // inside the scorers: they are `s16` functions (`static s16
+      // AI_CheckViability`, :2515) and return their full value.
+      scores[i] = (result.score << 24) >> 24
       unmodelled.push(...result.unmodelled)
     }
     // A bit with no dispatch entry (this table's own doc) leaves scores[i]
