@@ -284,7 +284,11 @@ describe('cycle ga2a - GA genome, PRNG, and operators', () => {
     for (let i = 0; i < 60; i++) {
       const next = mutateGenome(cur, singleRoleSpace, rng)
       expect(next.members.every((m) => m.role === 'attacker')).toBe(true)
-      expect(genomeKey(next)).not.toBe(genomeKey(cur))
+      // Since ga14 the key holds the sacrifice ORDER and only the enabled
+      // purposes, so a mutation that draws a new priority without changing the
+      // rank order, or swaps two disabled purposes, plays identically and keeps
+      // the key. The genome itself still changes, which is what this test means.
+      expect(JSON.stringify(next)).not.toBe(JSON.stringify(cur))
       cur = next
     }
   })

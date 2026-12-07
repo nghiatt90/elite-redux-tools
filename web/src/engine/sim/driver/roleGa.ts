@@ -138,18 +138,27 @@ export function decodeGenome(genome: Genome): DecodedGenome {
 export function genomeKey(genome: Genome): string {
   const members = genome.members.map((member) => {
     const canonical = canonicalRoleParams(member.role, member.params)
-    return [
-      member.role,
-      PARAM_KEY_ORDER.map((key) => canonical[key] ?? null),
-      member.sacrificePriority,
-    ]
+    return [member.role, PARAM_KEY_ORDER.map((key) => canonical[key] ?? null)]
   })
-  const flags = TEAM_PURPOSES.map((purpose) => genome.purposeFlags[purpose])
+  // The raw priorities are not a gene: teamLayer.ts only orders slots by them
+  // (compareSacrificeRank), so two sets that give the same order play the same.
+  // Ascending priority, ties by lower slot, exactly as that comparator does.
+  const sacrificeOrder = genome.members
+    .map((_member, slot) => slot)
+    .sort((a, b) => {
+      const pa = genome.members[a]!.sacrificePriority
+      const pb = genome.members[b]!.sacrificePriority
+      if (pa !== pb) return pa - pb
+      return a - b
+    })
+  // A disabled purpose is never checked, so its position in the order is not a
+  // gene either (teamLayer.ts skips purposes whose flag is off).
+  const purposeOrder = genome.purposeOrder.filter((purpose) => genome.purposeFlags[purpose])
   return JSON.stringify([
     members,
     genome.lead,
-    genome.purposeOrder,
-    flags,
+    purposeOrder,
+    sacrificeOrder,
     genome.switchInSafety,
     genome.otherMoveKoRisk,
   ])
