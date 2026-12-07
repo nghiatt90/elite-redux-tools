@@ -1239,11 +1239,15 @@ function ruleSacrifice(
   if (lowestPool === null || compareSacrificeRank(active.partyIndex, lowestPool, genes) <= 0) {
     // Active mon ranks lowest: it stays and attacks.
     const moves = evaluateMoves(session, null)
-    const damaging = moves.filter((info) => info.range !== null && !info.range.isImmune)
+    // A move CANCELLER_PSYCHIC_TERRAIN stops is no move at all (battle_util.c:3542-3549),
+    // so the damaging, status and generic picks all skip it; `moves[0]` stays the
+    // last resort for a position where every move is blocked.
+    const unblocked = moves.filter((info) => !info.blocked)
+    const damaging = unblocked.filter((info) => info.range !== null && !info.range.isImmune)
     const choice =
       damaging.length > 0
         ? bestByDamage(damaging).choice
-        : moves.find(
+        : unblocked.find(
             (info) =>
               info.moveId !== '' &&
               statusMoveWorks(
@@ -1252,6 +1256,7 @@ function ruleSacrifice(
                 session.data.dataContext.move(info.moveId)?.effect ?? '',
               ),
           )?.choice ??
+          unblocked[0]?.choice ??
           moves[0]?.choice ??
           legalChoices(session)[0] ??
           null

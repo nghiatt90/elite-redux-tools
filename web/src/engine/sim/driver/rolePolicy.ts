@@ -411,22 +411,32 @@ export interface MoveChoiceInfo {
   /** moves.json's declared priority (getMovePriority's base, turnOrder.ts:513-519). */
   priority: number
   accuracy: number
-  /** A damaging move the attack canceller will stop before it deals damage
-   * (CANCELLER_PSYCHIC_TERRAIN, battle_util.c:3542-3549), so `range` is null. */
+  /** A move the attack canceller will stop before it does anything
+   * (CANCELLER_PSYCHIC_TERRAIN, battle_util.c:3542-3549), so `range` is null and
+   * a status move would fail without applying its effect. */
   blocked: boolean
 }
 
-/** CANCELLER_PSYCHIC_TERRAIN, battle_util.c:3542-3549: a damaging move whose real
+/** CANCELLER_PSYCHIC_TERRAIN, battle_util.c:3542-3549: ANY move whose real
  * priority is positive, aimed at an opposing battler (odd id) affected by
- * Psychic Terrain, is cancelled before it deals damage. `state` is the state the
- * choice is evaluated against -- the substituted switch-in when one is predicted
- * -- and `grounding` is bound to that same state. The priority test uses the
- * action's own `chosenMove` view, so abilities (Perfectionist, Cutthroat) are
- * applied exactly as `getMovePriority` applies them; the declared priority field
- * would miss them. */
+ * Psychic Terrain, is cancelled before it does anything. The C has no split
+ * check, so status moves count too; what keeps a move like Protect out is the
+ * target, not its category. `state` is the state the choice is evaluated against
+ * -- the substituted switch-in when one is predicted -- and `grounding` is bound
+ * to that same state.
+ *
+ * `choice.action.target` is GetMoveTarget's battler (moveTargetFlags.ts), so a
+ * user-target move resolves to the attacker's own even id and a hazard move
+ * (`MOVE_TARGET_OPPONENTS_FIELD`) resolves to the opposing battler
+ * (battle_util.c:6380-6392); the even-id test therefore keeps self-target moves
+ * unblocked and blocks hazards, exactly as the C's side comparison does.
+ *
+ * The priority test uses the action's own `chosenMove` view, so abilities
+ * (Prankster, Perfectionist, Cutthroat) are applied exactly as
+ * `getMovePriority` applies them; the declared priority field would miss them. */
 function psychicTerrainBlocked(session: BattleSession, state: BattleState, choice: PlayerChoice): boolean {
   const move = choice.action.chosenMove
-  if (!move || move.split === 'STATUS') return false
+  if (!move) return false
   const target = choice.action.target
   if (target === null || (target & 1) === 0) return false
   const deps = {
@@ -1442,7 +1452,7 @@ function chooseLeadHazard(
   _trace: PolicyTraceEntry[] | undefined,
 ): RoleDecision {
   if (!view.koThreat) {
-    const moves = evaluateMoves(session, targetSlot)
+    const moves = evaluateMoves(session, targetSlot).filter((info) => !info.blocked)
     const targetLayers = params.targetLayers ?? 1
     for (const hazard of HAZARD_EFFECTS) {
       const target = Math.min(targetLayers, hazard.max)
@@ -1471,7 +1481,9 @@ function chooseStaller(
   params: RoleParams,
   memory: RoleMemory,
 ): RoleDecision {
-  const moves = evaluateMoves(session, targetSlot)
+  // A move CANCELLER_PSYCHIC_TERRAIN stops is no move at all: dropping it here
+  // covers the status, Leech Seed, Ghost Curse and hazard picks below.
+  const moves = evaluateMoves(session, targetSlot).filter((info) => !info.blocked)
   const findEffect = (effect: string): MoveChoiceInfo | undefined =>
     moves.find((info) => info.moveId !== '' && session.data.dataContext.move(info.moveId)?.effect === effect)
   const findProtect = (): MoveChoiceInfo | undefined =>
@@ -1572,7 +1584,16 @@ function chooseSupportSetter(
   view: PredictionView,
 ): RoleDecision | null {
   const findMove = (effect: string): MoveChoiceInfo | undefined =>
-    moves.find((info) => info.moveId !== '' && session.data.dataContext.move(info.moveId)?.effect === effect)
+    moves.find(
+      (info) =>
+        info.moveId !== '' &&
+        // A CANCELLER_PSYCHIC_TERRAIN stop is not a setter: it executes nothing
+        // (battle_util.c:3542-3549). Screens, terrains and weather moves normally
+        // target the user / all battlers, but a Forecast holder's weather move
+        // resolves to SELECTED and can be Prankster-boosted.
+        !info.blocked &&
+        session.data.dataContext.move(info.moveId)?.effect === effect,
+    )
 
   for (const row of SCREEN_EFFECTS) {
     const move = findMove(row.effect)
@@ -1941,6 +1962,9 @@ function chooseBatonPassSetup(
 }
 
 /** The can-switch gate for a pivot move across teamLayer, choosePivot and chooseSupport:
+ * - A move CANCELLER_PSYCHIC_TERRAIN stops (`pivot.blocked`, a positive-priority
+ *   pivot like Parting Shot under Psychic Terrain) never executes, so it never
+ *   switches (battle_util.c:3542-3549).
  * - EFFECT_HIT_ESCAPE only queues its switch after dealing HP damage (turn.ts:4798-4803,
  *   `sumHpDealt > 0`), so an immune range fails to switch.
  * - EFFECT_SHED_TAIL fails when STATUS2_SUBSTITUTE is already set (battle_scripts_1.s:5356)
@@ -1956,6 +1980,7 @@ export function pivotSwitchWorks(
   effect: string | null,
   targetSlot: number | null,
 ): boolean {
+  if (pivot.blocked) return false
   if (effect === 'EFFECT_HIT_ESCAPE') return !!pivot.range && !pivot.range.isImmune
   if (effect === 'EFFECT_SHED_TAIL') {
     const mon = session.state.battlers[0]?.mon
