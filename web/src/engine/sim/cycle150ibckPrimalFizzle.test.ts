@@ -45,6 +45,22 @@ function fixedRng(value = 1): RandomSource {
   return { random16: () => value }
 }
 
+/** A fixed-value RandomSource that counts draws since the last reset. */
+type CountingRng = RandomSource & { calls: number; reset: () => void }
+function countingRng(value = 1): CountingRng {
+  const rng: CountingRng = {
+    calls: 0,
+    reset: () => {
+      rng.calls = 0
+    },
+    random16: () => {
+      rng.calls++
+      return value
+    },
+  }
+  return rng
+}
+
 function foeMon(species: string, ability = 'ABILITY_NONE'): TrainerMonData {
   return {
     species,
@@ -74,11 +90,21 @@ interface PlayerSpec {
 
 /** Level-50 player vs a same-level foe (the driver derives the opponent's level from
  * the player's highest level). Both sides' innate slots are cleared so an unrelated
- * entry/weather ability cannot perturb the weather check. */
-function session(player: PlayerSpec, foe: TrainerMonData): BattleSession {
-  const party = buildPlayerParty([{ species: player.species, level: 50, moves: player.moves }], 50, data)
-  party[0]!.abilities = { ability: player.ability, innates: [null, null, null] }
-  const s = createSession({ data, playerParty: party, opponentTrainer: trainer([foe]), rng: fixedRng(1) })
+ * entry/weather ability cannot perturb the weather check. `player` may be a whole
+ * party; only the lead's ability slots are overridden. */
+function session(
+  player: PlayerSpec | PlayerSpec[],
+  foe: TrainerMonData,
+  rng: RandomSource = fixedRng(1),
+): BattleSession {
+  const specs = Array.isArray(player) ? player : [player]
+  const party = buildPlayerParty(
+    specs.map((p) => ({ species: p.species, level: 50, moves: p.moves })),
+    50,
+    data,
+  )
+  party[0]!.abilities = { ability: specs[0]!.ability, innates: [null, null, null] }
+  const s = createSession({ data, playerParty: party, opponentTrainer: trainer([foe]), rng })
   s.state.battlers[1]!.mon.abilities.innates = [null, null, null]
   return s
 }
@@ -218,5 +244,128 @@ describe('cycle 150ibck - the primal check runs before the sleep canceller', () 
     expect(s.state.battlers[0]!.mon.pp[0]).toBe(ppBefore - 1)
     expect(getCounter(s.state.battlers[0]!.mon.status1, STATUS1_SLEEP)).toBe(3)
     expect(s.state.battlers[0]!.lastMove).toBe(MOVE_UNSET)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Cmd_accuracycheck (battle_script_commands.c:1398-1447) is the whole of the
+// fizzle script's first opcode, so everything it does applies. The three blocks
+// below cover the parts the first pass missed.
+// ---------------------------------------------------------------------------
+
+describe('cycle 150ibck - JumpIfMoveAffectedByProtect runs before the roll', () => {
+  it('Flamethrower under WEATHER_RAIN_PRIMAL into Protect: one PP, no damage, no accuracy draw', () => {
+    const rng = countingRng(1)
+    const s = session(
+      { species: 'SPECIES_MUDKIP', ability: null, moves: ['MOVE_FLAMETHROWER'] },
+      foeMon('SPECIES_SNORLAX'),
+      rng,
+    )
+    s.state.field.weather = WEATHER_RAIN_PRIMAL
+    s.state.battlers[1]!.round.protectMove = 'MOVE_PROTECT'
+    const hpBefore = s.state.battlers[1]!.mon.hp
+    const ppBefore = s.state.battlers[0]!.mon.pp[0]!
+    rng.reset()
+    const act = playerAction(play(s, 'MOVE_FLAMETHROWER'))
+    // Cmd_accuracycheck calls JumpIfMoveAffectedByProtect first (:1422, body :1240-1249).
+    // PROTECT_BLOCK sets MOVE_RESULT_MISSED and jumps to BattleScript_PrintMoveMissed
+    // (data/battle_scripts_1.s:3092-3101), whose attackstring/ppreduce still run. It never
+    // reaches GetTotalAccuracy, the Anticipation branch or the `Random() % 100` draw.
+    expect(act.missed).toBe(true)
+    expect(act.targetDamage).toBeNull()
+    expect(s.state.battlers[1]!.mon.hp).toBe(hpBefore)
+    expect(s.state.battlers[0]!.mon.pp[0]).toBe(ppBefore - 1)
+    const protectDraws = rng.calls
+
+    // Control: the same fizzle without Protect reaches the roll, so it draws exactly one
+    // more random16 (the accuracycheck's `Random() % 100`).
+    const controlRng = countingRng(1)
+    const control = session(
+      { species: 'SPECIES_MUDKIP', ability: null, moves: ['MOVE_FLAMETHROWER'] },
+      foeMon('SPECIES_SNORLAX'),
+      controlRng,
+    )
+    control.state.field.weather = WEATHER_RAIN_PRIMAL
+    controlRng.reset()
+    playerAction(play(control, 'MOVE_FLAMETHROWER'))
+    expect(controlRng.calls).toBe(protectDraws + 1)
+  })
+})
+
+describe('cycle 150ibck - ABILITYEFFECT_ABSORBING fires on a passed accuracy check', () => {
+  it('Surf under WEATHER_SUN_PRIMAL into Water Absorb heals maxHp/4 and spends one PP', () => {
+    const s = session(
+      { species: 'SPECIES_MUDKIP', ability: null, moves: ['MOVE_SURF'] },
+      foeMon('SPECIES_SNORLAX', 'ABILITY_WATER_ABSORB'),
+    )
+    s.state.field.weather = WEATHER_SUN_PRIMAL
+    const target = s.state.battlers[1]!
+    target.mon.hp = target.mon.maxHp - 100
+    const hpBefore = target.mon.hp
+    const ppBefore = s.state.battlers[0]!.mon.pp[0]!
+    const act = playerAction(play(s, 'MOVE_SURF'))
+    // Cmd_accuracycheck (:1445) -> JumpIfMoveFailed (:1212-1228) -> ABILITYEFFECT_ABSORBING
+    // on the target (battle_util.c:4422-4444): `gBattleMoveDamage = maxHP / 4`, applied as
+    // a heal. BattleScript_PPReduce (battle_util.c:4481) spends the move's PP once, then
+    // BattleScript_AfterAbsorbEffect (data/battle_scripts_1.s:10038-10042) goes to MoveEnd.
+    expect(s.state.battlers[1]!.mon.hp).toBe(hpBefore + Math.floor(target.mon.maxHp / 4))
+    expect(s.state.battlers[0]!.mon.pp[0]).toBe(ppBefore - 1)
+    expect(act.targetDamage).toBeNull()
+  })
+})
+
+describe('cycle 150ibck - a move called by another move re-runs attackcanceler', () => {
+  it('Sleep Talk calling Flamethrower under WEATHER_RAIN_PRIMAL fizzles; Sleep Talk PP drops once', () => {
+    const s = session(
+      { species: 'SPECIES_MUDKIP', ability: null, moves: ['MOVE_FLAMETHROWER', 'MOVE_SLEEP_TALK'] },
+      foeMon('SPECIES_SNORLAX'),
+      countingRng(0),
+    )
+    s.state.field.weather = WEATHER_RAIN_PRIMAL
+    s.state.battlers[0]!.mon.status1 = setCounter(0, STATUS1_SLEEP, 3)
+    const hpBefore = s.state.battlers[1]!.mon.hp
+    const sleepTalkPpBefore = s.state.battlers[0]!.mon.pp[1]!
+    const flamethrowerPpBefore = s.state.battlers[0]!.mon.pp[0]!
+    const outcome = play(s, 'MOVE_SLEEP_TALK')
+    // Cmd_trychoosesleeptalkmove queues the called move as an extra attack
+    // (battle_script_commands.c:10931-10939) and HandleAction_UseMove makes it
+    // gCurrentMove/gChosenMove (battle_util.c:204), so its own attackcanceler hits the
+    // primal branch. Its ppreduce spends no Flamethrower PP: the Sleep Talk script set
+    // HITMARKER_NO_PPDEDUCT before trychoosesleeptalkmove (data/battle_scripts_1.s:4776) and
+    // Cmd_ppreduce consumes it without deducting (battle_script_commands.c:1465-1467), so
+    // only Sleep Talk's own ppreduce (:4775) runs.
+    expect(s.state.battlers[1]!.mon.hp).toBe(hpBefore)
+    expect(outcome.actions.some((a) => a.battlerId === 0 && a.missed && a.targetDamage === null)).toBe(true)
+    expect(s.state.battlers[0]!.mon.pp[1]).toBe(sleepTalkPpBefore - 1)
+    expect(s.state.battlers[0]!.mon.pp[0]).toBe(flamethrowerPpBefore)
+    // The chosen move (Sleep Talk) is recorded in gLastUsedMove: case 17 writes it only when
+    // !gProcessingExtraAttacks (battle_script_commands.c:4738-4743), so the queued extra
+    // attack's fizzle does not overwrite it. (The per-battler gLastMoves is 0xFFFF here:
+    // TryPerformExtraAction's ClearMiscTurnFlags cleared HITMARKER_OBEYS, battle_util.c:727-741,
+    // so case 17's else branch applies. The jumptocalledmove path is covered by the Assist
+    // case below, where OBEYS survives.)
+    expect(s.state.lastUsedMove).toBe('MOVE_SLEEP_TALK')
+  })
+
+  it('Assist calling Flamethrower keeps gLastMoves = gChosenMove (not 0xFFFF)', () => {
+    // jumptocalledmove TRUE (:5907-5914): HITMARKER_OBEYS was set by Assist's own
+    // attackcanceler (:1146) and is not cleared, so case 17 writes gChosenMove/gCurrentMove
+    // (:4747-4751). Without that, the called fizzle would leave MOVE_UNSET here.
+    const s = session(
+      [
+        { species: 'SPECIES_MUDKIP', ability: null, moves: ['MOVE_ASSIST'] },
+        { species: 'SPECIES_SNORLAX', ability: null, moves: ['MOVE_FLAMETHROWER'] },
+      ],
+      foeMon('SPECIES_SNORLAX'),
+      countingRng(0),
+    )
+    s.state.field.weather = WEATHER_RAIN_PRIMAL
+    const hpBefore = s.state.battlers[1]!.mon.hp
+    const act = playerAction(play(s, 'MOVE_ASSIST'))
+    expect(act.missed).toBe(true)
+    expect(act.targetDamage).toBeNull()
+    expect(s.state.battlers[1]!.mon.hp).toBe(hpBefore)
+    expect(s.state.battlers[0]!.lastMove).toBe('MOVE_ASSIST')
+    expect(s.state.battlers[0]!.lastResultingMove).toBe('MOVE_FLAMETHROWER')
   })
 })

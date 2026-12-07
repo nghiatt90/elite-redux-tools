@@ -3153,6 +3153,7 @@ export function executeAction(
     moveTargetId: number | null,
     targetActed: boolean,
     resolveType: () => string | null | undefined,
+    obeys: boolean,
   ): ActionOutcome | null => {
     const moveData = deps.dataContext.move(moveId)
     if (!moveData?.power) return null
@@ -3167,6 +3168,57 @@ export function executeAction(
 
     // :1060/:1066 -- CancelMultiTurnMoves runs before the script reaches accuracycheck.
     cancelMultiTurnMoves(attackerBattler, state)
+    // Cmd_accuracycheck's JumpIfMoveAffectedByProtect(move) (:1422, body :1240-1249) runs
+    // BEFORE GetTotalAccuracy and the Random() draw. The fizzle script's first opcode is
+    // the same `accuracycheck`, so a Protect user blocks it exactly like the normal path
+    // (:4683-4700). On PROTECT_BLOCK the C sets MOVE_RESULT_MISSED and jumps to
+    // BattleScript_PrintMoveMissed (data/battle_scripts_1.s:3092-3101), which still runs
+    // attackstring and ppreduce; no Anticipation check and no accuracy draw happen.
+    const protectType = isBattlerProtected(state, battlerId, moveTargetId, moveId, targetActed, deps, unmodelled)
+    if (protectType !== ProtectType.PROTECT_NONE) {
+      if (protectType === ProtectType.PROTECT_BLOCK_ALWAYS_TOUCH || moveData.flags?.contact === true) {
+        state.battlers[battlerId]!.round.touchedProtectLike = true
+      }
+    }
+    if ((protectType & ProtectType.PROTECT_BLOCK) !== 0) {
+      performPpDeduct()
+      const protectMoveEnd = handleProtectLikeMoveEnd(state, battlerId, moveTargetId, moveId, deps, unmodelled)
+      const protectDispatch = dispatchDefenderMoveEnd(moveTargetId, moveId, chosenMoveId, moveData, [])
+      runMoveEndBookkeeping({
+        state,
+        attackerId: battlerId,
+        targetId: moveTargetId,
+        currentMoveId: moveId,
+        chosenMoveId,
+        deps,
+        noEffect: true,
+        moveFailed: false,
+        obeys,
+        attackStringPrinted: !noAttackString,
+        fainted: [],
+      })
+      const protectStatChanges = [
+        ...(protectMoveEnd.statChanges ?? []),
+        ...protectDispatch.statChanges,
+      ]
+      return {
+        turnOrderIndex: index,
+        battlerId,
+        action: actionKind,
+        skippedBecauseFainted: false,
+        battleOver: false,
+        missed: true,
+        targetId: moveTargetId,
+        targetDamage: null,
+        attackerDamage: null,
+        cancelledBy: null,
+        confusionSelfHitDamage: null,
+        statChanges: protectStatChanges.length > 0 ? protectStatChanges : null,
+        statusApplied: protectMoveEnd.statusApplied ?? protectDispatch.statusApplied,
+        unmodelled,
+        fainted: [],
+      }
+    }
     // Cmd_accuracycheck, :1398-1447, exactly as the normal path (:4599+).
     const { inputs, gaps } = buildAccuracyInputs(state, battlerId, moveTargetId, moveId, targetActed, deps)
     unmodelled.push(...gapsToUnmodelled(gaps))
@@ -3188,11 +3240,39 @@ export function executeAction(
     // accuracycheck on both paths.
     performPpDeduct()
 
+    // After a passed accuracy check, Cmd_accuracycheck's JumpIfMoveFailed (:1445-1447,
+    // body :1212-1228) runs ABILITYEFFECT_ABSORBING on the target (battle_util.c:4422-4481).
+    // Water Absorb still heals 1/4 max HP, Flash Fire still sets its boost, etc. A miss
+    // sets MOVE_RESULT_MISSED before JumpIfMoveFailed, whose first branch returns on
+    // MOVE_RESULT_NO_EFFECT -- so no absorb on a miss. The absorb path spends PP once
+    // (BattleScript_PPReduce, battle_util.c:4481) and then BattleScript_AfterAbsorbEffect
+    // (data/battle_scripts_1.s:10038-10042) sets MOVE_RESULT_DOESNT_AFFECT_FOE and jumps
+    // to MoveEnd, so the outer ppreduce above already covered the single deduction.
+    let absorbingAbility: string | null = null
+    let absorbStatChanges: StatChangeOutcome[] = []
+    if (!fizzleMissed) {
+      absorbingAbility = getStatusMoveAbsorbingAbility(state, battlerId, moveTargetId, moveId, deps)
+      if (absorbingAbility) {
+        const absorbOutcome = applyAbsorbEffect({
+          state,
+          attackerId: battlerId,
+          targetId: moveTargetId,
+          absorbingAbility,
+          moveId,
+          deps,
+          unmodelled,
+        })
+        absorbStatChanges = absorbOutcome.statChanges
+      }
+    }
+
     const fizzleDispatch = dispatchDefenderMoveEnd(moveTargetId, moveId, chosenMoveId, moveData, [])
-    // BattleScript_MoveEnd -> moveendall (:2883-2885). OBEYS is clear (the canceller
-    // returned before :1146), so case 17 writes lastMove/lastResultingMove = 0xFFFF and
-    // lastLandedMove = 0xFFFF; case 21 still records the attempted move. Neither script
-    // sets MOVE_RESULT_FAILED; only the accuracy roll's own MISSED flag can apply.
+    // BattleScript_MoveEnd -> moveendall (:2883-2885). case 17 writes lastMove/lastResultingMove
+    // = 0xFFFF and lastLandedMove = 0xFFFF when OBEYS is clear (the canceller returned
+    // before :1146), and records gChosenMove/gCurrentMove when the called-move path
+    // inherited OBEYS; case 21 still records the attempted move. Neither script sets
+    // MOVE_RESULT_FAILED; only the accuracy roll's MISSED flag or the absorb path's
+    // DOESNT_AFFECT_FOE applies.
     runMoveEndBookkeeping({
       state,
       attackerId: battlerId,
@@ -3200,14 +3280,15 @@ export function executeAction(
       currentMoveId: moveId,
       chosenMoveId,
       deps,
-      noEffect: fizzleMissed,
+      noEffect: fizzleMissed || absorbingAbility !== null,
       moveFailed: false,
-      obeys: false,
+      obeys,
       // Cmd_attackstring (:1450-1457) skips and leaves ATTACKSTRING_PRINTED clear when
       // HITMARKER_NO_ATTACKSTRING is set (a BOTH move's second pass).
       attackStringPrinted: !noAttackString,
       fainted: [],
     })
+    const statChanges = [...absorbStatChanges, ...fizzleDispatch.statChanges]
     return {
       turnOrderIndex: index,
       battlerId,
@@ -3220,7 +3301,7 @@ export function executeAction(
       attackerDamage: null,
       cancelledBy: null,
       confusionSelfHitDamage: null,
-      statChanges: fizzleDispatch.statChanges.length > 0 ? fizzleDispatch.statChanges : null,
+      statChanges: statChanges.length > 0 ? statChanges : null,
       statusApplied: fizzleDispatch.statusApplied,
       unmodelled,
       fainted: [],
@@ -3245,6 +3326,8 @@ export function executeAction(
     targetId,
     fizzleTargetHasActedThisTurn,
     () => cancellerResolvedMoveType,
+    // The top-level canceller returns before HITMARKER_OBEYS is set (:1146).
+    false,
   )
   if (primalFizzle) return primalFizzle
   const cancelResult = runAttackCanceller(
@@ -3411,6 +3494,10 @@ export function executeAction(
         currentTargetId,
         calledTargetHasActed,
         () => resolveCancellerMoveType(currentMove.id, currentTargetId, moveData),
+        // Cmd_jumptocalledmove (:5907-5914) does not clear HITMARKER_OBEYS, which the
+        // calling move's attackcanceler set at :1146; case 17 must write
+        // gChosenMove/gCurrentMove rather than 0xFFFF (:4748-4752).
+        isCalledJump,
       )
       if (calledFizzle) return calledFizzle
     }
