@@ -26,6 +26,7 @@ import { describe, expect, it } from 'vitest'
 import {
   MOVE_UNSET,
   STATUS1_BURN,
+  STATUS1_POISON,
   STATUS1_SLEEP,
   WEATHER_RAIN_PRIMAL,
   WEATHER_RAIN_TEMPORARY,
@@ -367,5 +368,52 @@ describe('cycle 150ibck - a move called by another move re-runs attackcanceler',
     expect(s.state.battlers[1]!.mon.hp).toBe(hpBefore)
     expect(s.state.battlers[0]!.lastMove).toBe('MOVE_ASSIST')
     expect(s.state.battlers[0]!.lastResultingMove).toBe('MOVE_FLAMETHROWER')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// A fizzled move must NOT trigger the protect-like contact effect.
+//
+// touchedProtectLike has exactly one assignment, Cmd_attackcanceler's tail
+// (battle_script_commands.c:1198-1201). The primal branch returns at :1061/:1067,
+// before that line, and the fizzle scripts end in `goto BattleScript_MoveEnd`
+// (data/battle_scripts_1.s:9910/:9926), so attackcanceler is never resumed. The
+// fizzle's own JumpIfMoveAffectedByProtect (:1240-1249) does not set the flag, so
+// MOVEEND_PROTECT_LIKE_EFFECT (:4343-4347) does nothing: no Baneful Bunker poison,
+// Spiky Shield damage, stat drop or bleed.
+// ---------------------------------------------------------------------------
+
+describe('cycle 150ibck - a fizzled contact move does not trigger the protect-like effect', () => {
+  it('Fire Punch into Baneful Bunker under WEATHER_RAIN_PRIMAL: no poison, no damage, one PP', () => {
+    const s = session({ species: 'SPECIES_MUDKIP', ability: null, moves: ['MOVE_FIRE_PUNCH'] }, foeMon('SPECIES_SNORLAX'))
+    s.state.field.weather = WEATHER_RAIN_PRIMAL
+    s.state.battlers[1]!.round.protectMove = 'MOVE_BANEFUL_BUNKER'
+    const hpBefore = s.state.battlers[1]!.mon.hp
+    const ppBefore = s.state.battlers[0]!.mon.pp[0]!
+    const act = playerAction(play(s, 'MOVE_FIRE_PUNCH'))
+    // :1060-1061: CancelMultiTurnMoves then return. touchedProtectLike is only set at
+    // :1201, after this return, so the Baneful Bunker poison (MOVE_EFFECT_POISON via
+    // :4377) never reaches the attacker. The fizzle's ppreduce still spends one PP.
+    expect(s.state.battlers[0]!.mon.status1).toBe(0)
+    expect(s.state.battlers[1]!.mon.hp).toBe(hpBefore)
+    expect(s.state.battlers[0]!.mon.pp[0]).toBe(ppBefore - 1)
+    expect(act.missed).toBe(true)
+    expect(act.targetDamage).toBeNull()
+  })
+
+  it('control: Fire Punch into Baneful Bunker under WEATHER_RAIN_TEMPORARY poisons the user', () => {
+    const s = session({ species: 'SPECIES_MUDKIP', ability: null, moves: ['MOVE_FIRE_PUNCH'] }, foeMon('SPECIES_SNORLAX'))
+    s.state.field.weather = WEATHER_RAIN_TEMPORARY
+    s.state.battlers[1]!.round.protectMove = 'MOVE_BANEFUL_BUNKER'
+    const hpBefore = s.state.battlers[1]!.mon.hp
+    const act = playerAction(play(s, 'MOVE_FIRE_PUNCH'))
+    // Ordinary rain does not fizzle, so the move reaches Cmd_attackcanceler's tail
+    // (:1198-1201): the contact Fire Punch sets touchedProtectLike, and
+    // MOVEEND_PROTECT_LIKE_EFFECT (:4343-4347) poisons the attacker. Proves the effect
+    // is reachable -- the fizzle test above is not passing because the path is dead.
+    expect(hasFlag(s.state.battlers[0]!.mon.status1, STATUS1_POISON)).toBe(true)
+    expect(s.state.battlers[1]!.mon.hp).toBe(hpBefore)
+    expect(act.missed).toBe(true)
+    expect(act.targetDamage).toBeNull()
   })
 })

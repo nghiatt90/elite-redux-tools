@@ -3170,19 +3170,17 @@ export function executeAction(
     cancelMultiTurnMoves(attackerBattler, state)
     // Cmd_accuracycheck's JumpIfMoveAffectedByProtect(move) (:1422, body :1240-1249) runs
     // BEFORE GetTotalAccuracy and the Random() draw. The fizzle script's first opcode is
-    // the same `accuracycheck`, so a Protect user blocks it exactly like the normal path
-    // (:4683-4700). On PROTECT_BLOCK the C sets MOVE_RESULT_MISSED and jumps to
+    // the same `accuracycheck`, so a Protect user blocks it, and the jump goes to
     // BattleScript_PrintMoveMissed (data/battle_scripts_1.s:3092-3101), which still runs
     // attackstring and ppreduce; no Anticipation check and no accuracy draw happen.
+    // `JumpIfMoveAffectedByProtect` does NOT set touchedProtectLike: the only assignment is
+    // Cmd_attackcanceler's tail (:1198-1201), and the fizzle returned at :1061/:1067 before
+    // reaching it and never resumes attackcanceler (both scripts `goto BattleScript_MoveEnd`,
+    // :9910/:9926). So MOVEEND_PROTECT_LIKE_EFFECT (:4343-4347) sees the flag clear and does
+    // nothing -- no Baneful Bunker poison, Spiky Shield damage, stat drop or bleed.
     const protectType = isBattlerProtected(state, battlerId, moveTargetId, moveId, targetActed, deps, unmodelled)
-    if (protectType !== ProtectType.PROTECT_NONE) {
-      if (protectType === ProtectType.PROTECT_BLOCK_ALWAYS_TOUCH || moveData.flags?.contact === true) {
-        state.battlers[battlerId]!.round.touchedProtectLike = true
-      }
-    }
     if ((protectType & ProtectType.PROTECT_BLOCK) !== 0) {
       performPpDeduct()
-      const protectMoveEnd = handleProtectLikeMoveEnd(state, battlerId, moveTargetId, moveId, deps, unmodelled)
       const protectDispatch = dispatchDefenderMoveEnd(moveTargetId, moveId, chosenMoveId, moveData, [])
       runMoveEndBookkeeping({
         state,
@@ -3197,10 +3195,7 @@ export function executeAction(
         attackStringPrinted: !noAttackString,
         fainted: [],
       })
-      const protectStatChanges = [
-        ...(protectMoveEnd.statChanges ?? []),
-        ...protectDispatch.statChanges,
-      ]
+      const protectStatChanges = protectDispatch.statChanges
       return {
         turnOrderIndex: index,
         battlerId,
@@ -3214,7 +3209,7 @@ export function executeAction(
         cancelledBy: null,
         confusionSelfHitDamage: null,
         statChanges: protectStatChanges.length > 0 ? protectStatChanges : null,
-        statusApplied: protectMoveEnd.statusApplied ?? protectDispatch.statusApplied,
+        statusApplied: protectDispatch.statusApplied,
         unmodelled,
         fainted: [],
       }
