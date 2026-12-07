@@ -153,7 +153,7 @@ import { runAttackCanceller } from './attackCanceller'
 import { createFieldBeganThisTurn, createRoundState, createSideBeganThisTurn, createTurnState, createVolatileBeganThisTurn } from './create'
 import type { EndTurnEffectResult } from './endTurn'
 import { canBattlerHeal, isMagicGuardProtected, runEndTurnEffects, strikeoutClearFlags } from './endTurn'
-import { runFieldEndTurnEffects } from './fieldEndTurn'
+import { runFieldEndTurnEffects, weatherHasEffect } from './fieldEndTurn'
 import { computeBattleOutcome, syncPartyHp } from './outcome'
 import type { ReplacementDeps } from './switchIn'
 import { applyEndOfTurnReplacements, hasLiveReserve, switchIn } from './switchIn'
@@ -235,6 +235,8 @@ import {
   WEATHER_FOG_ANY,
   WEATHER_SUN_ANY,
   WEATHER_RAIN_ANY,
+  WEATHER_RAIN_PRIMAL,
+  WEATHER_SUN_PRIMAL,
   MOVE_EFFECT_ATK_PLUS_1,
   MOVE_EFFECT_EVS_PLUS_1,
   // Status MoveEffectEnum values and the minus-1 stat drops: from the leaf ./constants
@@ -3079,17 +3081,19 @@ export function executeAction(
   // Cmd_attackcanceler's GET_MOVE_TYPE (battle_script_commands.c:1048) is the same
   // answer Camouflage re-derives at :1232: CalculateMoveDamageAndEffectiveness writes
   // the type2 pick into dynamicMoveType (:1048-1056, battle_util.c:7775-7785), and
-  // GetMoveTypeInternal is that same function's answer when there is no type2. Two
-  // canceller sites read it -- CANCELLER_POWDER_STATUS (:3468-3480) and
-  // GetParentalBondType (:1084) -- so resolve it only when one of them can read it:
-  // the powder check needs STATUS2_POWDER, and the parental-bond setup needs
-  // multiHitCounter still zero (its own guard) on a move IsMoveAffectedByParentalBond
-  // can accept (a STATUS move fails its first check, :13165) AND an attacker ability
-  // bearing an onParentalBond hook -- GetParentalBondType loops the attacker's slots
-  // and returns null when none has one (dispatchCalc.ts computeParentalBondTrigger),
-  // so without such a slot nothing can read this answer. Anything else leaves the
-  // parameter undefined, keeping the extra evaluation and its notes off every action
-  // that cannot read the type.
+  // GetMoveTypeInternal is that same function's answer when there is no type2. Three
+  // canceller sites read it -- CANCELLER_POWDER_STATUS (:3468-3480),
+  // GetParentalBondType (:1084) and the primal-weather fizzle (:1058-1068) -- so
+  // resolve it only when one of them can read it: the powder check needs
+  // STATUS2_POWDER, and the parental-bond setup needs multiHitCounter still zero (its
+  // own guard) on a move IsMoveAffectedByParentalBond can accept (a STATUS move fails
+  // its first check, :13165) AND an attacker ability bearing an onParentalBond hook --
+  // GetParentalBondType loops the attacker's slots and returns null when none has one
+  // (dispatchCalc.ts computeParentalBondTrigger), so without such a slot nothing can
+  // read this answer. The primal check reads it under either strong weather and a
+  // nonzero-power move (its own two guards). Anything else leaves the parameter
+  // undefined, keeping the extra evaluation and its notes off every action that cannot
+  // read the type.
   const attackerCanBondTrigger = [
     attackerBattler.mon.abilities.ability,
     ...attackerBattler.mon.abilities.innates,
@@ -3102,21 +3106,147 @@ export function executeAction(
     initialMoveData !== undefined &&
     initialMoveData.split !== 'STATUS' &&
     attackerCanBondTrigger
-  let cancellerResolvedMoveType: string | null | undefined
-  if (hasFlag(attackerMon?.status2 ?? 0, STATUS2_POWDER) || moveCanReachParentalBond) {
+  // The same GET_MOVE_TYPE answer, resolved only where a reader can see it. It is a
+  // local function because a move called by another move re-runs attackcanceler with
+  // its own gCurrentMove, and that path resolves its own type (runMovePipeline).
+  const resolveCancellerMoveType = (
+    moveId: string,
+    moveTargetId: number | null,
+    moveData: SimMoveData | undefined,
+  ): string | null | undefined => {
     const type2Pick =
-      initialMoveData?.type2 && targetId !== null && deps.damage.typeEffectiveness
-        ? deps.damage.typeEffectiveness(state, battlerId, targetId, performedMove.id)
+      moveData?.type2 && moveTargetId !== null && deps.damage.typeEffectiveness
+        ? deps.damage.typeEffectiveness(state, battlerId, moveTargetId, moveId)
         : null
     if (type2Pick) unmodelled.push(...type2Pick.unmodelled)
-    if (type2Pick?.effectiveMoveType) {
-      cancellerResolvedMoveType = type2Pick.effectiveMoveType.replace(/^TYPE_/, '')
-    } else if (deps.damage.moveType) {
-      const resolved = deps.damage.moveType(state, battlerId, targetId ?? battlerId, performedMove.id)
+    if (type2Pick?.effectiveMoveType) return type2Pick.effectiveMoveType.replace(/^TYPE_/, '')
+    if (deps.damage.moveType) {
+      const resolved = deps.damage.moveType(state, battlerId, moveTargetId ?? battlerId, moveId)
       unmodelled.push(...resolved.unmodelled)
-      cancellerResolvedMoveType = resolved.moveType === null ? null : resolved.moveType.replace(/^TYPE_/, '')
+      return resolved.moveType === null ? null : resolved.moveType.replace(/^TYPE_/, '')
+    }
+    return undefined
+  }
+  // Cmd_attackcanceler's primal-weather branch, battle_script_commands.c:1058-1068:
+  //
+  //   if (moveType == TYPE_FIRE && (gBattleWeather & WEATHER_RAIN_PRIMAL) &&
+  //       WEATHER_HAS_EFFECT && gBattleMoves[gCurrentMove].power) {
+  //       BattleScriptCall(BattleScript_PrimordialSeaFizzlesOutFireTypeMoves);
+  //       CancelMultiTurnMoves(gBattlerAttacker);
+  //       return;
+  //   }
+  //   if (moveType == TYPE_WATER && (gBattleWeather & WEATHER_SUN_PRIMAL) && ...) { ... }
+  //
+  // This runs BEFORE every AtkCanceller_UnableToUseMove check (:1081), so a sleeping
+  // Fire user gets the fizzle script and its sleep counter does not move. Both scripts
+  // (data/battle_scripts_1.s:9903-9926) are `accuracycheck
+  // BattleScript_PrintMoveMissed, ACC_CURR_MOVE` / attackstring / ppreduce / message /
+  // MoveEnd; the miss branch (:3092-3101) runs the same attackstring and ppreduce, so
+  // either roll spends PP and deals no damage. HITMARKER_OBEYS is only set at :1146,
+  // after this return, so case 17 records lastMove = 0xFFFF.
+  //
+  // `resolveType` is a thunk so the executeAction call site reuses the answer the guard
+  // above already computed, and the called-move call site resolves its own.
+  const primalWeatherFizzle = (
+    moveId: string,
+    chosenMoveId: string,
+    moveTargetId: number | null,
+    targetActed: boolean,
+    resolveType: () => string | null | undefined,
+  ): ActionOutcome | null => {
+    const moveData = deps.dataContext.move(moveId)
+    if (!moveData?.power) return null
+    if (!hasFlag(state.field.weather, WEATHER_RAIN_PRIMAL | WEATHER_SUN_PRIMAL)) return null
+    if (!weatherHasEffect(state, deps.grounding)) return null
+    if (moveTargetId === null) return null
+    const resolvedType = resolveType()
+    const fizzles =
+      (resolvedType === 'FIRE' && hasFlag(state.field.weather, WEATHER_RAIN_PRIMAL)) ||
+      (resolvedType === 'WATER' && hasFlag(state.field.weather, WEATHER_SUN_PRIMAL))
+    if (!fizzles) return null
+
+    // :1060/:1066 -- CancelMultiTurnMoves runs before the script reaches accuracycheck.
+    cancelMultiTurnMoves(attackerBattler, state)
+    // Cmd_accuracycheck, :1398-1447, exactly as the normal path (:4599+).
+    const { inputs, gaps } = buildAccuracyInputs(state, battlerId, moveTargetId, moveId, targetActed, deps)
+    unmodelled.push(...gapsToUnmodelled(gaps))
+    const accResult = getTotalAccuracy(inputs)
+    unmodelled.push(...gapsToUnmodelled(accResult.gaps))
+    // :1383-1384 -- the Micle Berry is consumed before the roll.
+    if (state.battlers[battlerId]?.round.usedMicleBerry) {
+      state.battlers[battlerId]!.round.usedMicleBerry = false
+    }
+    // :1427-1432 -- Anticipation's miss branch is an `else if`, so it skips the draw.
+    // :1433 -- (Random() % 100) >= accuracy. Cmd_accuracycheck itself sets
+    // MOVE_RESULT_MISSED on a miss (:1430), and MOVE_RESULT_NO_EFFECT includes it
+    // (include/constants/battle.h:389); a hit carries no move-result flag. Either branch
+    // reaches BattleScript_MoveEnd with no damage.
+    const fizzleMissed =
+      tryAnticipationMiss(state, battlerId, moveTargetId, moveId, accResult.accuracy, deps, unmodelled) ||
+      state.rng.random16() % 100 >= accResult.accuracy
+    // The script's own ppreduce (:9907 Desolate Land, :9923 Primordial Sea), after
+    // accuracycheck on both paths.
+    performPpDeduct()
+
+    const fizzleDispatch = dispatchDefenderMoveEnd(moveTargetId, moveId, chosenMoveId, moveData, [])
+    // BattleScript_MoveEnd -> moveendall (:2883-2885). OBEYS is clear (the canceller
+    // returned before :1146), so case 17 writes lastMove/lastResultingMove = 0xFFFF and
+    // lastLandedMove = 0xFFFF; case 21 still records the attempted move. Neither script
+    // sets MOVE_RESULT_FAILED; only the accuracy roll's own MISSED flag can apply.
+    runMoveEndBookkeeping({
+      state,
+      attackerId: battlerId,
+      targetId: moveTargetId,
+      currentMoveId: moveId,
+      chosenMoveId,
+      deps,
+      noEffect: fizzleMissed,
+      moveFailed: false,
+      obeys: false,
+      // Cmd_attackstring (:1450-1457) skips and leaves ATTACKSTRING_PRINTED clear when
+      // HITMARKER_NO_ATTACKSTRING is set (a BOTH move's second pass).
+      attackStringPrinted: !noAttackString,
+      fainted: [],
+    })
+    return {
+      turnOrderIndex: index,
+      battlerId,
+      action: actionKind,
+      skippedBecauseFainted: false,
+      battleOver: false,
+      missed: true,
+      targetId: moveTargetId,
+      targetDamage: null,
+      attackerDamage: null,
+      cancelledBy: null,
+      confusionSelfHitDamage: null,
+      statChanges: fizzleDispatch.statChanges.length > 0 ? fizzleDispatch.statChanges : null,
+      statusApplied: fizzleDispatch.statusApplied,
+      unmodelled,
+      fainted: [],
     }
   }
+  const primalWeatherCouldFizzle =
+    hasFlag(state.field.weather, WEATHER_RAIN_PRIMAL | WEATHER_SUN_PRIMAL) && (initialMoveData?.power ?? 0) !== 0
+  let cancellerResolvedMoveType: string | null | undefined
+  if (
+    hasFlag(attackerMon?.status2 ?? 0, STATUS2_POWDER) ||
+    moveCanReachParentalBond ||
+    primalWeatherCouldFizzle
+  ) {
+    cancellerResolvedMoveType = resolveCancellerMoveType(performedMove.id, targetId, initialMoveData)
+  }
+  // fizzleTargetHasActedThisTurn is the same fact runMovePipeline derives at :4246.
+  const fizzleTargetIndex = targetId === null ? -1 : order.battlerByTurnOrder.indexOf(targetId)
+  const fizzleTargetHasActedThisTurn = fizzleTargetIndex >= 0 && fizzleTargetIndex < index
+  const primalFizzle = primalWeatherFizzle(
+    performedMove.id,
+    performedMove.id,
+    targetId,
+    fizzleTargetHasActedThisTurn,
+    () => cancellerResolvedMoveType,
+  )
+  if (primalFizzle) return primalFizzle
   const cancelResult = runAttackCanceller(
     state,
     battlerId,
@@ -3268,6 +3398,22 @@ export function executeAction(
     let currentChosenMoveId = chosenMove.id
     const moveData = deps.dataContext.move(currentMove.id)
     const moveFlags = moveData?.flags
+
+    // A called move re-runs attackcanceler (the C's `jumptocalledmove` returns to the
+    // called move's own script, whose first opcode is `attackcanceler`), so the primal
+    // weather check belongs here too, ahead of the ABILITYEFFECT_MOVES_BLOCK below.
+    if (isCalledJump) {
+      const calledTargetIndex = currentTargetId === null ? -1 : order.battlerByTurnOrder.indexOf(currentTargetId)
+      const calledTargetHasActed = calledTargetIndex >= 0 && calledTargetIndex < index
+      const calledFizzle = primalWeatherFizzle(
+        currentMove.id,
+        currentChosenMoveId,
+        currentTargetId,
+        calledTargetHasActed,
+        () => resolveCancellerMoveType(currentMove.id, currentTargetId, moveData),
+      )
+      if (calledFizzle) return calledFizzle
+    }
 
     // Cmd_attackcanceler: AbilityBattleEffects(ABILITYEFFECT_MOVES_BLOCK, ...) (src/battle_script_commands.c:1093-1097)
     if (currentMove.split === 'STATUS' && currentTargetId !== null) {
