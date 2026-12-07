@@ -1123,6 +1123,40 @@ function moveFailsNow(session: BattleSession, info: MoveChoiceInfo, memory: Role
   // chooseStaller. In the C a second Protect is not certain to fail
   // (ProtectSucceeds, battle_script_commands.c:6649-6655; sProtectSuccessRates :727).
   if (isProtectionMove(session, info.moveId) && usedProtectionLastTurn(session, memory)) return true
+  // Substitute: BattleScript_EffectSubstitute (data/battle_scripts_1.s:4506-4513)
+  // jumps to BattleScript_AlreadyHasSubstitute when STATUS2_SUBSTITUTE is set;
+  // Cmd_setsubstitute (src/battle_script_commands.c:10535-10543) fails the move
+  // when hp <= max(1, floor(maxHp / 4)).
+  if (effect === 'EFFECT_SUBSTITUTE') {
+    const mon = session.state.battlers[0]?.mon
+    if (!mon) return true
+    if ((mon.status2 & STATUS2_SUBSTITUTE) !== 0) return true
+    if (mon.hp <= Math.max(1, Math.floor(mon.maxHp / 4))) return true
+  }
+  // A screen already up fails unless the user carries Screen Cleaner
+  // (Cmd_setreflect, src/battle_script_commands.c:9320;
+  // Cmd_setlightscreen, :10253; VARIOUS_SET_AURORA_VEIL, :7749-7752), tested
+  // through each SCREEN_EFFECTS row's own `up` and the same
+  // battlerHasSimAbility check handleReflect makes (moveEffects.ts:2998-3006).
+  // Aurora Veil also fails without hail / Aurora Borealis (handleAuroraVeil,
+  // moveEffects.ts:3052-3068).
+  const screenRow = SCREEN_EFFECTS.find((row) => row.effect === effect)
+  if (screenRow) {
+    const battler = session.state.battlers[0]
+    const hasScreenCleaner =
+      !!battler &&
+      battlerHasSimAbility(
+        session.state,
+        battler,
+        'ABILITY_SCREEN_CLEANER',
+        false,
+        0,
+        false,
+        session.data.dataContext,
+      )
+    if (screenRow.up(session) && !hasScreenCleaner) return true
+    if (effect === 'EFFECT_AURORA_VEIL' && !auroraVeilWorks(session)) return true
+  }
   return false
 }
 
@@ -1223,6 +1257,49 @@ export function pickBenchSlot(session: BattleSession, predictedMoveId: string | 
   return best
 }
 
+/** The bench slot a HARD switch may actually send in, or null when none is
+ * safer than staying in. `pickBenchSlot` ranks by the predicted move's absolute
+ * highest roll, which ignores current HP: a 10 HP bench mon that takes 5 damage
+ * looks "safe" against a fresh mon that takes 46 even though the first is a KO
+ * and the second is not. This helper ranks by share of current HP instead.
+ *
+ * A bench slot qualifies when its share is below 1 (the predicted highest roll
+ * does not KO it) AND below the active mon's share. With no predicted move, or
+ * an active mon whose share is 0 (immune to it), only a slot that also takes 0
+ * qualifies -- switching there would gain nothing. Ties go to the lower slot.
+ *
+ * Only the hard-switch path is gated: a pivot move keeps the old `pickBenchSlot`
+ * choice, because it acts through its own priority and is not the "save the mon
+ * before the hit lands" case this guards. */
+export function safeSwitchSlot(session: BattleSession, predictedMoveId: string | null): number | null {
+  const party = session.state.sides[0].party
+  const active = session.state.battlers[0]
+  const activeSlot = active?.partyIndex ?? 0
+  const shareOf = (range: AiDamageRolls | null, hp: number): number => {
+    if (!range || range.isImmune || hp <= 0) return 0
+    return highestRoll(range) / hp
+  }
+  let activeShare = 0
+  if (predictedMoveId && active) {
+    const deps = aiDamageDepsFor(session.data, session.state, session.inverseBattle)
+    activeShare = shareOf(aiDamageRolls(session.state, predictedMoveId, 1, 0, deps), active.mon.hp)
+  }
+  let best: number | null = null
+  let bestShare = Infinity
+  for (let slot = 0; slot < party.length; slot++) {
+    const mon = party[slot]
+    if (!mon || mon.speciesId === null || mon.hp <= 0 || slot === activeSlot) continue
+    const share = predictedMoveId ? shareOf(rangeOnOurReserve(session, predictedMoveId, slot), mon.hp) : 0
+    const qualifies = !predictedMoveId || activeShare === 0 ? share === 0 : share < 1 && share < activeShare
+    if (!qualifies) continue
+    if (share < bestShare) {
+      bestShare = share
+      best = slot
+    }
+  }
+  return best
+}
+
 /** The first pivot move in `pivotMoves` order that can really switch
  * (`pivotSwitchWorks`), so a failing first pivot never hides a working second
  * one. Shared by choosePivot and chooseSupport; null when none qualifies. The
@@ -1301,6 +1378,15 @@ function choosePivot(
   memory: RoleMemory,
 ): RoleDecision {
   const moves = evaluateMoves(session, targetSlot)
+
+  // A guaranteed KO that strikes first comes before any switch: switching out
+  // of a free faint throws the turn away, and the switch can only be made
+  // because the predicted hit was going to land on the mon being saved.
+  const kos = guaranteedKoMoves(session, moves, hp).filter((info) =>
+    outspeeds(session, info.choice.action, view.predictedAction),
+  )
+  if (kos.length > 0) return { choice: bestGuaranteedKo(kos).choice, tag: 'ko' }
+
   const canDamage = moves.some((info) => dealsDamage(info.range))
   const badMatchup = params.badMatchup ?? 'either'
   const threatenedGate = badMatchup !== 'noDamage' && view.threatened
@@ -1310,7 +1396,23 @@ function choosePivot(
     if (bench !== null) {
       const decision = switchChoice(session, bench, view, targetSlot)
       if (decision) {
-        return { choice: decision, tag: decision.action.action === 'SWITCH' ? 'switch' : 'pivot' }
+        // The pivot-move path is unchanged: a pivot move that really switches is
+        // taken as it is.
+        if (decision.action.action !== 'SWITCH') return { choice: decision, tag: 'pivot' }
+        // A hard switch resolves before the predicted hit, so it must not send
+        // in a mon that takes a bigger share of that hit than the one being
+        // saved. pickBenchSlot ranks by absolute roll, so check the slot again
+        // by share of current HP before committing to it.
+        const safe = safeSwitchSlot(session, view.predictedMoveId)
+        if (safe !== null) {
+          const safeDecision = switchChoice(session, safe, view, targetSlot)
+          if (safeDecision) {
+            return {
+              choice: safeDecision,
+              tag: safeDecision.action.action === 'SWITCH' ? 'switch' : 'pivot',
+            }
+          }
+        }
       }
     }
   }

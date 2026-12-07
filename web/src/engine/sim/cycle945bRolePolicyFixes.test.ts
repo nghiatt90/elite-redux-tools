@@ -202,11 +202,16 @@ describe('cycle 945b - pivot: a pivot that cannot switch is not a pivot', () => 
     s.state.battlers[0]!.volatiles.substituteHp = Math.floor(maxHp / 4)
     // safetyPct 10: the 46 max roll (19.6% of 235) still threatens, and the HP
     // cost gate is wide open at full HP, so the substitute is the only refusal.
-    // Since cycle ga11 the bad matchup hard switches instead of attacking.
+    // The bench Snorlax is at the same full HP as the active one, so since
+    // ga11b the hard switch is refused too (the bench takes the same share of
+    // the hit as the mon being saved); the role attacks, and Shed Tail is still
+    // not chosen.
     const subbed = decide(s, 'pivot', { safetyPct: 10 })
-    expect(subbed.choice.action.action).toBe('SWITCH')
-    expect(subbed.choice.switchTo).toBe(1)
+    expect(subbed.choice.action.action).toBe('USE_MOVE')
+    expect(subbed.choice.switchTo).toBeUndefined()
+    expect(moveId(subbed.choice)).toBe('MOVE_BODY_SLAM')
     expect(moveId(subbed.choice)).not.toBe('MOVE_SHED_TAIL')
+    expect(subbed.tags).toEqual(['pivot', 'damage'])
 
     // Control: same position without the substitute does shed the tail. Sped up
     // so the pivot acts before the predicted hit (cycle ga11).
