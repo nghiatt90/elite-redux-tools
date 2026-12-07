@@ -376,12 +376,13 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
      * all 16 rolls). Calling this before the accuracy roll therefore leaves the
      * random stream exactly where Cmd_accuracycheck expects it.
      *
-     * `effectiveMoveType` is calculateMoveDamage's chosen type. For a move with
-     * a `type2` it is the type2 pick of battle_util.c:7775-7785 (`type2` wins
-     * only when its damage is strictly higher), which is exactly what
-     * Cmd_attackcanceler stores into gBattleStruct->dynamicMoveType for a type2
-     * move before the protect check (:1048-1056). Camouflage reads it; the
-     * accuracy check ignores it. */
+     * `effectiveMoveType` is Cmd_attackcanceler's GET_MOVE_TYPE after its own type2
+     * write (battle_script_commands.c:1046-1056), i.e. calculateMoveDamage's
+     * `cancellerMoveType`: for a `type2` move whose primary type was NOT retyped, the
+     * type2 pick of battle_util.c:7775-7785 (type2 wins only when its damage is strictly
+     * higher); for one that WAS retyped (an -ate ability, Electrify, ...) the retyped
+     * type, because `!gBattleStruct->dynamicMoveType` is the pick's own gate. Camouflage
+     * reads it; the accuracy check ignores it. */
     typeEffectiveness(state: BattleState, attackerId: number, targetId: number, moveId: string, context: DamageResolveContext = { targetHasActedThisTurn: false }) {
       const move = deps.moveData(moveId)
       if (!move) return { effectiveness: null, unmodelled: [`move ${moveId}: move data is unavailable`] }
@@ -398,7 +399,7 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
       // regardless of whether the damage itself is. Every other note is still the caller's to see.
       return {
         effectiveness: result.typeEffectiveness,
-        effectiveMoveType: result.effectiveMoveType,
+        effectiveMoveType: result.cancellerMoveType,
         unmodelled: [
           ...unmodelled,
           ...result.unmodelled.filter((note) => !isUnmodelledBasePowerNote(note, move.id, move.effect)),

@@ -253,6 +253,14 @@ export interface DamageCalcResult {
   critRolls: number[] | null
   critChanceDenominator: number | null
   effectiveMoveType: string
+  /** Cmd_attackcanceler's GET_MOVE_TYPE after its own type2 write
+   * (battle_script_commands.c:1046-1056) -- the type the protect check, Camouflage and
+   * GetParentalBondType read at that point, which is NOT always `effectiveMoveType`:
+   * the pick between the two candidates runs only when `!gBattleStruct->dynamicMoveType`,
+   * so a move whose primary type was retyped by an ability or Electrify keeps the
+   * RETYPED type here (battle_util.c:7775-7777 never runs for it), even though the
+   * damage step still evaluates the raw second type and may take its damage. */
+  cancellerMoveType: string
   typeEffectiveness: number // UQ_4_12
   isImmune: boolean
   berryReduced?: boolean
@@ -1062,11 +1070,18 @@ const PALDEAN_TAUROS_BULL_TYPES: Record<string, string> = {
  * whole answer as `scenario.attackerTerrainAffected` (damageResolver.ts, through
  * statusEffects.ts's isBattlerTerrainAffected); the static calculator cannot
  * represent the ability exception and notes exactly that case.
+ *
+ * `retyped` is what `SetTypeBeforeUsingMove` (battle_main.c:5231-5253) encodes in
+ * `gBattleStruct->dynamicMoveType`: true whenever GetMoveTypeInternal returned before its
+ * last lines, i.e. for every early return in this switch, for the Ion Deluge/Electrify/
+ * Plasma Fists override and for an onMoveType ability answer -- false only for the plain
+ * declared type (:5202-5203). Cmd_attackcanceler's type2 pick runs only when
+ * `!dynamicMoveType` (battle_script_commands.c:1052), so a retyped move never gets one.
  */
 export function resolveMoveType(
   scenario: DamageCalcScenario,
   inputMoveType: string,
-): { moveType: string; ateBoost: boolean; unmodelled: string[] } {
+): { moveType: string; ateBoost: boolean; retyped: boolean; unmodelled: string[] } {
   const { attacker, move, field } = scenario
   const unmodelled: string[] = []
   const attackerHasAuroraBorealis = battlerHasAbility(attacker.abilitySlots, 'ABILITY_AURORA_BOREALIS', () => false)
@@ -1080,31 +1095,31 @@ export function resolveMoveType(
   if (move.id === 'MOVE_STRUGGLE') {
     // :5095-5096 -- unconditional NORMAL, and CalcTypeEffectivenessMultiplier
     // (:7990) skips Struggle's fold entirely (see resolveTypeEffectiveness).
-    return { moveType: 'NORMAL', ateBoost: false, unmodelled }
+    return { moveType: 'NORMAL', ateBoost: false, retyped: true, unmodelled }
   }
   if (move.id === 'MOVE_RAGING_BULL') {
     // :5098-5107 -- the user's actual form decides the type; any other species
     // hits `break` and keeps the declared Normal type for stage 3/4.
     const taurosType = PALDEAN_TAUROS_BULL_TYPES[attacker.condition.speciesId]
-    if (taurosType !== undefined) return { moveType: taurosType, ateBoost: false, unmodelled }
+    if (taurosType !== undefined) return { moveType: taurosType, ateBoost: false, retyped: true, unmodelled }
   }
   if (move.id === 'MOVE_TERA_STARSTORM' && attacker.types.includes('STELLAR')) {
     // :5109-5111 -- REQUIRE(IS_BATTLER_OF_TYPE(battlerAtk, TYPE_STELLAR)); a
     // non-Stellar user falls through to the declared Normal type and stages 3-4.
-    return { moveType: 'STELLAR', ateBoost: false, unmodelled }
+    return { moveType: 'STELLAR', ateBoost: false, retyped: true, unmodelled }
   }
   if (move.id === 'MOVE_WEATHER_BALL') {
     // :5113-5122 -- Chloroplast, then Aurora Borealis, then weather. With no
     // weather the C's REQUIRE fails and the case breaks, so a Normal-type Weather
     // Ball still reaches Electrify/Ion Deluge and the "-ate" loop.
     const weatherType = weatherBallType(field.weather, attackerHasAuroraBorealis, attackerHasChloroplast)
-    if (weatherType !== null) return { moveType: weatherType, ateBoost: false, unmodelled }
+    if (weatherType !== null) return { moveType: weatherType, ateBoost: false, retyped: true, unmodelled }
   }
   if (move.id === 'MOVE_PRESENT') {
     // :5124-5126 sets *realType = TYPE_MYSTERY and returns TYPE_NORMAL; its only
     // caller with a real type (SetTypeBeforeUsingMove, :5237-5241) then replaces
     // moveType with realType, so GET_MOVE_TYPE reads MYSTERY.
-    return { moveType: 'MYSTERY', ateBoost: false, unmodelled }
+    return { moveType: 'MYSTERY', ateBoost: false, retyped: true, unmodelled }
   }
 
   // IsBattlerTerrainAffected's ATTACKER gate (battle_util.c:4901-4928). The sim
@@ -1168,14 +1183,15 @@ export function resolveMoveType(
   const electrified =
     scenario.attackerElectrified === true ||
     (inputMoveType === 'NORMAL' && (scenario.ionDelugeActive === true || scenario.attackerPlasmaFists === true))
-  const { moveType, ateBoost } =
-    itemMoveType !== null
-      ? { moveType: itemMoveType, ateBoost: false }
-      : electrified
-        ? { moveType: 'ELECTRIC', ateBoost: false }
-        : resolveEffectiveMoveType(attacker.abilitySlots, move.id, inputMoveType, move.flags)
-
-  return { moveType, ateBoost, unmodelled }
+  if (itemMoveType !== null) return { moveType: itemMoveType, ateBoost: false, retyped: true, unmodelled }
+  if (electrified) return { moveType: 'ELECTRIC', ateBoost: false, retyped: true, unmodelled }
+  const { moveType, ateBoost } = resolveEffectiveMoveType(attacker.abilitySlots, move.id, inputMoveType, move.flags)
+  // GetMoveTypeInternal's onMoveType loop (:5199-5200) returns before `*realType = -1`
+  // whenever a hook answers, so an ability answer sets dynamicMoveType even when it names
+  // the same type the move already had. resolveEffectiveMoveType reports only an actual
+  // type change; the difference is unobservable for Cmd_attackcanceler's type2 pick
+  // because no type2 move in the data has a NORMAL primary (the only same-type -ate).
+  return { moveType, ateBoost, retyped: moveType !== inputMoveType, unmodelled }
 }
 
 /** DoMoveDamageCalcInternal's core equation for ONE evaluated type, up to (but not
@@ -1208,7 +1224,29 @@ function calcInternal(
    * unlike hitModifier which is a FINAL-stage multiplier. 0 for every non-multi-hit
    * move and for every hit of a move whose OWN scaling isn't hit-index-based. */
   hitIndex: number = 0,
-): { dmg: number; typeEffectiveness: number; resolvedMoveType: string; unmodelled: string[]; absorbingAbility?: string | null; berryReduced?: boolean } {
+  /** DoMoveDamageCalc's SECOND candidate (battle_util.c:7775-7785): when set, this
+   * evaluation uses `inputMoveType` directly as the move type and `ateBoost` from here,
+   * with no GetMoveTypeInternal resolution at all. The C passes the RAW
+   * `gBattleMoves[move].type2` there -- SetTypeBeforeUsingMove ran once, for the primary
+   * type, so an -ate ability or Electrify never touches the second type -- while
+   * `gBattleStruct->ateBoost` is per-battler (:5211-5212), so the second candidate reads
+   * the value the first one's SetTypeBeforeUsingMove stored. */
+  rawType?: { ateBoost: boolean },
+): {
+  dmg: number
+  typeEffectiveness: number
+  resolvedMoveType: string
+  /** The per-battler `gBattleStruct->ateBoost[battlerAtk]` this evaluation saw -- the
+   * second candidate needs the primary's value (see `rawType`). */
+  ateBoost: boolean
+  /** GetMoveTypeInternal returned before its final lines for this evaluation (see
+   * resolveMoveType's own doc). Always false for a `rawType` evaluation, which resolves
+   * no type. */
+  retyped: boolean
+  unmodelled: string[]
+  absorbingAbility?: string | null
+  berryReduced?: boolean
+} {
   const unmodelled: string[] = []
   const { attacker, defender, move, field, moveBehaviors, battleConstants } = scenario
   const statStageRatios = battleConstants.statStageRatios
@@ -1216,8 +1254,20 @@ function calcInternal(
   const attackerHasAuroraBorealis = battlerHasAbility(attacker.abilitySlots, 'ABILITY_AURORA_BOREALIS', () => false)
   const attackerHasChloroplast = CHLOROPLAST_ABILITIES.some((id) => battlerHasAbility(attacker.abilitySlots, id, () => false))
 
-  const { moveType, ateBoost, unmodelled: typeUnmodelled } = resolveMoveType(scenario, inputMoveType)
-  unmodelled.push(...typeUnmodelled)
+  let moveType: string
+  let ateBoost: boolean
+  let retyped: boolean
+  if (rawType) {
+    moveType = inputMoveType
+    ateBoost = rawType.ateBoost
+    retyped = false
+  } else {
+    const resolved = resolveMoveType(scenario, inputMoveType)
+    moveType = resolved.moveType
+    ateBoost = resolved.ateBoost
+    retyped = resolved.retyped
+    unmodelled.push(...resolved.unmodelled)
+  }
 
   const defenderTypes = distinctDefendingTypes(defender.types)
 
@@ -1244,7 +1294,7 @@ function calcInternal(
   // hypothetical pass above (which forced it true) already IS the real value, no
   // need to recompute; only a false result needs a fresh (unforced) pass.
   const typeEffectiveness = attackerHasMoldBreaker ? hypotheticalTypeEffectiveness : resolveTypeEffectiveness(scenario, moveType, defenderTypes, false)
-  if (typeEffectiveness === 0) return { dmg: -1, typeEffectiveness, resolvedMoveType: moveType, unmodelled }
+  if (typeEffectiveness === 0) return { dmg: -1, typeEffectiveness, resolvedMoveType: moveType, ateBoost, retyped, unmodelled }
 
   // TestAbsorbingAbilities (:8961-8969) -- a hit-blocking check distinct from type
   // immunity (Volt Absorb/Water Absorb/etc. can zero out a move whose type chart
@@ -1254,7 +1304,7 @@ function calcInternal(
   // correctly for this case too, not just true type immunity.
   const absorbingAbility = computeAbsorbingAbility(defender.abilitySlots, { moveType, moveFlags: move.flags }, attackerHasMoldBreaker)
   if (absorbingAbility) {
-    return { dmg: -1, typeEffectiveness: 0, resolvedMoveType: moveType, unmodelled, absorbingAbility }
+    return { dmg: -1, typeEffectiveness: 0, resolvedMoveType: moveType, ateBoost, retyped, unmodelled, absorbingAbility }
   }
 
   // TestImmunityAbilities (:8978-8997) -- a hard block distinct from both type
@@ -1276,7 +1326,7 @@ function calcInternal(
       { targetAlly: scenario.defenderAllyAbilitySlots, attackerAlly: scenario.attackerAllyAbilitySlots },
     )
   ) {
-    return { dmg: -1, typeEffectiveness: 0, resolvedMoveType: moveType, unmodelled }
+    return { dmg: -1, typeEffectiveness: 0, resolvedMoveType: moveType, ateBoost, retyped, unmodelled }
   }
 
   const isCrit = forceCrit
@@ -1507,7 +1557,7 @@ function calcInternal(
     hitsSemiInvulnerableInAir: move.hitsAir === 'DOUBLE_DAMAGE' && defender.semiInvulnerable === 'AIRBORNE',
   })
 
-  return { dmg: finalResult.dmg, typeEffectiveness, resolvedMoveType: moveType, unmodelled, berryReduced: berryMult !== null }
+  return { dmg: finalResult.dmg, typeEffectiveness, resolvedMoveType: moveType, ateBoost, retyped, unmodelled, berryReduced: berryMult !== null }
 }
 
 /**
@@ -1730,7 +1780,8 @@ export function calculateMoveDamage(scenario: DamageCalcScenario): DamageCalcRes
     battlerHasAbility(defender.abilitySlots, 'ABILITY_BAD_LUCK', () => cheapAttackerHasMoldBreaker) ||
     battlerHasAbility(defender.abilitySlots, 'ABILITY_BAD_OMEN', () => cheapAttackerHasMoldBreaker)
 
-  const evaluate = (mtype: string, forceCrit: boolean, hitModifier: number, hitIndex: number) => calcInternal(scenario, mtype, split, forceCrit, hitModifier, hitIndex)
+  const evaluate = (mtype: string, forceCrit: boolean, hitModifier: number, hitIndex: number, rawType?: { ateBoost: boolean }) =>
+    calcInternal(scenario, mtype, split, forceCrit, hitModifier, hitIndex, rawType)
 
   const bestByPass = new Map<string, ReturnType<typeof evaluate> & { effectiveMoveType: string }>()
 
@@ -1747,8 +1798,12 @@ export function calculateMoveDamage(scenario: DamageCalcScenario): DamageCalcRes
       const primary = evaluate(moveType, forceCrit, hitModifier, hitIndex)
       best = { ...primary, effectiveMoveType: primary.resolvedMoveType }
 
-      if (move.type2 && move.type2 !== moveType && move.type2 !== 'MYSTERY') {
-        const alt = evaluate(move.type2, forceCrit, hitModifier, hitIndex)
+      // DoMoveDamageCalc's second candidate, battle_util.c:7775-7778: it runs only when
+      // the RAW type2 differs from the RESOLVED *moveType, and is evaluated with that raw
+      // type2 -- no GetMoveTypeInternal pass, so an -ate ability or Electrify cannot touch
+      // it -- while carrying the primary's per-battler ateBoost (:5211-5212).
+      if (move.type2 && move.type2 !== primary.resolvedMoveType && move.type2 !== 'MYSTERY') {
+        const alt = evaluate(move.type2, forceCrit, hitModifier, hitIndex, { ateBoost: primary.ateBoost })
         if (alt.dmg > best.dmg) best = { ...alt, effectiveMoveType: alt.resolvedMoveType }
       }
       bestByPass.set(memoKey, best)
@@ -1777,22 +1832,28 @@ export function calculateMoveDamage(scenario: DamageCalcScenario): DamageCalcRes
   // SetTypeBeforeUsingMove/the dynamic-type write-back (battle_script_commands.c:1033,1084
   // and battle_ai_util.c:660-682) -- not the declared `gBattleMoves[move].type`. For a
   // `type2` move Cmd_attackcanceler (:1048-1056) overwrites that with the type2 pick of
-  // DoMoveDamageCalc (battle_util.c:7769-7785) before GetParentalBondType runs, so the
-  // hit plan must see the winner. The roll loop below (:1741) is what fills
-  // fullDamageForRoll's per-(crit, hit) cache, so the winner is not memoised yet here;
-  // recompute the same comparison through `evaluate` (no duplicate formula). hitModifier
-  // is neutral (uq(1.0)): it scales both candidates identically, so it cannot change
-  // which damage is larger. `declaredMoveType` stays the declared type for IS_MOVE_TYPE
-  // readers.
+  // DoMoveDamageCalc (battle_util.c:7769-7785) before GetParentalBondType runs -- but
+  // ONLY when `!gBattleStruct->dynamicMoveType`, i.e. when SetTypeBeforeUsingMove fell
+  // through to the plain declared type. A retyped move keeps its resolved type here.
+  // The roll loop below (:1741) is what fills fullDamageForRoll's per-(crit, hit) cache,
+  // so the winner is not memoised yet here; recompute the same comparison through
+  // `evaluate` (no duplicate formula). hitModifier is neutral (uq(1.0)): it scales both
+  // candidates identically, so it cannot change which damage is larger.
+  // `declaredMoveType` stays the declared type for IS_MOVE_TYPE readers.
+  //
+  // This answer is Cmd_attackcanceler's GET_MOVE_TYPE for the whole move, not just
+  // GetParentalBondType's input: `cancellerMoveType` below is the same value.
   const type2WinnerMoveType = (): string => {
     const primary = evaluate(moveType, false, uq(1.0), 0)
-    if (move.type2 && move.type2 !== moveType && move.type2 !== 'MYSTERY') {
-      const alternate = evaluate(move.type2, false, uq(1.0), 0)
+    if (primary.retyped) return primary.resolvedMoveType
+    if (move.type2 && move.type2 !== primary.resolvedMoveType && move.type2 !== 'MYSTERY') {
+      const alternate = evaluate(move.type2, false, uq(1.0), 0, { ateBoost: primary.ateBoost })
       if (alternate.dmg > primary.dmg) return alternate.resolvedMoveType
     }
     return primary.resolvedMoveType
   }
-  const hitPlanMoveType = type2WinnerMoveType()
+  const cancellerMoveType = type2WinnerMoveType()
+  const hitPlanMoveType = cancellerMoveType
   const hitPlanResult = resolveHitPlan(
     move,
     attacker.abilitySlots,
@@ -1876,6 +1937,7 @@ export function calculateMoveDamage(scenario: DamageCalcScenario): DamageCalcRes
     critRolls,
     critChanceDenominator: canCrit,
     effectiveMoveType,
+    cancellerMoveType,
     typeEffectiveness,
     isImmune,
     berryReduced,
