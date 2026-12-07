@@ -36,6 +36,7 @@ describe('the Gale Wings family', () => {
     ['ABILITY_FLAMING_SOUL', 'FIRE'],
     ['ABILITY_VOLT_RUSH', 'ELECTRIC'],
     ['ABILITY_EARLY_GRAVE', 'GHOST'],
+    ['ABILITY_CUTE_ANTECEDENCE', 'FAIRY'],
   ]
 
   it.each(family)('%s boosts its own type at full HP', (id, type) => {
@@ -178,9 +179,10 @@ describe('the dispatch itself', () => {
 })
 
 describe('the remaining list', () => {
-  it('names the 8 not ported, with no duplicates', () => {
-    expect(REMAINING_ON_PRIORITY).toHaveLength(8)
-    expect(new Set(REMAINING_ON_PRIORITY.map((r) => r.id)).size).toBe(8)
+  it('names the 7 not ported, with no duplicates', () => {
+    // 8 -> 7 in cycle 161d, which ported Cute Antecedence (the Fairy Gale Wings clone).
+    expect(REMAINING_ON_PRIORITY).toHaveLength(7)
+    expect(new Set(REMAINING_ON_PRIORITY.map((r) => r.id)).size).toBe(7)
   })
 
   it('none of them contributes anything yet', () => {

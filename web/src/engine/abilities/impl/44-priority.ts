@@ -13,16 +13,18 @@
 //               below enumerates the rest of.
 //   9           are fielded by the 40 Elite-difficulty boss fights the solver
 //               targets (docs/battle-sim/boss-fight-coverage.md), counting the
-//               chosen ability plus all three species innates. Those 9 are
-//               ported here.
+//               chosen ability plus all three species innates. Those 9 were
+//               ported here originally; cycle 94 added Early Grave and Triage,
+//               and cycle 161d added Cute Antecedence so the AI's resolved move
+//               type could be proven against a Fairy Gale Wings clone.
 //   8           of those 9 are NEW registry entries; Perfectionist already had
 //               one for its onCrit hook (batch O), so its onPriority is added
 //               there instead of here. 8 and 9 are different predicates, not
 //               disagreeing counts.
 //
-// The other 10 are left as data, not prose -- REMAINING_ON_PRIORITY at the
-// bottom. Eight of them are the same GALE_WINGS_CLONE macro this file already
-// implements and are a one-line change each once someone wants them.
+// The rest are left as data, not prose -- REMAINING_ON_PRIORITY at the bottom.
+// The two pure GALE_WINGS_CLONE members left there (Dark Gale Wings, Frozen
+// Soul) are a one-line change each once someone wants them.
 //
 // TURN-ORDER ABILITIES THAT ARE NOT HERE, because onPriority is not the only way
 // an ability reaches turn order:
@@ -105,6 +107,15 @@ export const PRIORITY_ABILITIES: AbilityImpl[] = [
     onPriority: galeWingsClone('GHOST'),
   },
   {
+    // Cute Antecedence: the Fairy member of the Gale Wings family
+    // (abilities.cc:7890-7893), same two CHECKs. Ported in cycle 161d, where
+    // Pixilate turns a Normal move Fairy so the AI's resolved type reaches turn
+    // order through getMovePriority.
+    id: 'ABILITY_CUTE_ANTECEDENCE',
+    src: 'src/abilities.cc:7891',
+    onPriority: galeWingsClone('FAIRY'),
+  },
+  {
     // CHECK(IS_MOVE_STATUS(move)) return 1. No HP gate, no type gate -- the
     // simplest of the nine, and the one whose NAME matches its behaviour.
     id: 'ABILITY_PRANKSTER',
@@ -161,7 +172,7 @@ export const PRIORITY_ABILITIES: AbilityImpl[] = [
   },
 ]
 
-/** The 8 onPriority abilities not ported, because no Elite-tier party in the 40
+/** The 7 onPriority abilities not ported, because no Elite-tier party in the 40
  * boss fights fields them. Data rather than a comment so it can be iterated,
  * diffed and counted -- priorityCoverage.test.ts asserts this list plus the
  * ported ones accounts for every onPriority ability in abilityHooks.json, so it
@@ -169,7 +180,6 @@ export const PRIORITY_ABILITIES: AbilityImpl[] = [
  *
  * `needs` names what is missing beyond a registry entry. */
 export const REMAINING_ON_PRIORITY: { id: string; src: string; needs: string }[] = [
-  { id: 'ABILITY_CUTE_ANTECEDENCE', src: 'src/abilities.cc:7891', needs: "nothing -- galeWingsClone('FAIRY')" },
   { id: 'ABILITY_DARK_GALE_WINGS', src: 'src/abilities.cc:7103', needs: "nothing -- galeWingsClone('DARK')" },
   { id: 'ABILITY_FROZEN_SOUL', src: 'src/abilities.cc:4614', needs: "nothing -- galeWingsClone('ICE')" },
   {

@@ -38,6 +38,7 @@ import { getMostSuitableMonToSwitchInto } from './aiSwitching'
 import type { BattleState } from '../state'
 import type { ChosenAction, TurnOrderMoveView } from '../turnOrder'
 import { naturalGiftPriority } from '../turnOrder'
+import type { DamageResolver } from '../turn'
 import { battleAiSetupFlags, type TrainerAiRow } from './aiFlags'
 import { chooseMoveOrActionDoubles, chooseMoveOrActionSingles, computeBattleAiScores, isBattlerAlive, setRandomTarget, setRandomTargetSingles, type AiChoice } from './aiPipeline'
 import { aiTrySwitchOrUseItem } from './aiShouldSwitch'
@@ -52,8 +53,8 @@ import { resolveEffectiveMoveType } from '../../abilities/dispatchCalc'
 import type { AbilitySlots } from '../../abilities/dispatch'
 
 /** `TurnOrderMoveView` fields this batch cannot resolve without a wiring this
- * sim does not have yet (dynamic move type resolution beyond the onMoveType
- * "-ate" subset -- see `resolvedType` below) default to their NEUTRAL value --
+ * sim does not have yet (the onMoveType "-ate" subset when the caller supplies no
+ * resolver -- see `resolvedType` below) default to their NEUTRAL value --
  * same precedent turn.test.ts's own hand-built `moveView()` fixture already uses
  * for every caller that does not care about ability-priority edge cases.
  * `hasStrongJawBoostFlag` is unconditionally false because FLAG_STRONG_JAW_BOOST
@@ -71,7 +72,7 @@ function buildMoveView(
   state: BattleState,
   battlerId: number,
   moveId: string,
-  deps: AiSwitchingDeps,
+  deps: ChooseAiActionDeps,
   unmodelled: string[],
   itemId: string | null,
 ): TurnOrderMoveView {
@@ -80,30 +81,36 @@ function buildMoveView(
 
   const declaredType = move?.type ?? 'MYSTERY'
   // GetTypeBeforeUsingMove (battle_main.c:5206-5209 -> GetMoveTypeInternal
-  // :5093-5204) is this view's source. `AiDamageDeps` carries no DamageResolver, so
-  // only the onMoveType "-ate" subset is reachable here: the item/effect/field arms
-  // (Weather Ball, Hidden Power, Judgment/Plate, Natural Gift, Electrify, Ion Deluge,
-  // Plasma Fists) still fall back to the declared type. attackCanceller.ts:609-610
-  // reaches the same subset for its Powder check; aiCheckBadMove.ts:288-294 already
-  // reports the variable-type gap for the scoring path, so no second note here.
-  // GetMoveTypeInternal's final loop runs through ON_ABILITY
-  // (battle_main.c:5200-5201), whose FILTER_NOT(IsSuppressed)
-  // (include/battle_util.h:269-275) drops a Gastro Acid / Neutralizing Gas
-  // ability. `mon.abilities` carries the RAW slots, so clear the suppressed ones
-  // for this call -- same filter damageResolver.ts's moveType applies on the
-  // player side. (checkMoldBreaker FALSE: the attacker's own ability is never
-  // Mold-Breaker-suppressed -- battle_util.c:9257's `battler != attacker`.)
+  // :5093-5204) is this view's source. With the session's resolver
+  // (`deps.moveType`, wired to `damageResolver.moveType` in session.ts's buildDeps)
+  // this is the FULL resolution -- Weather Ball, Hidden Power, Judgment/Plate,
+  // Natural Gift, Fling gem, Revelation Dance, Terrain Pulse, Electrify/Ion
+  // Deluge/Plasma Fists and the "-ate" abilities -- the same answer
+  // buildMoveAction gives the player's view, so the Gale Wings family
+  // (abilities.cc:126-131) and the AI's own priority comparisons see it too.
+  // Without a resolver (test doubles) only the onMoveType "-ate" subset below is
+  // reachable.
   const attacker = state.battlers[battlerId]
-  const rawSlots = attacker?.mon.abilities ?? { ability: null, innates: [null, null, null] }
-  const alive = (id: string | null): string | null =>
-    id && attacker && !isSimAbilitySuppressed(state, attacker, id, false, battlerId, false, deps.dataContext) ? id : null
-  const abilitySlots: AbilitySlots = {
-    ability: alive(rawSlots.ability),
-    innates: [alive(rawSlots.innates[0]), alive(rawSlots.innates[1]), alive(rawSlots.innates[2])],
+  let resolvedType = declaredType
+  if (move) {
+    if (deps.moveType && attacker) {
+      resolvedType = deps.moveType(state, battlerId, (battlerId & 1) ^ 1, moveId).moveType ?? declaredType
+    } else {
+      // GetMoveTypeInternal's final loop runs through ON_ABILITY (battle_main.c:
+      // :5200-5201), whose FILTER_NOT(IsSuppressed) (include/battle_util.h:269-275)
+      // drops a Gastro Acid / Neutralizing Gas ability, so clear the suppressed raw
+      // slots for this call. (checkMoldBreaker FALSE: the attacker's own ability is
+      // never Mold-Breaker-suppressed -- battle_util.c:9257's `battler != attacker`.)
+      const rawSlots = attacker?.mon.abilities ?? { ability: null, innates: [null, null, null] }
+      const alive = (id: string | null): string | null =>
+        id && attacker && !isSimAbilitySuppressed(state, attacker, id, false, battlerId, false, deps.dataContext) ? id : null
+      const abilitySlots: AbilitySlots = {
+        ability: alive(rawSlots.ability),
+        innates: [alive(rawSlots.innates[0]), alive(rawSlots.innates[1]), alive(rawSlots.innates[2])],
+      }
+      resolvedType = resolveEffectiveMoveType(abilitySlots, moveId, declaredType, move.flags ?? {}).moveType
+    }
   }
-  const resolvedType = move
-    ? resolveEffectiveMoveType(abilitySlots, moveId, declaredType, move.flags ?? {}).moveType
-    : declaredType
 
   return {
     id: moveId,
@@ -117,10 +124,16 @@ function buildMoveView(
     split: move?.split ?? 'STATUS',
     hasStrongJawBoostFlag: false,
     // IsKeenEdge(battler, move, GetTypeBeforeUsingMove(move, battler)), battle_main.c:4278.
-    isKeenEdge: isKeenEdgeMove(state, battlerId, moveId, {
-      dataContext: deps.dataContext,
-      grounding: deps.grounding,
-    }),
+    // Pass the resolved type, as turn.ts's moveViewFor does: Chestnut Axe's grant
+    // (abilities.cc:11709) reads the RESOLVED type, not the declared one.
+    isKeenEdge: isKeenEdgeMove(
+      state,
+      battlerId,
+      moveId,
+      { dataContext: deps.dataContext, grounding: deps.grounding },
+      undefined,
+      resolvedType,
+    ),
     naturalGiftPriority: move?.effect === 'EFFECT_NATURAL_GIFT' ? naturalGiftPriority(itemId) : 0,
     ...resolvePriorityMoveFields(state, battlerId, move, {
       dataContext: deps.dataContext,
@@ -131,6 +144,15 @@ function buildMoveView(
 
 export interface ChooseAiActionDeps extends AiSwitchingDeps {
   trainer: TrainerAiRow
+  /** GetMoveTypeInternal's full answer for one move use -- the same resolver the
+   * player's `buildMoveAction` receives as `session.turnDeps.damage`
+   * (battle_main.c:5206-5209 -> :5093-5204). When set, `buildMoveView` resolves
+   * the chosen move's `resolvedType` through it, so turn order and the AI's own
+   * priority abilities (the Gale Wings family, Cutthroat) see Weather Ball /
+   * Hidden Power / Terrain Pulse / Electrify and the "-ate" family exactly as
+   * the player side does. Optional: a caller with no resolver falls back to the
+   * onMoveType "-ate" subset. */
+  moveType?: DamageResolver['moveType']
 }
 
 /**

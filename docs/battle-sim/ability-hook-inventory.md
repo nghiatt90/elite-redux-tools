@@ -70,7 +70,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onOffensiveMultiplier | 199 | 199 | 0 | 0 | 0 | 178 |
 | onParentalBond | 23 | 23 | 0 | 0 | 0 | 23 |
 | onPreemptAction | 5 | 5 | 0 | 0 | 0 | 5 |
-| onPriority | 19 | 11 | 0 | 8 | 0 | 14 |
+| onPriority | 19 | 12 | 0 | 7 | 0 | 15 |
 | onReactive | 18 | 10 | 0 | 8 | 0 | 16 |
 | onRecoil | 5 | 5 | 0 | 0 | 0 | 5 |
 | onRevive | 2 | 1 | 0 | 1 | 0 | 2 |
@@ -83,7 +83,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onTrap | 5 | 5 | 0 | 0 | 0 | 5 |
 | onTypeEffectiveness | 22 | 22 | 0 | 0 | 0 | 19 |
 | onWeather | 8 | 8 | 0 | 0 | 0 | 8 |
-| **Total** | **1498** | **1444** | **0** | **54** | **0** | **1398** |
+| **Total** | **1498** | **1445** | **0** | **53** | **0** | **1399** |
 
 ## Unported Ability Hook Pairs
 
@@ -141,9 +141,8 @@ Grouped by hook kind, sorted alphabetically. Source lines cite `pipeline/.upstre
 - `ABILITY_GENERATOR` (src/abilities.cc:6174) *(ability mentioned in test)*
 - `ABILITY_RETRIEVER` (src/abilities.cc:6574) *(ability mentioned in test)*
 
-### onPriority (8)
+### onPriority (7)
 
-- `ABILITY_CUTE_ANTECEDENCE` (src/abilities.cc:7891)
 - `ABILITY_DARK_GALE_WINGS` (src/abilities.cc:7103)
 - `ABILITY_FLAME_BUBBLE` (src/abilities.cc:8278) *(ability mentioned in test)*
 - `ABILITY_FROZEN_SOUL` (src/abilities.cc:4614)

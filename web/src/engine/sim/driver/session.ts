@@ -329,7 +329,18 @@ function buildDeps(
   damageResolver = bridgeDamageResolverFor(data, state, turnOrder, inverseBattle)
 
   const aiDamageDeps = aiDamageDepsFor(data, state, inverseBattle)
-  const chooseAiDeps: ChooseAiActionDeps = { ...aiDamageDeps, trainer }
+  const chooseAiDeps: ChooseAiActionDeps = {
+    ...aiDamageDeps,
+    trainer,
+    // GetTypeBeforeUsingMove (battle_main.c:5206-5209, -> GetMoveTypeInternal
+    // :5093-5204): the AI's chosen-move view carries the same fully resolved type
+    // the player's buildMoveAction does, so turn order and the AI's own priority
+    // abilities (Gale Wings family, Cutthroat) see Weather Ball / Hidden Power /
+    // Terrain Pulse / Electrify. Late-bound like `turnOrder`'s own moveType, for
+    // the same reason: the resolver and the turn-order context depend on each
+    // other, and only a real-move speed read calls back.
+    moveType: (s, battlerId, targetId, moveId) => damageResolver.moveType!(s, battlerId, targetId, moveId),
+  }
 
   const aiOpponentReplacement = createAiOpponentReplacement(aiDamageDeps)
   const aiPartnerReplacement = createAiPartnerReplacement(aiDamageDeps)

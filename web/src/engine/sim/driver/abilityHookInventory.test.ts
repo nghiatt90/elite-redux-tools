@@ -46,7 +46,7 @@ const abilityHooks: Record<string, AbilityHookRecord> = JSON.parse(readFileSync(
  * onStat (src/abilities.cc:2502) to the path exercised by cycles20mSpeedAbilities.test.ts, so its
  * (ability, onStat) pair moves from unported to ported and the total drops to 54.
  */
-export const UNPORTED_PAIR_COUNT = 54
+export const UNPORTED_PAIR_COUNT = 53
 
 /** Pinned today at 0 -- this number should only go DOWN. */
 export const UNCLASSIFIED_PAIR_COUNT = 0
