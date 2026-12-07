@@ -182,6 +182,7 @@ import {
   B_SIDE_PLAYER,
   clearFlag,
   hasFlag,
+  NUM_STATS,
   PARTY_SIZE,
   setFlag,
   SIDE_STATUS_CRAFTY_SHIELD,
@@ -190,6 +191,7 @@ import {
   SIDE_STATUS_SCREEN_ANY,
   SIDE_STATUS_SMOKESCREEN,
   SIDE_STATUS_WIDE_GUARD,
+  STAT_ATK,
   STAT_DEF,
   STAT_SPDEF,
   STATUS2_BIDE,
@@ -1493,9 +1495,12 @@ export function isBattlerProtected(
  * script's HITMARKER_IGNORE_SUBSTITUTE is never read by DoesSubstituteBlockMove
  * (:12252-12260), so a Substitute still blocks the effect.
  *
- * Not ported: MOVE_IRON_DEFENSE (Angel's Wrath, :4353-4374) is unreachable --
- * Iron Defense is EFFECT_DEFENSE_UP_2 and never sets protectMove. Mirror
- * Armor's STAT_BUFF_ALLOW_PTR (:2774) is not applied, as in
+ * MOVE_IRON_DEFENSE (Angel's Wrath) is NOT in this map: its response is a stat
+ * drop, not a single MOVE_EFFECT_* value, and it has its own case in
+ * handleProtectLikeMoveEnd (:4353-4374). It is reachable because the ability
+ * itself writes gRoundStructs[battler].protectMove = MOVE_IRON_DEFENSE
+ * (abilities.cc:5635-5641); the ordinary EFFECT_DEFENSE_UP_2 move script is not
+ * what sets it. Mirror Armor's STAT_BUFF_ALLOW_PTR (:2774) is not applied, as in
  * applySecondaryMoveEffects.
  */
 export const PROTECT_LIKE_MOVE_EFFECTS: Record<string, number> = {
@@ -1588,11 +1593,47 @@ export function handleProtectLikeMoveEnd(
     return none
   }
 
-  const moveEffect = PROTECT_LIKE_MOVE_EFFECTS[protectMove]
-  if (moveEffect === undefined) return none
-
   const protectorId = targetId
   const statusDeps: StatusDeps = { dataContext: deps.dataContext, grounding: deps.grounding }
+
+  // battle_script_commands.c:4353-4374 (MOVEEND_PROTECT_LIKE_EFFECT's MOVE_IRON_DEFENSE
+  // case, Angel's Wrath). The C swaps attacker and target (:4355-4358), so
+  // gBattleMons[gBattlerTarget] is the CONTACT ATTACKER and the stat drop lands on it.
+  // `statStages[j] > 0` is "not at the minimum" (MIN_STAT_STAGE is stored as 0, so a
+  // neutral stage 6 is lowered too). `change = change || ChangeStatBuffs(...)` short-
+  // circuits: only the FIRST stat that actually changes is dropped, in the
+  // STAT_ATK..STAT_SPDEF order of `j = 1; j < NUM_STATS` (:4359-4361). A blocked drop
+  // (Clear Body, Mist, ...) returns 0 and the loop tries the next stat.
+  if (protectMove === 'MOVE_IRON_DEFENSE') {
+    const changes: StatChangeOutcome[] = []
+    for (let stat = STAT_ATK; stat < NUM_STATS; stat++) {
+      if (attacker.mon.statStages[stat] === 0) continue
+      // ChangeStatBuffs(gBattlerTarget, -1, j, STAT_BUFF_DONT_SET_BUFFERS, NULL) (:4361).
+      // Without MOVE_EFFECT_AFFECTS_USER, changeStatBuffsImplicit lowers its SECOND battler
+      // argument -- after the swap that is the contact attacker; the first is gBattlerAttacker
+      // (the protector). Same call shape as the Kings-Shield drops at the end of this function.
+      const res = changeStatBuffsImplicit(
+        state,
+        protectorId,
+        attackerId,
+        -1,
+        stat,
+        STAT_BUFF_DONT_SET_BUFFERS,
+        false,
+        statusDeps,
+        unmodelled,
+        currentMoveId,
+      )
+      if (res.delta !== 0) {
+        changes.push({ battlerId: attackerId, stat, change: res.delta })
+        break
+      }
+    }
+    return changes.length > 0 ? { statChanges: changes, statusApplied: null } : none
+  }
+
+  const moveEffect = PROTECT_LIKE_MOVE_EFFECTS[protectMove]
+  if (moveEffect === undefined) return none
 
   if (moveEffect <= PRIMARY_STATUS_MOVE_EFFECT) {
     const res = applyPrimaryStatusEffect(state, protectorId, attackerId, moveEffect, currentMoveId, statusDeps, unmodelled, false, false)
