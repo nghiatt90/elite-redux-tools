@@ -3921,7 +3921,7 @@ function handleAttackerMoveEndAbility(
       attacker.mon.types.includes(ateStatus.type) &&
       effectiveType === ateStatus.type &&
       target.mon.hp > 0 &&
-      hpDealt > 0 &&
+      targetTurnDamaged(state, targetId, hpDealt) && // ShouldApplyOnHitEffect(target) (battle_util.c:4060)
       attackerId !== targetId &&
       ateStatus.can(state, attackerId, targetId, statusDeps) &&
       state.rng.random16() % 10 === 0
@@ -5375,7 +5375,7 @@ function handleAttackerMoveEndAbility(
     if (
       !hasFlag(attacker.mon.status2, STATUS2_TRANSFORMED) &&
       attacker.mon.speciesId === 'SPECIES_CRAMORANT' &&
-      (((moveId === 'MOVE_SURF' || moveId === 'MOVE_TRIPLE_DIVE') && hpDealt > 0) ||
+      (((moveId === 'MOVE_SURF' || moveId === 'MOVE_TRIPLE_DIVE') && targetTurnDamaged(state, targetId, hpDealt)) ||
         hasFlag(attacker.statuses3, STATUS3_UNDERWATER))
     ) {
       const newSpecies =
@@ -5674,7 +5674,7 @@ function handleAttackerMoveEndAbility(
     const applies =
       moveData?.split === 'STATUS'
         ? !noEffect && target.mon.hp > 0
-        : target.mon.hp > 0 && hpDealt > 0 && attackerId !== targetId
+        : target.mon.hp > 0 && targetTurnDamaged(state, targetId, hpDealt) && attackerId !== targetId
     if (
       applies &&
       canBePoisoned(state, attackerId, targetId, 'MOVE_NONE', statusDeps) &&
