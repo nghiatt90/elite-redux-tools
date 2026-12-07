@@ -2058,7 +2058,7 @@ GA best genome:
 
 Settings: commit `e3cfc05`, `gaSeed` 1, P 20, G 10, 200-turn cap, tuning seeds `gameSeed(0, g)`, 80 report games on `gameSeed(10_000_000, g)`, six processes in parallel on 8 cores. All six fights: `TRAINER_SIDNEY-attack`, `TRAINER_PHOEBE-attack`, `TRAINER_GLACIA-attack`, `TRAINER_DRAKE-attack`, `TRAINER_STEVEN-attack`, and `TRAINER_GLACIA-stall`.
 
-Commits since `a0d7d6e` that touch the sim or the role policy: `5a0739c` (role policy skips moves Psychic Terrain blocks, `driver/rolePolicy.ts`), `87172c0` (GA elites need at least 16 games, `driver/roleGa.ts`), `185313b` (AI_CheckBadMove reads the defender's last move as the predicted move, `ai/aiCheckBadMove.ts`), `316eeeb` (priority blockers see the attacker's ability priority, `calculate.ts`, `ai/aiCheckBadMove.ts`, `priority.ts`), `5fa08a6` (move-based Mega Evolution for Rayquaza with Dragon Ascent, `formChange.ts`, `driver/loadSimData.ts`), `13bae7c` (legalChoices drops switches the game refuses, `driver/expectimax.ts`, `driver/teamLayer.ts`), `b4e511c` (preserve rule only switches into a safe teammate, `driver/teamLayer.ts`), `e3cfc05` (role pivot respects speed order and fallback skips failing moves, `driver/rolePolicy.ts`, `driver/teamLayer.ts`). A difference from the first run is not attributable to any one of them.
+Commits since `a0d7d6e` that touch the sim or the role policy: `5a0739c` (role policy skips moves Psychic Terrain blocks, `driver/rolePolicy.ts`), `87172c0` (GA elites need at least 16 games, `driver/roleGa.ts`), `185313b` (AI_CheckBadMove reads the defender's last move as the predicted move, `ai/aiCheckBadMove.ts`), `316eeeb` (priority blockers see the attacker's ability priority, `calculate.ts`, `ai/aiCheckBadMove.ts`, `priority.ts`), `5fa08a6` (move-based Mega Evolution for Rayquaza with Dragon Ascent, `formChange.ts`, `driver/loadSimData.ts`), `13bae7c` (legalChoices drops switches the game refuses, `driver/expectimax.ts`, `driver/teamLayer.ts`), `b4e511c` (preserve rule only switches into a safe teammate, `driver/teamLayer.ts`), `e3cfc05` (role pivot respects speed order and fallback skips failing moves, `driver/rolePolicy.ts`, `driver/teamLayer.ts`). The replay table below shows which commits explain the differences for three fights.
 
 Lineage ids have the form `g<generation>-i<index>` (generation first seen and 0-based index in that generation's `individuals` array); full genomes are in `docs/battle-sim/ga-experiment-1-fixed/<fightKey>-seed<N>.json`.
 
@@ -2083,6 +2083,16 @@ First run (commit `a0d7d6e`, `gaSeed` 1) report wins/80 [Wilson]:
 | TRAINER_DRAKE-attack | 9/80 [0.060, 0.200] | 0/80 [0.000, 0.046] | 28/80 [0.255, 0.459] |
 | TRAINER_STEVEN-attack | 79/80 [0.933, 0.998] | 0/80 [0.000, 0.046] | 7/80 [0.043, 0.170] |
 | TRAINER_GLACIA-stall | 2/80 [0.007, 0.087] | 0/80 [0.000, 0.046] | 3/80 [0.013, 0.105] |
+
+Replay of the first run's configurations on report seeds 1-40, at the commits `87172c0`, `185313b`, `316eeeb`, `5fa08a6`, `13bae7c`, `b4e511c` and `e3cfc05` (2026-12-05). Wins out of 40 as first-run GA best / hand-tagged / expectimax. Drake and both Glacia fights were not replayed.
+
+| Fight | Wins | Commits | Cause |
+| --- | --- | --- | --- |
+| Sidney | 35/34/39 | `87172c0` | |
+| Sidney | 15/20/32 | `185313b` and later | The AI now applies the Sucker Punch penalty (`battle_ai_main.c:2072-2079`) |
+| Phoebe | 39/37/33 | `87172c0`, `185313b` | |
+| Phoebe | 31/21/6 | `316eeeb` and later | Pheromosa's Queenly Majesty blocks Mega Scyther's moves that get priority from Perfectionist or Cutthroat (`abilities.cc:2982-2992`, `battle_main.c:4278`) |
+| Steven | 40/0/3 | all seven | No change: the new run's 0/80 is the GA not finding a winning genome, not a sim or policy change |
 
 Capped report games (out of 80):
 
