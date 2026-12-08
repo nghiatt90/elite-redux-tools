@@ -273,9 +273,11 @@ describe('cycle 152d2 - negatives and pinned counts', () => {
     // HOLD_EFFECT_QUICK_CLAW and HOLD_EFFECT_CUSTAP_BERRY units.
     // Cycle s20lb: -1, CheckQuickClaw_CustapBerryActivation ported in turn.ts
     // (ported 408 -> 409, unported 208 -> 207).
+    // Cycle 150ibckc: Blunder Policy's two units and King's Rock / Razor Fang are ported
+    // (ported 409 -> 412, unported 207 -> 204).
     expect(result.totalDefined).toBe(637)
-    expect(result.totalPorted).toBe(409)
-    expect(result.totalUnported).toBe(207)
+    expect(result.totalPorted).toBe(412)
+    expect(result.totalUnported).toBe(204)
     expect(result.totalRegisteredUntested).toBe(24)
     expect(result.totalAllowlisted).toBe(21)
     expect(result.totalUnclassified).toBe(0)

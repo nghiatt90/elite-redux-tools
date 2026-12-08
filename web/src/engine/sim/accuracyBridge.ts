@@ -377,3 +377,28 @@ export function tryAnticipationMiss(
   setSingleUseAbilityCounter(state, targetId, 'ABILITY_ANTICIPATION', 1, deps.dataContext)
   return true
 }
+
+/**
+ * Cmd_accuracycheck's Blunder Policy arming branch,
+ * src/battle_script_commands.c:1433-1436:
+ *
+ *     } else if ((Random() % 100) >= accuracy) {
+ *         gMoveResultFlags |= MOVE_RESULT_MISSED;
+ *         if (GetBattlerHoldEffect(gBattlerAttacker, TRUE) == HOLD_EFFECT_BLUNDER_POLICY)
+ *             gBattleStruct->blunderPolicy = TRUE;  // Only activates from missing through acc/evasion checks
+ *
+ * Call this ONLY inside the random-roll miss branch. The C's `else if` means the flag is
+ * not set by the Anticipation branch (:1427-1432), by a Protect block (JumpIfMoveAffectedByProtect
+ * returns before the roll, :1422) or by a multi-hit / Parental Bond follow-up hit (:1412-1418).
+ * A STATUS move that misses its roll does arm it. `holdEffectOf` already applies Klutz/Embargo
+ * (GetBattlerHoldEffect(battler, TRUE)'s IsItemNegated).
+ */
+export function armBlunderPolicy(
+  state: BattleState,
+  attackerId: number,
+  deps: Pick<AccuracyBridgeDeps, 'grounding'>,
+): void {
+  if (deps.grounding.holdEffectOf(attackerId) === 'HOLD_EFFECT_BLUNDER_POLICY') {
+    state.blunderPolicy = true
+  }
+}

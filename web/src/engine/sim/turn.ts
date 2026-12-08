@@ -133,7 +133,7 @@ import { isBattlerGrounded } from './grounding'
 import type { SimDataContext, SimMoveData } from './dataContext'
 import { calculatePlayerPpWithBonus, calculatePpWithBonus } from './maxPp'
 import { gapsToUnmodelled, weatherFromBitfield } from './bridge'
-import { buildAccuracyInputs, tryAnticipationMiss } from './accuracyBridge'
+import { armBlunderPolicy, buildAccuracyInputs, tryAnticipationMiss } from './accuracyBridge'
 import { getTotalAccuracy } from './accuracy'
 export { buildAccuracyInputs, getTotalAccuracy }
 import { applyModifier } from '../fixed'
@@ -3306,9 +3306,20 @@ export function executeAction(
     // MOVE_RESULT_MISSED on a miss (:1430), and MOVE_RESULT_NO_EFFECT includes it
     // (include/constants/battle.h:389); a hit carries no move-result flag. Either branch
     // reaches BattleScript_MoveEnd with no damage.
-    const fizzleMissed =
-      tryAnticipationMiss(state, battlerId, moveTargetId, moveId, accResult.accuracy, deps, unmodelled) ||
-      state.rng.random16() % 100 >= accResult.accuracy
+    const fizzleAnticipationMissed = tryAnticipationMiss(
+      state,
+      battlerId,
+      moveTargetId,
+      moveId,
+      accResult.accuracy,
+      deps,
+      unmodelled,
+    )
+    // :1433-1436 -- only the random-roll miss arms Blunder Policy (the `else if` skips the
+    // draw, and therefore the arming write, when Anticipation answered first).
+    const fizzleRollMissed = !fizzleAnticipationMissed && state.rng.random16() % 100 >= accResult.accuracy
+    if (fizzleRollMissed) armBlunderPolicy(state, battlerId, deps)
+    const fizzleMissed = fizzleAnticipationMissed || fizzleRollMissed
     // The script's own ppreduce (:9907 Desolate Land, :9923 Primordial Sea), after
     // accuracycheck on both paths.
     performPpDeduct()
@@ -4212,9 +4223,11 @@ export function executeAction(
         // means a fired branch consumes NO draw. GetTotalAccuracy returns 0
         // against a semi-invulnerable target (:1267-1275), so `accuracy <= 100`
         // holds there even for Bide's accuracy-0 sentinel.
-        const missed =
-          tryAnticipationMiss(state, battlerId, bideTargetId, currentMove.id, accResult.accuracy, deps, unmodelled) ||
-          state.rng.random16() % 100 >= accResult.accuracy
+        const bideAnticipationMissed = tryAnticipationMiss(state, battlerId, bideTargetId, currentMove.id, accResult.accuracy, deps, unmodelled)
+        // :1433-1436 -- a random-roll miss arms Blunder Policy; Anticipation's branch skips the draw.
+        const bideRollMissed = !bideAnticipationMissed && state.rng.random16() % 100 >= accResult.accuracy
+        if (bideRollMissed) armBlunderPolicy(state, battlerId, deps)
+        const missed = bideAnticipationMissed || bideRollMissed
         if (missed) {
           runMoveEndBookkeeping({
             state,
@@ -4373,9 +4386,20 @@ export function executeAction(
           unmodelled.push(...gapsToUnmodelled(accResult.gaps))
           // :1427-1432 -- Sky Drop's script reaches the same Cmd_accuracycheck
           // else-branch; Anticipation fires before the roll and consumes no draw.
-          let missed =
-            tryAnticipationMiss(state, battlerId, currentTargetId, currentMove.id, accResult.accuracy, deps, unmodelled) ||
-            state.rng.random16() % 100 >= accResult.accuracy
+          const skyDropAnticipationMissed = tryAnticipationMiss(
+            state,
+            battlerId,
+            currentTargetId,
+            currentMove.id,
+            accResult.accuracy,
+            deps,
+            unmodelled,
+          )
+          // :1433-1436 -- arm only on the random-roll miss; the type-immunity branch below
+          // also sets `missed`, but Cmd_accuracycheck never ran its roll there.
+          const skyDropRollMissed = !skyDropAnticipationMissed && state.rng.random16() % 100 >= accResult.accuracy
+          if (skyDropRollMissed) armBlunderPolicy(state, battlerId, deps)
+          let missed = skyDropAnticipationMissed || skyDropRollMissed
           // BattleScript_EffectSkyDrop (data/battle_scripts_1.s:5795-5798):
           // runs typecalc then accuracycheck BattleScript_PrintMoveMissed.
           // Type immunity (UQ_4_12(0.0), battle_util.c:7900-7902) sets MOVE_RESULT_DOESNT_AFFECT_FOE,
@@ -4977,10 +5001,14 @@ export function executeAction(
       moveEffect === 'EFFECT_CLEAR_WEATHER_AND_TERRAIN_HIT' ||
       moveEffect === 'EFFECT_REMOVE_TERRAIN_NO_FAIL' ||
       (moveEffect === 'EFFECT_SKY_DROP' && isSecondTurnSemiInvuln)
-    const missed = scriptHasNoAccuracyCheck
-      ? false
-      : tryAnticipationMiss(state, battlerId, currentTargetId, currentMove.id, accResult.accuracy, deps, unmodelled) ||
-        state.rng.random16() % 100 >= accResult.accuracy
+    let missed = false
+    if (!scriptHasNoAccuracyCheck) {
+      const anticipationMissed = tryAnticipationMiss(state, battlerId, currentTargetId, currentMove.id, accResult.accuracy, deps, unmodelled)
+      // :1433-1436 -- a random-roll miss arms Blunder Policy; Anticipation's branch draws no roll.
+      const rollMissed = !anticipationMissed && state.rng.random16() % 100 >= accResult.accuracy
+      if (rollMissed) armBlunderPolicy(state, battlerId, deps)
+      missed = anticipationMissed || rollMissed
+    }
 
     // Cmd_clearsemiinvulnerablebit (src/battle_script_commands.c:11568-11571)
     // Cleared on both hit and miss paths: BattleScript_SemiInvulnerableTryHit (:5889) and BattleScript_SemiInvulnerableMiss (:5893).
@@ -5671,8 +5699,11 @@ export function executeAction(
       // checksEveryHit move can be Anticipation-missed on any hit (the counter
       // is already set after the first one, so it fires at most once). Firing it
       // skips the Random() draw, exactly like the main site.
-      if (tryAnticipationMiss(state, battlerId, currentTargetId, currentMove.id, hitAccResult.accuracy, deps, unmodelled) ||
-          state.rng.random16() % 100 >= hitAccResult.accuracy) {
+      const hitAnticipationMissed = tryAnticipationMiss(state, battlerId, currentTargetId, currentMove.id, hitAccResult.accuracy, deps, unmodelled)
+      // :1433-1436 -- arm only on the random-roll miss, not on Anticipation's draw-free branch.
+      const hitRollMissed = !hitAnticipationMissed && state.rng.random16() % 100 >= hitAccResult.accuracy
+      if (hitRollMissed) armBlunderPolicy(state, battlerId, deps)
+      if (hitAnticipationMissed || hitRollMissed) {
         // A miss ends the sequence: PrintMoveMissed -> BattleScript_MoveEnd with MOVE_RESULT_MISSED, so cases 0-18 run for an
         // effect-less hit (which clears the target's lastLandedMove) and MOVEEND_MULTIHIT_MOVE zeroes the counter.
         lastHitNoEffect = true
@@ -6435,8 +6466,13 @@ function runFutureSightCountdown(
     unmodelled.push(...gapsToUnmodelled(gaps))
     const accResult = getTotalAccuracy(inputs)
     unmodelled.push(...gapsToUnmodelled(accResult.gaps))
-    if (tryAnticipationMiss(state, attackerId, holderId, moveId, accResult.accuracy, deps, unmodelled) ||
-        state.rng.random16() % 100 >= accResult.accuracy) {
+    const futureAnticipationMissed = tryAnticipationMiss(state, attackerId, holderId, moveId, accResult.accuracy, deps, unmodelled)
+    // :1433-1436 -- gBattlerAttacker is futureSightAttacker[holder] here (:3013-3016), so the
+    // roll's miss arms the ORIGINAL attacker's Blunder Policy. BattleScript_FutureAttackMiss has
+    // no moveend, so the flag stays armed for that holder's next move end (the C's global quirk).
+    const futureRollMissed = !futureAnticipationMissed && state.rng.random16() % 100 >= accResult.accuracy
+    if (futureRollMissed) armBlunderPolicy(state, attackerId, deps)
+    if (futureAnticipationMissed || futureRollMissed) {
       // BattleScript_FutureAttackMiss (:8043-8049) only reports failure: no damage, no moveend.
       continue
     }

@@ -19,7 +19,7 @@ import {
   ProtectType,
 } from './turn'
 import { applyAbsorbEffect } from './absorb'
-import { tryAnticipationMiss } from './accuracyBridge'
+import { armBlunderPolicy, tryAnticipationMiss } from './accuracyBridge'
 import { gapsToUnmodelled } from './bridge'
 import { hasLiveReserve } from './switchIn'
 import {
@@ -442,6 +442,8 @@ function checkAccuracy(
   // the C, consumes no Random() draw when it does.
   if (tryAnticipationMiss(state, battlerId, targetId, moveId, accResult.accuracy, deps, unmodelled)) return true
   const missed = state.rng.random16() % 100 >= accResult.accuracy
+  // :1433-1436 -- the random-roll miss arms Blunder Policy, a STATUS move's miss included.
+  if (missed) armBlunderPolicy(state, battlerId, deps)
   if (missed) return true
 
   // ABILITYEFFECT_ABSORBING (src/battle_script_commands.c:1212-1227 / src/battle_util.c:4422-4482)

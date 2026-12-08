@@ -510,6 +510,8 @@ export function createBattleState(options: CreateBattleStateOptions): BattleStat
     aiSwitchMon: false,
     turnCount: 0,
     rng: options.rng,
+    // AllocZeroed at battle start (battle_main.c:2741): `gBattleStruct->blunderPolicy` begins FALSE.
+    blunderPolicy: false,
     statStageCheckState: STAT_STAGE_CHECK_NOT_NEEDED,
     statChangesToCheck: Array.from({ length: MAX_BATTLERS_COUNT }, () => new Array<number>(NUM_BATTLE_STATS - 1).fill(0)),
     lastUsedMove: null,

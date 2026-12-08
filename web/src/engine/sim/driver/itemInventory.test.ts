@@ -53,7 +53,11 @@ const MEGA_STONE_UNITS = 270
 // HOLD_EFFECT_QUICK_CLAW and HOLD_EFFECT_CUSTAP_BERRY units.
 // Cycle s20lb: -1, CheckQuickClaw_CustapBerryActivation is ported in turn.ts
 // (checkCustapBerryActivation), so its Custap unit leaves this count.
-export const UNPORTED_UNIT_COUNT = 207
+// Cycle 150ibckc: -3. Blunder Policy's two units (Cmd_accuracycheck arming,
+// ITEMEFFECT_KINGSROCK firing) are ported, and dropping the too-narrow
+// `functionName: 'applyKingsRock'` from the kingsrock map (the HOLD_EFFECT_FLINCH
+// guard lives in runMoveEnd, not applyKingsRock) ports King's Rock / Razor Fang.
+export const UNPORTED_UNIT_COUNT = 204
 
 // Re-pinned after cycle 152c: stricter fling test requirements and natural-gift per-site units
 // Cycle 156: -1, Binding Band (`battle_util.c:2682`) gained a test.

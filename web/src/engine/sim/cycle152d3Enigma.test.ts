@@ -348,10 +348,12 @@ describe('cycle 152d3 - Enigma Berry inventory units', () => {
     // SetActionsAndBattlersTurnOrder site maps to turn.ts as well).
     // Cycle s20lb: -1, CheckQuickClaw_CustapBerryActivation ported in turn.ts
     // (ported 408 -> 409, unported 208 -> 207).
+    // Cycle 150ibckc: Blunder Policy's two units and King's Rock / Razor Fang are ported
+    // (ported 409 -> 412, unported 207 -> 204).
     expect(result.units.filter((unit) => unit.kind === 'hold-trigger')).toHaveLength(250)
     expect(result.totalDefined).toBe(637)
-    expect(result.totalPorted).toBe(409)
-    expect(result.totalUnported).toBe(207)
+    expect(result.totalPorted).toBe(412)
+    expect(result.totalUnported).toBe(204)
     expect(result.totalAllowlisted).toBe(21)
     expect(result.totalRegisteredUntested).toBe(24)
   }, 240_000)

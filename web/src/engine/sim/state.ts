@@ -731,6 +731,11 @@ export interface BattleState {
   /** The random source. NOT `gRngValue`: the plan's decision 3 gives up
    * bit-exactness, so this is *a* stream, not the game's. See rng.ts. */
   rng: RandomSource
+  /** `u8 blunderPolicy:1` (include/battle.h:719). battle_script_commands.c:1436 sets it
+   * when the attacker holding HOLD_EFFECT_BLUNDER_POLICY misses the accuracy ROLL; battle_util.c:6057
+   * clears it when the +2 Speed boost actually begins. Battle-global, not per battler: it survives
+   * misses that cannot raise Speed, so a later move end by the same holder can fire it. */
+  blunderPolicy: boolean
   /** `StatStageCheckState statStageCheckState:2` (include/battle.h:720, :579-583).
    * Tracks whether stat changes need to be checked for reactive effects
    * (STAT_STAGE_CHECK_NOT_NEEDED = 0, STAT_STAGE_CHECK_NEEDED = 1, STAT_STAGE_CHECK_IN_PROGRESS = 2). */

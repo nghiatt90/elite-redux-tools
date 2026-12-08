@@ -266,7 +266,9 @@ describe('cycle 152d - pinned counts', () => {
     // Cycle s20l: Macho Brace / Power Item / Quick Powder now tested and the
     // SetActionsAndBattlersTurnOrder site maps to turn.ts too (208 unported, 24 untested).
     // Cycle s20lb: -1, CheckQuickClaw_CustapBerryActivation ported (207 unported).
-    expect(result.totalUnported).toBe(207)
+    // Cycle 150ibckc: Blunder Policy's two units and King's Rock / Razor Fang are ported
+    // (204 unported).
+    expect(result.totalUnported).toBe(204)
     expect(result.totalRegisteredUntested).toBe(24)
   })
 })

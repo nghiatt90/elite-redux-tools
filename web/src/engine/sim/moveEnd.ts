@@ -23,7 +23,7 @@
 // 12   | MOVEEND_TARGET_VISIBLE          | 4702-4713  | Unreachable    | Target sprite visibility; visual only.
 // 13   | MOVEEND_ITEM_EFFECTS_TARGET     | 4569-4572  | Ported / Gap   | Ported: Rocky Helmet, Air Balloon, Weakness Policy. Other target items gapped.
 // 14   | MOVEEND_ITEM_EFFECTS_ALL        | 4666-4671  | Ported         | Ported: White Herb, Lum/status berries, Sitrus, Oran, pinch stat/confuse berries.
-// 15   | MOVEEND_KINGSROCK               | 4672-4676  | Ported / Gap   | Ported: King's Rock / Razor Fang flinch (battle_util.c:6034-6052). Blunder Policy (:6053-6061) gapped; multi-hit moves gapped.
+// 15   | MOVEEND_KINGSROCK               | 4672-4676  | Ported / Gap   | Ported: King's Rock / Razor Fang flinch (battle_util.c:6034-6052) and Blunder Policy (:6055-6062, fired from runMoveEndBookkeeping). Multi-hit moves gapped.
 // 16   | MOVEEND_SUBSTITUTE              | 4714-4722  | Ported         | Clears STATUS2_SUBSTITUTE and sets substituteDestroyedThisTurn if substituteHp is 0.
 // 17   | MOVEEND_UPDATE_LAST_MOVES       | 4723-4772  | Ported         | Updates lastMove, lastResultingMove, lastPrintedMove, lastUsedMove, lastHitBy, lastLandedMove, lastHitByType (:4735-4772).
 // 18   | MOVEEND_MIRROR_MOVE             | 4773-4781  | Ported         | Updates lastTakenMove, lastTakenMoveFrom (:4773-4781).
@@ -6894,9 +6894,10 @@ export interface MoveEndBookkeepingContext {
    * the Future Sight tail (a `moveendfromto ... MOVEEND_UPDATE_LAST_MOVES` that stops at case 17).
    */
   recordLastUsedMove?: boolean
-  /** Gap channel for the one item effect this helper runs (Throat Spray's
+  /** Gap channel for the item effects this helper runs (Blunder Policy's
+   * HOLD_EFFECT_BLUNDER_POLICY, battle_util.c:6055-6062, and Throat Spray's
    * HOLD_EFFECT_THROAT_SPRAY, battle_util.c:6111-6124). Callers with a live array should pass it;
-   * omitted means the item's stat-change call reports into a discarded array. */
+   * omitted means those effects' stat-change calls report into a discarded array. */
   unmodelled?: string[]
   /**
    * The move's handler already ran the HOLD_EFFECT_THROAT_SPRAY case on the ORIGINAL user
@@ -6984,6 +6985,77 @@ function applyMoveEndChoiceMove(
   if (attacker.choicedMove !== null && !attacker.mon.moves.includes(attacker.choicedMove)) {
     attacker.choicedMove = null
   }
+}
+
+/**
+ * ITEMEFFECT_KINGSROCK's HOLD_EFFECT_BLUNDER_POLICY branch, src/battle_util.c:6055-6062:
+ *
+ *   case HOLD_EFFECT_BLUNDER_POLICY:
+ *       if (gBattleStruct->blunderPolicy && gBattleMons[gBattlerAttacker].hp != 0 && CanRaiseStat(gBattlerAttacker, STAT_SPEED)) {
+ *           gBattleStruct->blunderPolicy = FALSE;
+ *           gLastUsedItem = atkItem;
+ *           SetStatChanger(STAT_SPEED, 2);
+ *           effect = ITEM_STATS_CHANGE;
+ *           BattleScriptCall(BattleScript_AttackerItemStatRaise);
+ *       }
+ *
+ * `atkHoldEffect` is GetBattlerHoldEffect(gBattlerAttacker, TRUE) (:5414), re-read here so the
+ * helper is self-contained. MOVEEND_KINGSROCK runs at EVERY move end (:4672-4676), a miss and a
+ * status move included, which is why the caller is runMoveEndBookkeeping (every sim miss/failure
+ * path reaches it). The flag is cleared BEFORE the script runs, so the Unnerve block and a failed
+ * ChangeStatBuffs both keep the item while leaving `blunderPolicy` FALSE.
+ *
+ * BattleScript_AttackerItemStatRaise (data/battle_scripts_1.s:7618-7632):
+ *   jumpifconsumableblocked BS_ATTACKER, BattleScript_Return   -> Unnerve side returns, no boost, item kept
+ *   statbuffchange MOVE_EFFECT_AFFECTS_USER, BattleScript_AttackerItemStatRaiseRet
+ *                                                              -> WONT_INCREASE returns (no boost, item kept)
+ *   ... removeitem BS_ATTACKER                                 -> only a landed boost consumes the item
+ * Params: AFFECTS_USER makes ChangeStatBuffs treat the holder as the user, so Contrary turns the
+ * +2 into -2 and Simple doubles it; STAT_BUFF_ALLOW_PTR is the C's flag value passed in the
+ * statbuffchange argument, the same shape applyThroatSpray uses below.
+ */
+export function applyBlunderPolicy(
+  state: BattleState,
+  attackerId: number,
+  deps: { dataContext: SimDataContext; grounding: GroundingContext },
+  unmodelled: string[],
+  moveId: string | null = null,
+): void {
+  const attacker = state.battlers[attackerId]
+  if (!attacker) return
+  // switch (atkHoldEffect) { case HOLD_EFFECT_BLUNDER_POLICY: ... }
+  if (deps.grounding.holdEffectOf(attackerId) !== 'HOLD_EFFECT_BLUNDER_POLICY') return
+  if (!state.blunderPolicy) return
+  // gBattleMons[gBattlerAttacker].hp != 0
+  if (attacker.mon.hp === 0) return
+  // CanRaiseStat(gBattlerAttacker, STAT_SPEED)
+  if (!canRaiseStat(state, attackerId, STAT_SPEED, deps.dataContext)) return
+
+  // gBattleStruct->blunderPolicy = FALSE -- before the script, so every early return below keeps it FALSE.
+  state.blunderPolicy = false
+  // `jumpifconsumableblocked BS_ATTACKER` (VARIOUS_JUMP_IF_CONSUMABLE_BLOCKED,
+  // battle_script_commands.c:9024-9032 -> IsUnnerveAbilityOnOpposingSide): the item is not consumed.
+  if (isUnnerveAbilityOnOpposingSide(state, attackerId, deps.dataContext)) return
+
+  // SetStatChanger(STAT_SPEED, 2); statbuffchange MOVE_EFFECT_AFFECTS_USER, ...
+  const res = changeStatBuffs(
+    state,
+    attackerId,
+    attackerId,
+    attackerId,
+    2,
+    STAT_SPEED,
+    STAT_BUFF_ALLOW_PTR,
+    false,
+    { dataContext: deps.dataContext, grounding: deps.grounding },
+    unmodelled,
+    moveId ?? undefined,
+  )
+  // the script's `jumpifbyte CMP_EQUAL, cMULTISTRING_CHOOSER, B_MSG_STAT_WONT_INCREASE` return:
+  // no boost means no removeitem. (The CanRaiseStat gate above should already exclude +6; this
+  // catches a stage that ChangeStatBuffs still refuses.)
+  if (res.delta === 0) return
+  attacker.mon.itemId = null
 }
 
 /**
@@ -7102,6 +7174,15 @@ export function runMoveEndBookkeeping(ctx: MoveEndBookkeepingContext): void {
   // slot inside runMoveEnd, because every sim path that reaches cases 17/18/30 passed case 9 in the C (status
   // moves, protect blocks, Magic Coat, called moves), and no case 10-16 writes choicedMove or the moveset.
   applyMoveEndChoiceMove(state, attackerId, chosenMoveId, moveFailed, obeys, deps)
+
+  // 0b. Case 15's HOLD_EFFECT_BLUNDER_POLICY branch, ItemBattleEffects(ITEMEFFECT_KINGSROCK, 0, FALSE)
+  // (battle_script_commands.c:4672-4676 -> battle_util.c:6055-6062). Runs at EVERY move end -- a miss, a
+  // Protect block and a status move included -- so it belongs in this shared helper, which every sim
+  // move-end path reaches. It is placed here rather than at runMoveEnd's case-15 slot because the miss
+  // paths never enter runMoveEnd; runMoveEnd itself walks the ladder first and then calls this helper,
+  // so it still runs exactly once per move there. The item is exclusive, so no other item case can
+  // observe a stat stage changed one case early.
+  applyBlunderPolicy(state, attackerId, deps, ctx.unmodelled ?? [], currentMoveId)
 
   // originallyUsedMove (src/battle_script_commands.c:4318-4321):
   // if (gChosenMove == 0xFFFF) originallyUsedMove = 0; else originallyUsedMove = gChosenMove;

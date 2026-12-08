@@ -308,9 +308,11 @@ export const C_SITE_SIM_MAP: Record<string, SitePortTarget> = {
     files: ['web/src/engine/sim/moveEnd.ts'],
     functionName: 'applyMoveEndItemEffectsAll',
   },
+  // ITEMEFFECT_KINGSROCK's switch has two branches: HOLD_EFFECT_FLINCH (applyKingsRock)
+  // and HOLD_EFFECT_BLUNDER_POLICY (applyBlunderPolicy), so no single sim function holds
+  // both: map the file only.
   ITEMEFFECT_KINGSROCK: {
     files: ['web/src/engine/sim/moveEnd.ts'],
-    functionName: 'applyKingsRock',
   },
   ITEMEFFECT_LIFEORB_SHELLBELL: {
     files: ['web/src/engine/sim/moveEnd.ts'],
@@ -597,7 +599,7 @@ export const C_SITE_SIM_MAP: Record<string, SitePortTarget> = {
     files: ['web/src/engine/sim/moveEffects.ts', 'web/src/engine/sim/hitScripts.ts'],
   },
   Cmd_accuracycheck: {
-    files: ['web/src/engine/sim/accuracy.ts'],
+    files: ['web/src/engine/sim/accuracy.ts', 'web/src/engine/sim/accuracyBridge.ts'],
   },
   Cmd_adjustdamage: {
     files: ['web/src/engine/sim/turn.ts'],
