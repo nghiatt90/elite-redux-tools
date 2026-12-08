@@ -14,7 +14,7 @@ export interface ProgressionRow {
   inferred?: boolean
   /**
    * Set when the Mega Bracelet is held even if badge 5 is not yet earned.
-   * Sourced from decomp: PetalburgCity_Gym/scripts.pory:1741-1763 (case 6)
+   * Sourced from decomp: PetalburgCity_Gym/scripts.pory:1754-1763 (case 6)
    * gives ITEM_MEGA_BRACELET on first talk before the battle, while
    * FLAG_BADGE05_GET is only set post-battle at :410.
    */

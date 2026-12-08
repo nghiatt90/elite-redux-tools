@@ -142,7 +142,7 @@ export const FIGHTS: readonly FightRow[] = [
     mayBefore: [],
     holdsBracelet: true,
     evidence:
-      'PetalburgCity_Gym:1741-1763 case 6 gives ITEM_MEGA_BRACELET (:1760) on first talk before the battle, while FLAG_BADGE05_GET is only set post-battle at :410; during the fight badges 1-4 are held and bracelet is held.',
+      'PetalburgCity_Gym:1754-1763 case 6 gives ITEM_MEGA_BRACELET (:1760) on first talk before the battle, while FLAG_BADGE05_GET is only set post-battle at :410; during the fight badges 1-4 are held and bracelet is held.',
     mandatory: true,
     mandatoryCitation:
       'PetalburgCity_Gym:410,481: Balance Badge required to trigger Wally father giving HM03 Surf.',
@@ -155,7 +155,7 @@ export const FIGHTS: readonly FightRow[] = [
     requiredBefore: [1, 2, 3, 4, 5],
     mayBefore: [],
     evidence:
-      'FortreeCity/map.json:178 warps into FortreeCity_GymReworked:91 which calls FortreeCity_Gym_EventScript_Winona at FortreeCity_Gym:518; sets FLAG_BADGE06_GET at :30. requiredBefore 1,2,3,4: Norman opens only when FLAG_BADGE01..04_GET are all set (PetalburgCity_Gym:1719/1731/1743, battle in the case-6 branch at :1754-1763). requiredBefore 5: the route to Fortree crosses water and Surf needs FLAG_BADGE05_GET (src/field_control_avatar.c:502; Route118/scripts.pory:61 says rivers need Surf), badge 5 set at PetalburgCity_Gym:410. requiredBefore 6: fixed route, no gym is skippable. position: player-observed (Yoshi), not in the scripts at pin bdebcbbf; story-route.md step 21.',
+      'FortreeCity/map.json:178 warps into FortreeCity_GymReworked:91 which calls FortreeCity_Gym_EventScript_Winona at FortreeCity_Gym:518; sets FLAG_BADGE06_GET at :30. requiredBefore 1,2,3,4: Norman opens only when FLAG_BADGE01..04_GET are all set (PetalburgCity_Gym:1719/1731/1743, battle in the case-6 branch at :1754-1763). requiredBefore 5: the route to Fortree crosses water and Surf needs FLAG_BADGE05_GET (src/field_control_avatar.c:502; Route118/scripts.pory:61 says rivers need Surf), badge 5 set at PetalburgCity_Gym:410. position: player-observed (Yoshi), not in the scripts at pin bdebcbbf; story-route.md step 21.',
     mandatory: true,
     mandatoryCitation:
       'EverGrandeCity_PokemonLeague_1F:56: the league door runs goto_if_unset FLAG_BADGE06_GET, so the sixth badge is required to reach Ever Grande City; fixed gym order: player-observed (Yoshi), not in the scripts at pin bdebcbbf; story-route.md step 21.',

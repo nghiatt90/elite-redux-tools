@@ -104,6 +104,26 @@ function forbiddenStrings(row: FightRow): string[] {
 
 const PLAYER_OBSERVED = 'player-observed (Yoshi), not in the scripts at pin bdebcbbf'
 
+// Every gym number an evidence text names after "requiredBefore" (e.g.
+// "requiredBefore 1,2,3,4:") must be one of that row's requiredBefore gyms.
+function citedRequiredBefore(evidence: string): number[] {
+  return [...evidence.matchAll(/requiredBefore (\d+(?:\s*,\s*\d+)*)/g)].flatMap((match) =>
+    match[1]!.split(',').map((n) => Number(n.trim())),
+  )
+}
+
+function requiredBeforeEvidenceViolations(rows: readonly FightRow[]): string[] {
+  const violations: string[] = []
+  for (const row of rows) {
+    for (const gym of citedRequiredBefore(row.evidence)) {
+      if (!(row.requiredBefore as readonly number[]).includes(gym)) {
+        violations.push(`${row.fightId}: evidence cites requiredBefore ${gym}`)
+      }
+    }
+  }
+  return violations
+}
+
 describe('Cycle d5-1b boss fight progression table (fights.ts)', () => {
   const bossIds = loadBossTrainerIds()
   const bossRows = FIGHTS.filter((row) => !ROUTE_ONLY_ROW_IDS.has(row.fightId))
@@ -232,6 +252,18 @@ describe('Cycle d5-1b boss fight progression table (fights.ts)', () => {
     for (const row of FIGHTS) {
       expect(row.requiredBefore).toEqual(EXPECTED_REQUIRED_BEFORE[row.fightId])
     }
+  })
+
+  it('names only requiredBefore gyms after "requiredBefore" in evidence', () => {
+    expect(requiredBeforeEvidenceViolations(FIGHTS)).toEqual([])
+
+    // Negative case: re-adding the deleted Winona sentence is caught.
+    const winona = FIGHTS.find((f) => f.fightId === 'TRAINER_WINONA_1')!
+    expect(
+      requiredBeforeEvidenceViolations([
+        { ...winona, evidence: `${winona.evidence} requiredBefore 6: fixed route, no gym is skippable.` },
+      ]),
+    ).toEqual(['TRAINER_WINONA_1: evidence cites requiredBefore 6'])
   })
 
   it('keeps the script-based and route-only special rows right', () => {
