@@ -13,7 +13,7 @@ import { isKeenEdgeMove, resolvePriorityMoveFields, type StatusDeps } from '../s
 import { getPlayerSelectedMoveTarget } from '../moveTargetFlags'
 import { partySlotsFor } from '../partySlots'
 import { hasLiveReserve } from '../switchIn'
-import { createSession, cloneParty, groundingFor, stepTurn } from './session'
+import { createSession, clonePlayerParty, groundingFor, stepTurn } from './session'
 import type { BattleFormat } from './battleFormat'
 import type { SimDataBundle, TrainerData } from './loadSimData'
 
@@ -64,9 +64,11 @@ export interface BattleRunResult {
   error?: string
   megaEvolutions: number
   /** The player's party at the end of the battle, deep-copied. Absent on the error return.
-   * The mon still on the field keeps its live `status1`/`pp`/`itemId` on the battler
-   * (`state.battlers[0].mon`): `pp`/`itemId` reach the party slot only on switch-out
-   * (`turn.ts switchBattlerOut`), `status1` only there and on Rest. */
+   * The mon still on the field is reported with its live values: `clonePlayerParty`
+   * copies its `hp`, `status1`, `pp` and `itemId` from `state.battlers[0].mon` (and
+   * `battlers[2].mon` in doubles) into its party slot, because the slot itself is only
+   * written on switch-out (`turn.ts switchBattlerOut`) -- `hp` excepted, which
+   * `syncPartyHp` writes on every damage application. */
   finalParty?: SimPartyMon[]
 }
 
@@ -272,7 +274,7 @@ export function runBattle(options: RunBattleOptions): BattleRunResult {
       log,
       unmodelled: unmodelledMap,
       megaEvolutions,
-      finalParty: cloneParty(state.sides[0].party),
+      finalParty: clonePlayerParty(state),
     }
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? (err.stack ?? err.message) : String(err)

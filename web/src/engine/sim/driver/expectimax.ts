@@ -83,7 +83,7 @@ import { partySlotsFor } from '../partySlots'
 import { hasLiveReserve } from '../switchIn'
 import type { BattleFormat } from './battleFormat'
 import { defaultPlayerPolicy } from './runBattle'
-import { aiDamageDepsFor, buildMoveAction, cloneParty, cloneSession, beginTurn, createSession, firstLiveReplacement, stepTurn, type BattleSession } from './session'
+import { aiDamageDepsFor, buildMoveAction, cloneParty, clonePlayerParty, cloneSession, beginTurn, createSession, firstLiveReplacement, stepTurn, type BattleSession } from './session'
 import type { BattleSummary } from './lossAnatomy'
 import type { SimDataBundle } from './loadSimData'
 
@@ -1545,13 +1545,15 @@ export interface ExpectimaxBattleResult {
   turns: number
   /** positionScore at the end of the battle. */
   finalScore: number
-  /** The player's party at the end of the battle (`state.sides[0].party`), deep-copied.
-   * The mon still on the field keeps its live `status1`/`pp`/`itemId` on the battler
-   * (`state.battlers[0].mon`): the sim writes `pp`/`itemId` to the party slot only on
-   * switch-out (`turn.ts switchBattlerOut`), and `status1` only there and on Rest. */
+  /** The player's party at the end of the battle, deep-copied. The mon still on the
+   * field is reported with its live values: `clonePlayerParty` copies its `hp`,
+   * `status1`, `pp` and `itemId` from `state.battlers[0].mon` (and `battlers[2].mon` in
+   * doubles) into its party slot, because the slot itself is only written on switch-out
+   * (`turn.ts switchBattlerOut`) -- `hp` excepted, which `syncPartyHp` writes on every
+   * damage application. */
   finalParty: SimPartyMon[]
   /** The player's active battler at the end (`state.battlers[0]`): `carryParty` reads
-   * its live HP and `status1`, which the party slot above may not have. */
+   * its live HP and `status1`, which `finalParty` now also reports for its slot. */
   finalActive: BattlerState
   /** The opponent's party at the end (`state.sides[1].party`), deep-copied. Same
    * staleness caveat as `finalParty` above. */
@@ -1616,7 +1618,7 @@ export function playExpectimaxBattle(options: ExpectimaxBattleOptions): Expectim
     outcome: session.state.battleOutcome ?? 'MAX_TURNS',
     turns,
     finalScore: positionScore(session.state),
-    finalParty: cloneParty(session.state.sides[0].party),
+    finalParty: clonePlayerParty(session.state),
     finalActive: session.state.battlers[0]!,
     finalOpponentParty: cloneParty(session.state.sides[1].party),
     finalOpponentActive: session.state.battlers[1] ?? undefined,

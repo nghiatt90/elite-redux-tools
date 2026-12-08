@@ -42,7 +42,8 @@ export interface SessionOptions {
   opponentTrainer: TrainerData
   tier?: Tier
   rng: RandomSource
-  /** Player party slot that starts on the field; default 0. */
+  /** Player party slot that starts on the field; defaults to the first slot that
+   * passes IsValidForBattle (battle_controllers.c:607-613, SetBattlePartyIds :625-642). */
   leadIndex?: number
   /** Which party slot the player sends in after a faint; default is the first live mon
    * that is not already out. `battlerId` is the fainting player battler (0 in singles,
@@ -100,6 +101,28 @@ export function cloneParty(party: SimPartyMon[]): SimPartyMon[] {
     },
     types: [...p.types] as [string, string, string],
   }))
+}
+
+/** The player's party as the battle ends: `cloneParty` plus the live field values of
+ * each player battler on the field (ids 0 and 2). `hp` already reaches the slot on
+ * every damage application (`syncPartyHp`, outcome.ts:47-52), but `status1`, `pp` and
+ * `itemId` are written to the party slot only on switch-out (`turn.ts`
+ * `switchBattlerOut`; `status1` also on Rest), so the mon still on the field carries
+ * them on the battler alone. The opponent's party is deliberately left as the raw
+ * slots. */
+export function clonePlayerParty(state: BattleState): SimPartyMon[] {
+  const party = cloneParty(state.sides[0].party)
+  for (const id of [0, 2]) {
+    const battler = state.battlers[id]
+    if (!battler) continue
+    const slot = party[battler.partyIndex]
+    if (!slot) continue
+    slot.hp = battler.mon.hp
+    slot.status1 = battler.mon.status1
+    slot.pp = [...battler.mon.pp] as Slot4<number>
+    slot.itemId = battler.mon.itemId
+  }
+  return party
 }
 
 /** The first live reserve slot for one of the player's battlers, honouring that
@@ -396,11 +419,11 @@ export function createSession(options: SessionOptions): BattleSession {
   const leadIndex = options.leadIndex ?? 0
   const lead = playerParty[leadIndex]
   if (!lead) throw new Error(`createSession: leadIndex ${leadIndex} is outside the ${playerParty.length}-mon playerParty`)
-  // Only an explicitly chosen lead slot must be alive. With the default lead (leadIndex
-  // undefined) the turn-1 battle-start sequence replaces a fainted slot itself
-  // (HandleFaintedMonActions, battle_main.c:3407-3414), and existing callers rely on that.
-  // In a double buildBattleState applies leadIndex to battler 0 and the same start pass
-  // replaces a fainted lead, so this check stays singles-only.
+  // Only an explicitly chosen lead slot must be alive. With no leadIndex the lead is
+  // the first party slot that passes IsValidForBattle (battle_controllers.c:607-613,
+  // SetBattlePartyIds :625-642), so it is never fainted. In a double both leads come
+  // from SetBattlePartyIds and an explicit leadIndex is ignored (battleFormat.ts), so
+  // this check stays singles-only.
   if (!isDouble && options.leadIndex !== undefined && lead.hp === 0) {
     throw new Error(`createSession: leadIndex ${leadIndex} names a fainted party slot`)
   }

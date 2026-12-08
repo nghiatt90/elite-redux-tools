@@ -93,7 +93,15 @@ describe('cycle d3-1: leadIndex and finalParty', () => {
     expect(result.finalParty).toBeDefined()
     expect(result.finalParty).toHaveLength(party.length)
     expect(lastState).not.toBeNull()
-    expect(result.finalParty).toEqual(lastState!.sides[0].party)
+    // The slot still on the field is reported from the battler, not from the raw party
+    // slot (which only gets status1/pp/itemId on switch-out).
+    const active = lastState!.battlers[0]!
+    expect(result.finalParty![active.partyIndex]).toMatchObject({
+      hp: active.mon.hp,
+      status1: active.mon.status1,
+      pp: active.mon.pp,
+      itemId: active.mon.itemId,
+    })
 
     const before = JSON.stringify(lastState!.sides[0].party)
     result.finalParty![0].hp = 1234

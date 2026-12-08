@@ -227,11 +227,15 @@ function playerLead(species: string, ability: string, moves: (string | null)[] =
 // ---------------------------------------------------------------------------
 
 describe('Cycle 148g Fixes', () => {
-  describe('Item 1: replacement re-runs the rest of the battle-start sequence', () => {
-    it('drains the replacement entry move and runs a second cleanup (battle_main.c:3413-3414 -> re-entry)', () => {
+  describe('Item 1: the battle-start pass and its cleanup', () => {
+    it('a pre-fainted slot 0 is skipped, so the lead is sent out directly and the pass cleans up once', () => {
       const data = loadSimData()
-      // Slot 0 is fainted (as if it died to a battle-start switch-in); slot 1 is the
-      // replacement. Low Blow queues Feint Attack from its switch-in pass.
+      // Slot 0 is fainted before the battle. SetBattlePartyIds (battle_controllers.c:
+      // 607-613, :625-642) sends out the first slot that passes IsValidForBattle, so
+      // battler 0 is Tyranitar from slot 1 and there is no battle-start replacement at
+      // all -- exactly one TurnValuesCleanUp(FALSE) (:3406) runs, leaving both
+      // battlers' isFirstTurn at 1. The entry move below still drains during
+      // createSession (:3320-3322), not on turn 1.
       const party = buildPlayerParty(
         [
           playerLead('SPECIES_CHANSEY_REDUX', 'ABILITY_FIGHT_SPIRIT'),
@@ -244,19 +248,16 @@ describe('Cycle 148g Fixes', () => {
       const session = createSession({
         data,
         playerParty: party,
-        // Mudkip does not act, so the only entry move is the replacement's.
+        // Mudkip does not act, so the only entry move is Tyranitar's.
         opponentTrainer: trainerWith(foeMon()),
         rng: scriptedRng([0, 1, 0]),
       })
 
       expect(session.state.battlers[0]!.mon.speciesId).toBe('SPECIES_TYRANITAR')
-      // :3320-3322 drains the replacement's queued entry attack on the re-entry.
+      // :3320-3322 drains the lead's queued entry attack before the next lead's abilities.
       expect(session.state.queuedExtraAttacks).toHaveLength(0)
-      // The second TurnValuesCleanUp(FALSE) (:3406) decrements isFirstTurn: the
-      // replacement was set to 2 by its switch-in (:2899) and lands on 1; the foe
-      // that survived the first pass goes 2 -> 1 -> 0.
       expect(session.state.battlers[0]!.volatiles.isFirstTurn).toBe(1)
-      expect(session.state.battlers[1]!.volatiles.isFirstTurn).toBe(0)
+      expect(session.state.battlers[1]!.volatiles.isFirstTurn).toBe(1)
       // Tyranitar Atk 180 (Juggernaut blends 20% of Def 130 into Atk 154), Level 50,
       // Feint Attack at Low Blow's entry power 40 against Mudkip Def 70:
       // floor(2*50/5+2)=22; floor(22*40*180/70/50)+2 = floor(45.25)+2 = 47;

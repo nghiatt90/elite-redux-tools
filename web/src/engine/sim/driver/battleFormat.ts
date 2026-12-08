@@ -316,15 +316,15 @@ export function buildBattleState(format: BattleFormat, options: BuildBattleState
   if (double) assertTwoValidPerSide(playerRoster, opponentRoster)
 
   const battlersCount = double ? 4 : 2
-  const indexes = double
-    ? startingPartyIndexes(format, playerRoster, opponentRoster, battlersCount)
-    : [0, 0, 0, 0]
+  // SetBattlePartyIds (battle_controllers.c:615-675) picks the starting slot for
+  // every battler in both formats: singles battler 0 and battler 1 each take their
+  // side's first slot that passes IsValidForBattle (:607-613, :625-642).
+  const indexes = startingPartyIndexes(format, playerRoster, opponentRoster, battlersCount)
   // createSession's explicit lead: in singles, battler 0 starts from this party slot
-  // rather than the first live one (and keeps the pre-change default slot 0 even when
-  // the lead is fainted -- the battle-start sequence replaces it, session.ts:259-264).
-  // In doubles, SetBattlePartyIds (battle_controllers.c:615-675) already chose both
-  // player leads and their fallback slots; overriding indexes[0] alone would break the
-  // `gBattlerPartyIndexes[i - 2]` dependency for battler 2 (:648, :664).
+  // instead of the first valid one SetBattlePartyIds would choose. In doubles both
+  // player leads already come from SetBattlePartyIds, and overriding indexes[0] alone
+  // would break the `gBattlerPartyIndexes[i - 2]` dependency for battler 2
+  // (:648, :664), so an explicit leadIndex is ignored there.
   if (!double && options.leadIndex !== undefined) indexes[0] = options.leadIndex
 
   const battlers: (BattlerState | null)[] = []
@@ -334,9 +334,10 @@ export function buildBattleState(format: BattleFormat, options: BuildBattleState
     const partyIndex = indexes[id]!
     const entry = roster[partyIndex]
     // battle_main.c:3327-3330: mark invalid mons (species == SPECIES_NONE or hp == 0)
-    // as absent when starting a double battle. A fainted entry (hp 0) in singles is
-    // allowed and NOT marked absent: singles keeps createSession's default lead even
-    // when it is fainted, and the battle-start sequence replaces it (session.ts:259-264).
+    // as absent when starting a double battle. In singles IsValidForBattle excludes
+    // hp-0 slots, so the default lead is never fainted; only an explicit leadIndex can
+    // name one, and singles does not mark it absent (createSession rejects that case
+    // for the caller).
     if (!entry || entry.speciesId === null) {
       battlers.push(null)
       if (double) absentBattlerFlags |= 1 << id
