@@ -340,7 +340,7 @@ describe('Sap Sipper (:2342-2346)', () => {
 })
 
 describe('Justified / Rattled (:2347-2358)', () => {
-  it('Justified: +1 for a damaging Dark move; the faint check can never fail because Justified absorbs Dark', () => {
+  it('Justified: +1 for a damaging Dark move; the faint check trips at 1 HP', () => {
     const mk = () =>
       partnerFixture({
         aiMoves: ['MOVE_BITE', null, null, null],
@@ -354,11 +354,13 @@ describe('Justified / Rattled (:2347-2358)', () => {
     expect(scoreAgainstPartner(safe.state, withDiscouragedEffect(safe.deps, 'MOVE_BITE'), 'MOVE_BITE').score).toBe(101)
 
     // ER's Justified is an onAbsorb ability (`src/abilities.cc:2177`,
-    // abilities/impl/25-absorb.ts:49): a Dark move deals 0 to the holder, so
-    // CanIndexMoveFaintTarget is false even at 1 HP and the C's `!` never trips.
+    // abilities/impl/25-absorb.ts:49), but AI_CalcDamage never calls
+    // TestAbsorbingAbilities (battle_ai_util.c:650-765), so the AI's own damage
+    // estimate is still positive and CanIndexMoveFaintTarget trips at 1 HP. The
+    // real hit, not the estimate, is what absorbs.
     const lowHp = mk()
     lowHp.state.battlers[1]!.mon.hp = 1
-    expect(scoreAgainstPartner(lowHp.state, withDiscouragedEffect(lowHp.deps, 'MOVE_BITE'), 'MOVE_BITE').score).toBe(101)
+    expect(scoreAgainstPartner(lowHp.state, withDiscouragedEffect(lowHp.deps, 'MOVE_BITE'), 'MOVE_BITE').score).toBe(70)
   })
 
   it('Rattled: +1 for a damaging Dark move that cannot faint the partner; -30 when it can', () => {

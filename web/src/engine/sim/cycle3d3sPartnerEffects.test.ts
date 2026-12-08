@@ -246,20 +246,19 @@ describe('EFFECT_BEAT_UP (:2417-2424)', () => {
     expect(scoreAgainstPartner(state, deps, 'MOVE_BEAT_UP').score).toBe(70)
   })
 
-  // The C's last operand is `!CanIndexMoveFaintTarget(...)`, but its preceding
-  // Justified gate makes that operand unreachable: ER's Justified is an
-  // onAbsorb ability (src/abilities.cc:2177), so a Dark move deals 0 to the
-  // holder and the partner cannot faint from Beat Up even at 1 HP. The same
-  // finding pins cycle3d3r's Justified test. Transcribed as written; the 1 HP
-  // case still scores +1.
-  it('1 HP cannot trip the faint check because Justified absorbs Dark: 101', () => {
+  // The C's last operand is `!CanIndexMoveFaintTarget(...)`, and it is reachable:
+  // AI_CalcDamage never calls TestAbsorbingAbilities (battle_ai_util.c:650-765), so
+  // a Justified partner's Dark move gets a positive estimate and the faint check
+  // trips at 1 HP even though the real hit would be absorbed. The same finding pins
+  // cycle3d3r's Justified test.
+  it('1 HP trips the faint check (the estimate does not absorb Dark): 70', () => {
     const { state, deps } = partnerFixture({
       aiMoves: ['MOVE_BEAT_UP', null, null, null],
       partnerMoves: ['MOVE_TACKLE', null, null, null],
       partnerAbility: 'ABILITY_JUSTIFIED',
     })
     state.battlers[1]!.mon.hp = 1
-    expect(scoreAgainstPartner(state, deps, 'MOVE_BEAT_UP').score).toBe(101)
+    expect(scoreAgainstPartner(state, deps, 'MOVE_BEAT_UP').score).toBe(70)
   })
 })
 

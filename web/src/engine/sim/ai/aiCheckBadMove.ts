@@ -217,7 +217,7 @@ import {
   isEntrainmentTargetOrSimpleBeamBannedAbility,
 } from './aiAbilityHelpers'
 export { PERSISTENT_OR_UNSUPPRESSABLE_ABILITIES, isRolePlayBannedAbility, isRolePlayBannedAbilityAtk } from './aiAbilityHelpers'
-import { computeIsAbsorbed, computeIsImmune } from '../../abilities/dispatchCalc'
+import { computeAttackerHasMoldBreaker, computeIsAbsorbed, computeIsImmune } from '../../abilities/dispatchCalc'
 import type { AbilitySlots } from '../../abilities/dispatch'
 import { battlerHasSimAbility, isSimAbilitySuppressed } from '../statBuffs'
 import { isMagicGuardProtected } from '../endTurn'
@@ -415,22 +415,40 @@ function isStatLoweringMoveEffect(effect: string | null): boolean {
   return !!effect && STAT_LOWERING_EFFECTS.has(effect)
 }
 
-/** DoesBattlerIgnoreAbilityChecks, battle_ai_util.c:1046-1051 --
+/** `SetMoldBreaker(battler, move)`, battle_script_commands.c:975-989. Returns true when
+ * the move has `FLAG_TARGET_ABILITY_IGNORED`, when an unsuppressed ability of the
+ * attacker has an `onMoldBreaker` hook returning true, or when the grounding layer
+ * already reports the attacker has Mold Breaker (kept for the tests that set it).
+ * `moveId === null` stands for the C's `MOVE_NONE`; the split then falls back to
+ * PHYSICAL, which is what `gBattleMoves[MOVE_NONE].split` is, so Mycelium Might
+ * (the only split-reading hook) returns false exactly as in the C. */
+export function setMoldBreaker(state: BattleState, battlerAtk: number, moveId: string | null, deps: AiDamageDeps): boolean {
+  if (deps.grounding.attackerHasMoldBreaker) return true
+  const move = moveId === null ? undefined : deps.moveData(moveId)
+  if (move?.flags.ignoresAbility) return true
+  // IsSuppressed skips the attacker's own ability (battle_util.c:9285-9291), which is
+  // exactly what partnerImmunitySlots' `attackerId === holder` suppression gate reproduces.
+  const slots = partnerImmunitySlots(state, battlerAtk, battlerAtk, deps)
+  if (!slots) return false
+  return computeAttackerHasMoldBreaker(slots, moveId ?? 'MOVE_NONE', move?.split ?? 'PHYSICAL')
+}
+
+/** DoesBattlerIgnoreAbilityChecks, battle_ai_util.c:1046-1052 --
  * `battler === battlerDef` (self-targeting) always returns false, and a
  * defender holding an Ability Shield (`DoesBattlerHaveAbilityShield`, :1049)
- * is never ignored, matching the C. */
-export function doesBattlerIgnoreAbilityChecks(state: BattleState, battlerAtk: number, battlerDef: number, deps: AiDamageDeps): boolean {
+ * is never ignored, matching the C. The rest is `SetMoldBreaker(battler, move)`. */
+export function doesBattlerIgnoreAbilityChecks(state: BattleState, battlerAtk: number, battlerDef: number, moveId: string, deps: AiDamageDeps): boolean {
   if (battlerAtk === battlerDef) return false
   const defender = state.battlers[battlerDef]
   if (defender && doesBattlerHaveAbilityShield(defender, deps)) return false
-  return deps.grounding.attackerHasMoldBreaker
+  return setMoldBreaker(state, battlerAtk, moveId, deps)
 }
 
 /** DoesBattlerIgnoreAbilityorInnateChecks, battle_util.c:8655 --
  * `SetMoldBreaker(battler, MOVE_NONE)` for battlerAtk itself, which is what
  * both of this batch's call sites (:535, :539) pass. */
-function doesBattlerIgnoreAbilityOrInnateChecks(deps: AiDamageDeps): boolean {
-  return deps.grounding.attackerHasMoldBreaker
+function doesBattlerIgnoreAbilityOrInnateChecks(state: BattleState, battlerAtk: number, deps: AiDamageDeps): boolean {
+  return setMoldBreaker(state, battlerAtk, null, deps)
 }
 
 /** BattlerStatCanRise, battle_ai_util.c:1293-1303. `battler` here is always
@@ -1130,8 +1148,8 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
     if (resolvedType === 'FLYING' && defAbility(state, deps, defender, 'ABILITY_AERODYNAMICS', atkMoldBreaker)) return { score: score - 30, unmodelled }
     if (resolvedType === 'POISON' && defAbility(state, deps, defender, 'ABILITY_POISON_ABSORB', atkMoldBreaker)) return { score: score - 30, unmodelled }
     if ((resolvedType === 'FLYING' || resolvedType === 'FIRE') && defAbility(state, deps, defender, 'ABILITY_INFLATABLE', atkMoldBreaker)) return { score: score - 20, unmodelled }
-    if (resolvedType === 'ROCK' && defAbility(state, deps, defender, 'ABILITY_MOUNTAINEER', atkMoldBreaker) && !doesBattlerIgnoreAbilityOrInnateChecks(deps)) return { score: score - 20, unmodelled }
-    if (resolvedType === 'DARK' && isAbilityOnField(state, deps, 'ABILITY_RADIANCE', battlerAtk) && !doesBattlerIgnoreAbilityOrInnateChecks(deps)) return { score: score - 20, unmodelled }
+    if (resolvedType === 'ROCK' && defAbility(state, deps, defender, 'ABILITY_MOUNTAINEER', atkMoldBreaker) && !doesBattlerIgnoreAbilityOrInnateChecks(state, battlerAtk, deps)) return { score: score - 20, unmodelled }
+    if (resolvedType === 'DARK' && isAbilityOnField(state, deps, 'ABILITY_RADIANCE', battlerAtk) && !doesBattlerIgnoreAbilityOrInnateChecks(state, battlerAtk, deps)) return { score: score - 20, unmodelled }
     if (resolvedType === 'ICE' && defAbility(state, deps, defender, 'ABILITY_ICE_DEW', atkMoldBreaker)) return { score: score - 20, unmodelled }
     // :547-551 -- Lightning Rod on the defender OR its (always-absent-in-singles) partner.
     if (resolvedType === 'ELECTRIC' && defAbility(state, deps, defender, 'ABILITY_LIGHTNING_ROD', atkMoldBreaker)) return { score: score - 20, unmodelled }
@@ -1160,7 +1178,7 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
     if (effResult.effectiveness === 2) return { score: score - 10, unmodelled } // AI_EFFECTIVENESS_x0_25
 
     // :610-707 -- target (and, in doubles, target-partner) ability checks.
-    if (!doesBattlerIgnoreAbilityChecks(state, battlerAtk, battlerDef, deps)) {
+    if (!doesBattlerIgnoreAbilityChecks(state, battlerAtk, battlerDef, moveId, deps)) {
       const built = move
         ? {
             moveType: resolvedType ?? 'NORMAL',
@@ -1446,7 +1464,7 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       unmodelled.push(...effResult3.unmodelled)
       if (effResult3.effectiveness === 0) {
         score -= 10
-      } else if (isAbilityOnField(state, deps, 'ABILITY_DAMP', battlerAtk) && !doesBattlerIgnoreAbilityChecks(state, battlerAtk, battlerDef, deps)) {
+      } else if (isAbilityOnField(state, deps, 'ABILITY_DAMP', battlerAtk) && !doesBattlerIgnoreAbilityChecks(state, battlerAtk, battlerDef, moveId, deps)) {
         score -= 10
       } else if (countUsablePartyMons(state, battlerAtk) === 0) {
         if (countUsablePartyMons(state, battlerDef) !== 0) score -= 10
@@ -2264,7 +2282,7 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
     }
     case 'EFFECT_TEETER_DANCE': {
       unmodelled.push("AI_CheckBadMove: EFFECT_TEETER_DANCE's partner-of-target half (:1537-1541) is NOT gated on IsDoubleBattle in the C; approximated as vacuously true (an absent partner slot never blocks) since this sim's battler slots 2/3 are always null in singles -- matching this move's real singles behavior of only the lone target mattering")
-      const ignoresAbility = doesBattlerIgnoreAbilityChecks(state, battlerAtk, battlerDef, deps)
+      const ignoresAbility = doesBattlerIgnoreAbilityChecks(state, battlerAtk, battlerDef, moveId, deps)
       const groundedInMistyTerrain = deps.turnOrder.isBattlerGrounded(battlerDef) && getCurrentTerrain(state, deps) === STATUS_FIELD_MISTY_TERRAIN
       const targetBlocked =
         hasFlag(defender.mon.status2, STATUS2_CONFUSION) ||

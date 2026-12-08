@@ -132,7 +132,7 @@ describe('cycle ga7c - immunity abilities of every relevant battler', () => {
   it('partner-held Queenly Majesty blocks a priority attack and a priority status move', () => {
     const blocked = doubleSession('ABILITY_GUTS', 'ABILITY_QUEENLY_MAJESTY')
     const deps = damageDeps(blocked)
-    expect(aiCalcDamage(blocked.state, 'MOVE_QUICK_ATTACK', 0, 1, deps).dmg).toBe(0)
+    expect(aiCalcDamage(blocked.state, 'MOVE_QUICK_ATTACK', 0, 1, deps).dmg).toBeGreaterThan(0)
     expect(ourDamageRange(blocked, 'MOVE_QUICK_ATTACK', 0, 1)!.isImmune).toBe(true)
     expect(blocksStatusMove(blocked.state, 0, 1, 'MOVE_BABY_DOLL_EYES', statusDeps(blocked))).toBe(true)
     expect(runDoubleTurn(blocked, 'MOVE_QUICK_ATTACK')).toBe(0)
@@ -172,14 +172,14 @@ describe('cycle ga7c - immunity abilities of every relevant battler', () => {
     expect(ourDamageRange(soundproof, 'MOVE_BUG_BUZZ', 0, 1)!.isImmune).toBe(false)
 
     const noiseCancel = doubleSession('ABILITY_GUTS', 'ABILITY_NOISE_CANCEL')
-    expect(aiCalcDamage(noiseCancel.state, 'MOVE_BUG_BUZZ', 0, 1, damageDeps(noiseCancel)).dmg).toBe(0)
+    expect(aiCalcDamage(noiseCancel.state, 'MOVE_BUG_BUZZ', 0, 1, damageDeps(noiseCancel)).dmg).toBeGreaterThan(0)
     expect(ourDamageRange(noiseCancel, 'MOVE_BUG_BUZZ', 0, 1)!.isImmune).toBe(true)
     expect(runDoubleTurn(noiseCancel, 'MOVE_BUG_BUZZ')).toBe(0)
   })
 
   it('partner-held Queenly Majesty under Gastro Acid does not block', () => {
     const s = doubleSession('ABILITY_GUTS', 'ABILITY_QUEENLY_MAJESTY')
-    expect(aiCalcDamage(s.state, 'MOVE_QUICK_ATTACK', 0, 1, damageDeps(s)).dmg).toBe(0)
+    expect(aiCalcDamage(s.state, 'MOVE_QUICK_ATTACK', 0, 1, damageDeps(s)).dmg).toBeGreaterThan(0)
     s.state.battlers[3]!.statuses3 |= STATUS3_GASTRO_ACID
     expect(aiCalcDamage(s.state, 'MOVE_QUICK_ATTACK', 0, 1, damageDeps(s)).dmg).toBeGreaterThan(0)
     expect(blocksStatusMove(s.state, 0, 1, 'MOVE_BABY_DOLL_EYES', statusDeps(s))).toBe(false)
@@ -202,7 +202,7 @@ describe('cycle ga7c - immunity abilities of every relevant battler', () => {
     expect(aiCheckBadMove(acid.state, 0, 1, 'MOVE_QUICK_ATTACK', 100, damageDeps(acid)).score).toBe(100)
   })
 
-  it('an attacker\'s ally-scoped Noise Cancel blocks its own sound move aimed at its partner', () => {
+  it('an attacker\'s ally-scoped Noise Cancel blocks the real hit, but not AI_CalcDamage\'s estimate', () => {
     // battler 0 is the attacker and battler 2 its partner. TestImmunityAbilities
     // visits the attacker too (battle_util.c:8956) and asks
     // IsApplyOnFlagAppropriate(target=2, holder=0, onImmuneFor): the two are on the
@@ -210,7 +210,8 @@ describe('cycle ga7c - immunity abilities of every relevant battler', () => {
     // Cancel is APPLY_ON_ALLY (abilities.cc:7510) and blocks sound moves.
     const s = doubleSession('ABILITY_GUTS', 'ABILITY_GUTS')
     s.state.battlers[0]!.mon.abilities = { ability: 'ABILITY_NOISE_CANCEL', innates: [null, null, null] }
-    expect(aiCalcDamage(s.state, 'MOVE_BUG_BUZZ', 0, 2, damageDeps(s)).dmg).toBe(0)
+    // AI_CalcDamage never calls TestImmunityAbilities (battle_ai_util.c:650-765).
+    expect(aiCalcDamage(s.state, 'MOVE_BUG_BUZZ', 0, 2, damageDeps(s)).dmg).toBeGreaterThan(0)
     expect(ourDamageRange(s, 'MOVE_BUG_BUZZ', 0, 2)!.isImmune).toBe(true)
     // The turn path has no targetAlly fallback here (battler 2 IS the attacker's
     // partner), so this status check exercises computeIsImmune's attacker slot.
@@ -224,7 +225,7 @@ describe('cycle ga7c - immunity abilities of every relevant battler', () => {
       ability: 'ABILITY_NOISE_CANCEL',
       innates: ['ABILITY_MOLD_BREAKER', null, null],
     }
-    expect(aiCalcDamage(moldBreaker.state, 'MOVE_BUG_BUZZ', 0, 2, damageDeps(moldBreaker)).dmg).toBe(0)
+    expect(aiCalcDamage(moldBreaker.state, 'MOVE_BUG_BUZZ', 0, 2, damageDeps(moldBreaker)).dmg).toBeGreaterThan(0)
     expect(ourDamageRange(moldBreaker, 'MOVE_BUG_BUZZ', 0, 2)!.isImmune).toBe(true)
 
     // Control: without Noise Cancel, Bug Buzz on the partner lands.
@@ -234,16 +235,16 @@ describe('cycle ga7c - immunity abilities of every relevant battler', () => {
     expect(blocksStatusMove(control.state, 0, 2, 'MOVE_CONFIDE', statusDeps(control))).toBe(false)
   })
 
-  it('a Radiance holder\'s own damaging Dark move fails, even with Mold Breaker', () => {
+  it('a Radiance holder\'s own damaging Dark move fails, though AI_CalcDamage ignores the block', () => {
     const radiance = singleSession('ABILITY_RADIANCE')
-    expect(aiCalcDamage(radiance.state, 'MOVE_BITE', 0, 1, damageDeps(radiance)).dmg).toBe(0)
+    expect(aiCalcDamage(radiance.state, 'MOVE_BITE', 0, 1, damageDeps(radiance)).dmg).toBeGreaterThan(0)
     expect(ourDamageRange(radiance, 'MOVE_BITE', 0, 1)!.isImmune).toBe(true)
     // A different type is unaffected.
     expect(aiCalcDamage(radiance.state, 'MOVE_QUICK_ATTACK', 0, 1, damageDeps(radiance)).dmg).toBeGreaterThan(0)
 
     // IsSuppressed never suppresses the attacker's own ability (battle_util.c:9253-9261).
     const moldBreaker = singleSession('ABILITY_RADIANCE', ['ABILITY_MOLD_BREAKER', null, null])
-    expect(aiCalcDamage(moldBreaker.state, 'MOVE_BITE', 0, 1, damageDeps(moldBreaker)).dmg).toBe(0)
+    expect(aiCalcDamage(moldBreaker.state, 'MOVE_BITE', 0, 1, damageDeps(moldBreaker)).dmg).toBeGreaterThan(0)
     expect(ourDamageRange(moldBreaker, 'MOVE_BITE', 0, 1)!.isImmune).toBe(true)
 
     // Without Radiance the same Dark move lands -- other singles results do not change.

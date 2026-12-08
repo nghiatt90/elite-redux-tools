@@ -184,7 +184,10 @@ describe('runBattle supports double battles (dbl-5c)', () => {
     })
 
     expect(result.outcome).toBe('WON')
-    expect(result.turns).toBe(5)
+    // Cycle ga7e: AI_CalcDamage no longer zeroes the estimate for absorbing/immunity
+    // abilities (battle_ai_util.c:650-765), so the AI's move scores differ and this
+    // single battle now runs one turn longer (5 -> 6).
+    expect(result.turns).toBe(6)
     expect(result.error).toBeUndefined()
   })
 

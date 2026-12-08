@@ -229,6 +229,13 @@ export interface DamageCalcScenario {
   attackerOnTargetSide?: boolean
   /** Set by AI_CalcDamage (battle_ai_main.c:260): HITMARKER_MOLD_BREAKER is clear when simulatedDmg is filled. */
   aiMoldBreakerClear?: boolean
+  /** AI_CalcDamage/AI_GetTypeEffectiveness never call TestAbsorbingAbilities or
+   * TestImmunityAbilities (battle_ai_util.c:650-765, :858-883) -- those two run only
+   * in the real move and in AI_CheckBadMove (battle_ai_main.c:600-613). When true,
+   * calcInternal skips its own computeAbsorbingAbility/computeIsImmune calls, so an
+   * absorbing/blocking ability does not zero the AI's damage estimate. Type
+   * immunity, Levitate and the onAfterTypeEffectiveness abilities still apply. */
+  skipAbilityBlocks?: boolean
   /** GetMovePriority(attacker, move, battler) as TestImmunityAbilities reads it
    * (battle_util.c:8978-8997, e.g. abilities.cc:2981-2991's `> 0` for Queenly
    * Majesty). GetMovePriority includes the attacker's onPriority bonuses, so this
@@ -1302,14 +1309,22 @@ function calcInternal(
   // to 0 here, same as the Levitate/isGrounded case above, is what makes the
   // outer calculateMoveDamage's `isImmune` flag (typeEffectiveness === 0) read
   // correctly for this case too, not just true type immunity.
-  const absorbingAbility = computeAbsorbingAbility(defender.abilitySlots, { moveType, moveFlags: move.flags }, attackerHasMoldBreaker)
+  // AI_CalcDamage/AI_GetTypeEffectiveness never run TestAbsorbingAbilities
+  // (battle_ai_util.c:650-765, :858-883), so an AI estimate with
+  // `skipAbilityBlocks` skips it entirely; the real hit does not.
+  const absorbingAbility = scenario.skipAbilityBlocks
+    ? null
+    : computeAbsorbingAbility(defender.abilitySlots, { moveType, moveFlags: move.flags }, attackerHasMoldBreaker)
   if (absorbingAbility) {
     return { dmg: -1, typeEffectiveness: 0, resolvedMoveType: moveType, ateBoost, retyped, unmodelled, absorbingAbility }
   }
 
   // TestImmunityAbilities (:8978-8997) -- a hard block distinct from both type
   // immunity and onAbsorb (no heal/stat-boost side effect, just "this move fails").
+  // Also skipped by an AI estimate (see skipAbilityBlocks above); type immunity,
+  // Levitate and onAfterTypeEffectiveness are unaffected.
   if (
+    !scenario.skipAbilityBlocks &&
     computeIsImmune(
       defender.abilitySlots,
       attacker.abilitySlots,

@@ -228,7 +228,7 @@ export function aiDoubleBattle(
     if (damageResult.result === MOVE_POWER_WEAK) {
       // partner ability checks. `DoesBattlerIgnoreAbilityChecks(battlerAtk,
       // battlerDef, move)` passes the PARTNER as battlerDef.
-      if (!partnerProtecting && move?.target !== 'BOTH' && !doesBattlerIgnoreAbilityChecks(state, battlerAtk, partnerId, deps)) {
+      if (!partnerProtecting && move?.target !== 'BOTH' && !doesBattlerIgnoreAbilityChecks(state, battlerAtk, partnerId, moveId, deps)) {
         // GetNumPossibleAbilitiesForBattler: ability + innates. GetAbilityAtIndex
         // (pokemon.c:6414) is a raw slot read returning ABILITY_NONE while
         // IsSuppressed holds (checkMoldBreaker TRUE), so a suppressed slot is

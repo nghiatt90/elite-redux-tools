@@ -125,7 +125,9 @@ describe('cycle ga7 - priority immunities see ability priority', () => {
   it('AI view, damage range, policy and bad-move score agree with the real hit', () => {
     const blocked = ready('ABILITY_QUEENLY_MAJESTY')
     const blockedDeps = aiDamageDepsFor(blocked.data, blocked.state, blocked.inverseBattle)
-    expect(aiCalcDamage(blocked.state, 'MOVE_FURY_SWIPES', 0, 1, blockedDeps).dmg).toBe(0)
+    // AI_CalcDamage never calls TestImmunityAbilities (battle_ai_util.c:650-765), so
+    // the estimate is positive; the real hit and ourDamageRange still block.
+    expect(aiCalcDamage(blocked.state, 'MOVE_FURY_SWIPES', 0, 1, blockedDeps).dmg).toBeGreaterThan(0)
     expect(ourDamageRange(blocked, 'MOVE_FURY_SWIPES', 0, 1)!.isImmune).toBe(true)
     expect(infoOf(blocked, 'MOVE_FURY_SWIPES').range!.isImmune).toBe(true)
     expect(accuracyWeightedDamage(infoOf(blocked, 'MOVE_FURY_SWIPES'))).toBe(0)

@@ -349,7 +349,14 @@ function buildAiScenario(state: BattleState, moveId: string, attackerId: number,
     // GetBattlerSide(attacker) == GetBattlerSide(battler) for Queenly Majesty's
     // side test (abilities.cc:2985-2986): ids 0/2 are one side, 1/3 the other.
     attackerOnTargetSide: (attackerId & 1) === (defenderId & 1),
-    aiMoldBreakerClear: true,
+    // AI_CalcDamage (battle_ai_util.c:650-765) sets HITMARKER_MOLD_BREAKER clear
+    // while it fills simulatedDmg (battle_ai_main.c:260), so its own estimate never
+    // applies Mold Breaker; aiDamageRolls (masked = false) stands for the real hit
+    // and does. `skipAbilityBlocks` mirrors the same split: the two AI functions
+    // never call TestAbsorbingAbilities/TestImmunityAbilities (:858-883 and the
+    // damage path above), while the real hit does.
+    aiMoldBreakerClear: masked,
+    skipAbilityBlocks: masked,
   }
   // TestImmunityAbilities reads GetMovePriority, not the declared priority
   // (abilities.cc:2981-2991). Same masked state as the bridges above. The AI path
