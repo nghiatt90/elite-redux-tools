@@ -3916,8 +3916,7 @@ function handleAttackerMoveEndAbility(
     ATE_ON_HIT_STATUS[abilityId] ??
     (abilityId === 'ABILITY_SPECTRAL_SHROUD' ? ATE_ON_HIT_STATUS.ABILITY_SPECTRALIZE : undefined)
   if (ateStatus) {
-    const rawType = moveData?.type ? (moveData.type.startsWith('TYPE_') ? moveData.type.slice(5) : moveData.type) : null
-    const effectiveType = rawType ? resolveEffectiveMoveType(attacker.mon.abilities, moveId, rawType, moveData?.flags ?? {}).moveType : null
+    const effectiveType = resolveMoveEndEffectiveType(state, attackerId, targetId, moveId, moveData, deps, unmodelled, resolvedMoveType)
     if (
       attacker.mon.types.includes(ateStatus.type) &&
       effectiveType === ateStatus.type &&
@@ -4059,8 +4058,7 @@ function handleAttackerMoveEndAbility(
 
   // Vital Spirit (src/abilities.cc:1351-1364): using a Fighting move heals user's status1 (AbilityHealMonStatus)
   if (abilityId === 'ABILITY_VITAL_SPIRIT') {
-    const rawType = moveData?.type ? (moveData.type.startsWith('TYPE_') ? moveData.type.slice(5) : moveData.type) : null
-    const effectiveType = rawType ? resolveEffectiveMoveType(attacker.mon.abilities, moveId, rawType, moveData?.flags ?? {}).moveType : null
+    const effectiveType = resolveMoveEndEffectiveType(state, attackerId, targetId, moveId, moveData, deps, unmodelled, resolvedMoveType)
     if (effectiveType === 'FIGHTING' && hasFlag(attacker.mon.status1, STATUS1_ANY)) {
       attacker.mon.status1 = 0
       attacker.mon.status2 = clearFlag(attacker.mon.status2, STATUS2_NIGHTMARE)
@@ -4125,8 +4123,7 @@ function handleAttackerMoveEndAbility(
 
   // Fertilize (src/abilities.cc:6506-6520): Grass move by Grass attacker recovers 1/10 of hp dealt
   if (abilityId === 'ABILITY_FERTILIZE') {
-    const rawType = moveData?.type ? (moveData.type.startsWith('TYPE_') ? moveData.type.slice(5) : moveData.type) : null
-    const effectiveType = rawType ? resolveEffectiveMoveType(attacker.mon.abilities, moveId, rawType, moveData?.flags ?? {}).moveType : null
+    const effectiveType = resolveMoveEndEffectiveType(state, attackerId, targetId, moveId, moveData, deps, unmodelled, resolvedMoveType)
     if (
       attacker.mon.types.includes('GRASS') &&
       effectiveType === 'GRASS' &&
@@ -4143,8 +4140,7 @@ function handleAttackerMoveEndAbility(
 
   // Molten Coat (src/abilities.cc:10313-10324): Rock move burns target 50%
   if (abilityId === 'ABILITY_MOLTEN_COAT') {
-    const rawType = moveData?.type ? (moveData.type.startsWith('TYPE_') ? moveData.type.slice(5) : moveData.type) : null
-    const effectiveType = rawType ? resolveEffectiveMoveType(attacker.mon.abilities, moveId, rawType, moveData?.flags ?? {}).moveType : null
+    const effectiveType = resolveMoveEndEffectiveType(state, attackerId, targetId, moveId, moveData, deps, unmodelled, resolvedMoveType)
     if (
       target.mon.hp > 0 &&
       targetTurnDamaged(state, targetId, hpDealt) && // ShouldApplyOnHitEffect(target) (battle_util.c:4060)
@@ -4314,8 +4310,7 @@ function handleAttackerMoveEndAbility(
       moveData?.split !== 'STATUS' &&
       state.rng.random16() % 100 < 30
     ) {
-      const rawType = moveData?.type ? (moveData.type.startsWith('TYPE_') ? moveData.type.slice(5) : moveData.type) : null
-      const effectiveType = rawType ? resolveEffectiveMoveType(attacker.mon.abilities, moveId, rawType, moveData?.flags ?? {}).moveType : null
+      const effectiveType = resolveMoveEndEffectiveType(state, attackerId, targetId, moveId, moveData, deps, unmodelled, resolvedMoveType)
       const targetAlive = target.mon.hp > 0
       const sideOfTarget = state.sides[targetId & 1]!
       switch (effectiveType) {
@@ -4543,10 +4538,17 @@ function handleAttackerMoveEndAbility(
   }
 
   // ---- Cycle 91b: third batch of onAttacker hooks. Shared conventions: ShouldApplyOnHitEffect(x) = DidMoveHit && IsBattlerAlive(x), read as
-  // `hpDealt > 0` + the live battler (the 86/88/91a convention); `moveType` is the effective (ate-adjusted) move type.
+  // `hpDealt > 0` + the live battler (the 86/88/91a convention); `moveType` is GET_MOVE_TYPE's stored dynamic type (battle_util.c:9020), i.e.
+  // the value resolveMoveEndEffectiveType reports, not merely the onMoveType ("-ate") slice.
+  let cachedMoveType: string | null | undefined
   const moveTypeName = (): string | null => {
-    const rawType = moveData?.type ? (moveData.type.startsWith('TYPE_') ? moveData.type.slice(5) : moveData.type) : null
-    return rawType ? resolveEffectiveMoveType(attacker.mon.abilities, moveId, rawType, moveData?.flags ?? {}).moveType : null
+    // Compute once per handleAttackerMoveEndAbility call: the type cannot change between hooks of one move-end pass, because
+    // resolvedMoveType was captured by the damage step. Caching also keeps resolveMoveEndEffectiveType's unmodelled notes from
+    // being pushed once per consumer (about 16 call this closure).
+    if (cachedMoveType === undefined) {
+      cachedMoveType = resolveMoveEndEffectiveType(state, attackerId, targetId, moveId, moveData, deps, unmodelled, resolvedMoveType)
+    }
+    return cachedMoveType
   }
 
   // Energy Siphon (src/abilities.cc:9207-9218): ShouldApplyOnHitEffect(battler), not at max HP, CanBattlerHeal; gBattleMoveDamage = -gHpDealt / 4 (s32, so
