@@ -47,9 +47,9 @@ const RERUN_SEEDS = [1] as const
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../../../')
 const FIXTURE_PATH = resolve(REPO_ROOT, 'docs/battle-sim/role-policy-test-fights.json')
-const OUT_DIR = resolve(REPO_ROOT, 'docs/battle-sim/ga-experiment-1-fixed')
+const OUT_DIR = resolve(REPO_ROOT, 'docs/battle-sim/ga-experiment-1-fixed2')
 const FIRST_RUN_DIR = resolve(REPO_ROOT, 'docs/battle-sim/ga-experiment-1')
-const RENDER_OUT_PATH = resolve(REPO_ROOT, 'ga12-section.md')
+const RENDER_OUT_PATH = resolve(REPO_ROOT, 'ga15-section.md')
 
 const fixture = JSON.parse(readFileSync(FIXTURE_PATH, 'utf8')) as PolicyComparisonFixture
 
@@ -301,24 +301,60 @@ describe.skipIf(process.env.SIM_GA !== '1')('GA experiment 1', () => {
   })
 })
 
+const COMMITS_SINCE_80FFB30 = [
+  '`08b0b16` cancelled and immunity-blocked moves no longer leave a stale lastMove',
+  '`9be7585` effective priority ignores Grassy Glide, Mycelium Might and Higher Rank',
+  '`16d3f90` legalChoices offers moves the game refuses to select',
+  '`d59d9a3` immunity abilities of other battlers on the field are ignored',
+  '`6ebb989` immunity abilities of other battlers on the field are ignored',
+  '`70d6c63` a multi-turn move that an immunity ability blocks spends PP again',
+  '`748ec11` Throat Spray does not work with status moves',
+  '`4bb7f7c` Throat Spray does not work with status moves',
+  '`8c1f96a` role policy picks priority status moves that Psychic Terrain cancels',
+  '`66c8ec6` the pivot role hard switches into danger and the fallback picks failing moves',
+  '`9c5530f` genomes that play identically get different keys in the GA',
+  '`d4b5164` primal weather does not stop Fire and Water moves',
+  '`99ce934` primal weather does not stop Fire and Water moves',
+  '`4286faa` primal weather does not stop Fire and Water moves',
+  '`fb4dff4` moves with two types pick the wrong type after a retype',
+  "`a4d1ddd` the AI's turn order ignores Weather Ball and other type changes",
+  '`51814c6` three on-hit ability groups miss the effect of an earlier hit',
+  "`fd90a99` Angel's Wrath does not lower the stats of an attacker it blocked",
+  '`69f14ae` an AI move score above 127 must wrap to negative, as in the game',
+  "`a14468d` start a battle with the first living mon, and report the lead's final status",
+  '`f9f9270` remove the sampler options that give overlapping seeds',
+  '`2aa9fbc` correct two evidence texts in the fight list',
+  '`050b099` cancelled and blocked moves skip the Charge and Dancer steps',
+  '`e0ac30d` cancelled and blocked moves skip the Charge and Dancer steps',
+  '`6f0dd81` the AI and Upper Hand ignore ability and terrain priority',
+  "`9bb784f` the AI's damage estimate wrongly counts absorbing and immunity abilities",
+  '`6cca3ce` Radiance does not protect the user’s partner, and Ability Shield does not stop Mold Breaker',
+  '`bc9611e` in doubles both mons of a side can choose a sleep move in one turn',
+  '`7106fa1` in doubles both mons of a side can choose a sleep move in one turn',
+  '`072f763` in doubles both opposing mons can choose a sleep move in one turn',
+  '`7b57586` a fizzled two-type move checks the wrong type for absorbing abilities',
+  '`e45a75a` Blunder Policy is not modelled',
+  '`2bd5c4f` Blunder Policy is not modelled',
+  "`e948dd8` on-hit abilities check the declared type instead of Weather Ball's or Terrain Pulse's real type",
+  '`ff3e182` the in-game partner AI can choose a sleep move after the player already chose one',
+] as const
+
 describe.skipIf(process.env.SIM_GA !== 'render')('GA experiment 1 render', () => {
-  it('renders ga12-section.md from per-fight JSON files', () => {
-    const commit = 'e3cfc05'
+  it('renders ga15-section.md from per-fight JSON files', () => {
+    const commit = 'ff3e182'
     const lines: string[] = []
-    lines.push('### Experiment 1 results after the C engine fixes')
-    lines.push('')
-    lines.push('**Not yet re-tested on the C engine.**')
+    lines.push('### Experiment 1 results on the fixed engine (ga15)')
     lines.push('')
     lines.push(
       `Settings: commit \`${commit}\`, \`gaSeed\` 1, P ${POPULATION_SIZE}, G ${GENERATIONS}, ${MAX_TURNS}-turn cap, tuning seeds \`gameSeed(0, g)\`, ${REPORT_GAMES} report games on \`gameSeed(10_000_000, g)\`, six processes in parallel on 8 cores. All six fights: \`TRAINER_SIDNEY-attack\`, \`TRAINER_PHOEBE-attack\`, \`TRAINER_GLACIA-attack\`, \`TRAINER_DRAKE-attack\`, \`TRAINER_STEVEN-attack\`, and \`TRAINER_GLACIA-stall\`.`,
     )
     lines.push('')
-    lines.push(
-      'Commits since `a0d7d6e` that touch the sim or the role policy: `5a0739c` (role policy skips moves Psychic Terrain blocks, `driver/rolePolicy.ts`), `87172c0` (GA elites need at least 16 games, `driver/roleGa.ts`), `185313b` (AI_CheckBadMove reads the defender\'s last move as the predicted move, `ai/aiCheckBadMove.ts`), `316eeeb` (priority blockers see the attacker\'s ability priority, `calculate.ts`, `ai/aiCheckBadMove.ts`, `priority.ts`), `5fa08a6` (move-based Mega Evolution for Rayquaza with Dragon Ascent, `formChange.ts`, `driver/loadSimData.ts`), `13bae7c` (legalChoices drops switches the game refuses, `driver/expectimax.ts`, `driver/teamLayer.ts`), `b4e511c` (preserve rule only switches into a safe teammate, `driver/teamLayer.ts`), `e3cfc05` (role pivot respects speed order and fallback skips failing moves, `driver/rolePolicy.ts`, `driver/teamLayer.ts`). The replay table below shows which commits explain the differences for three fights.',
-    )
+    lines.push('Commits since `80ffb30` that changed non-test files under `web/src/engine/`:')
+    lines.push('')
+    for (const entry of COMMITS_SINCE_80FFB30) lines.push(`- ${entry}`)
     lines.push('')
     lines.push(
-      "Lineage ids have the form `g<generation>-i<index>` (generation first seen and 0-based index in that generation's `individuals` array); full genomes are in `docs/battle-sim/ga-experiment-1-fixed/<fightKey>-seed<N>.json`.",
+      "Lineage ids have the form `g<generation>-i<index>` (generation first seen and 0-based index in that generation's `individuals` array); full genomes are in `docs/battle-sim/ga-experiment-1-fixed2/<fightKey>-seed<N>.json`.",
     )
     lines.push('')
     lines.push(
@@ -481,7 +517,7 @@ describe.skipIf(process.env.SIM_GA !== 'render')('GA experiment 1 render', () =>
       lines.push(
         `- Overfitting: tuning win rate ${tuneRate} (${data.best.wins}/${data.best.games}) vs report win rate ${repRate} (${data.report.gaBest.wins}/${data.report.gaBest.games}).`,
       )
-      lines.push(`- Battle log (report games 1 and 2): \`docs/battle-sim/ga-experiment-1-fixed/${key}-seed${gaSeed}.log\``)
+      lines.push(`- Battle log (report games 1 and 2): \`docs/battle-sim/ga-experiment-1-fixed2/${key}-seed${gaSeed}.log\``)
       lines.push('')
     }
 
