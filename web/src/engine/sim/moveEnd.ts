@@ -198,6 +198,7 @@ import {
   battlerHasSimAbility,
   changeStatBuffs,
   changeStatBuffsImplicit,
+  consumeHeldItem,
   dispatchOnStatLowered,
   getHighestAttackingStatId,
   isSimAbilitySuppressed,
@@ -7055,7 +7056,10 @@ export function applyBlunderPolicy(
   // no boost means no removeitem. (The CanRaiseStat gate above should already exclude +6; this
   // catches a stage that ChangeStatBuffs still refuses.)
   if (res.delta === 0) return
-  attacker.mon.itemId = null
+  // `removeitem BS_ATTACKER` (data/battle_scripts_1.s:7630): Cmd_removeitem
+  // (battle_script_commands.c:6040-6053) records usedHeldItems and calls UpdateBattlerItem(battler,
+  // ITEM_NONE), so Unburden and the other item-loss effects run here too -- not just itemId = null.
+  consumeHeldItem(state, attacker, unmodelled)
 }
 
 /**
@@ -8099,6 +8103,9 @@ export function runMoveEnd(ctx: MoveEndContext): MoveEndOutcome {
     // runMoveEnd records at the real case-21 slot below; this call is only cases 17/18 and must not
     // duplicate it (FIRST and SPREAD_PASS slices return before case 21 themselves).
     recordLastUsedMove: false,
+    // Live array: the Blunder Policy case now consumes the item through consumeHeldItem, which can
+    // push Greedy / Power of Alchemy notes.
+    unmodelled,
   })
 
   }

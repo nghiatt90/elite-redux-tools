@@ -6524,8 +6524,8 @@ function runFutureSightCountdown(
     // applyMoveEndItemEffectsAll. Case 17 is folded into runMoveEndBookkeeping; case 18
     // (MIRROR_MOVE) sits inside that helper but cannot fire because Future Sight / Doom
     // Desire have no mirrorMoveAffected flag, and MOVEEND_CLEAR_BITS (case 30) is turned
-    // off because it is outside the C's range. Cases 15 (KINGSROCK) and 16 (SUBSTITUTE)
-    // are left -- see REPORT.md.
+    // off because it is outside the C's range. Case 16 (SUBSTITUTE) is left. Case 15's
+    // Blunder Policy branch now runs here through runMoveEndBookkeeping.
     applyMoveEndItemEffectsAll(state, deps, unmodelled, { attackerId, targetId: holderId, moveId })
     const recordedAction = actions[attackerId]
     runMoveEndBookkeeping({
@@ -6546,6 +6546,9 @@ function runFutureSightCountdown(
       // The tail is `moveendfromto MOVEEND_ITEM_EFFECTS_ALL, MOVEEND_UPDATE_LAST_MOVES` (cases 14-17),
       // which stops before case 21's RecordLastUsedMoveBy, so this partial walk must not record.
       recordLastUsedMove: false,
+      // Live array: case 15's Blunder Policy branch consumes the item through consumeHeldItem here,
+      // which can push Greedy / Power of Alchemy notes.
+      unmodelled,
     })
     if (fainted.length > 0) replaceFainted()
   }

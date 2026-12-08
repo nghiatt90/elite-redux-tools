@@ -114,9 +114,30 @@ describe('cycle 150ibckc - Blunder Policy', () => {
 
     expect(playerSpeedStage(s)).toBe(DEFAULT_STAT_STAGE + 2) // 8
     expect(playerItem(s)).toBeNull() // removeitem BS_ATTACKER (battle_scripts_1.s:7630)
+    // Cmd_removeitem (:6040-6053) records usedHeldItems so Recycle can restore the item.
+    expect(s.state.battlers[0]!.usedHeldItem).toBe('ITEM_BLUNDER_POLICY')
     expect(s.state.blunderPolicy).toBe(false) // cleared before the script (:6057)
     // The foe's own Tackle (99 < 100) hits; the missed Focus Blast dealt it no damage.
     expect(s.state.battlers[1]!.mon.hp).toBe(foeHpBefore)
+  })
+
+  it('consumes through Cmd_removeitem: Unburden arms when the item is used up', () => {
+    // Cmd_removeitem -> UpdateBattlerItem(battler, ITEM_NONE) (:6040-6053, :2214): Unburden's
+    // ability state goes to 1 when the item leaves, so a bare `itemId = null` would miss it.
+    const s = session(
+      { ...PLAYER_MISSING_FOCUS_BLAST(), ability: 'ABILITY_UNBURDEN' },
+      foeMon('SPECIES_MAGIKARP'),
+      fixedRng(99), // 99 >= 75 -> miss
+    )
+    // The primary ability is slot 0 in mon.abilities (findAbilitySlot, statusEffects.ts:469-478).
+    expect(s.state.battlers[0]!.mon.abilities.ability).toBe('ABILITY_UNBURDEN')
+
+    stepTurn(s, buildMoveAction(s.state, data, 0, 'MOVE_FOCUS_BLAST'), null)
+
+    expect(playerSpeedStage(s)).toBe(DEFAULT_STAT_STAGE + 2) // 8
+    expect(playerItem(s)).toBeNull()
+    expect(s.state.battlers[0]!.volatiles.abilityState[0]).toBe(1) // Unburden consumed
+    expect(s.state.blunderPolicy).toBe(false)
   })
 
   it('negative: a hit does not arm it, so nothing fires', () => {
