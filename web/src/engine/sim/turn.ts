@@ -273,6 +273,7 @@ import {
   dispatchOnStatLowered,
   isBattlerWeatherAffected,
   isSimAbilitySuppressed,
+  hasAbilityShieldItem,
   isUnnerveAbilityOnOpposingSide,
   STAT_BUFF_UPDATE_MOVE_EFFECT,
   runReactiveAbilityEffects,
@@ -1074,7 +1075,7 @@ function getUnsuppressedSlots(
 ): AbilitySlots {
   const live = (id: string | null): string | null =>
     id && !isSimAbilitySuppressed(state, battler, id, false, attackerId, false, dataContext) ? id : null
-  return {
+  const slots: AbilitySlots = {
     ability: live(battler.mon.abilities.ability),
     innates: [
       live(battler.mon.abilities.innates[0]),
@@ -1082,6 +1083,10 @@ function getUnsuppressedSlots(
       live(battler.mon.abilities.innates[2]),
     ],
   }
+  // DoesBattlerHaveAbilityShield, battle_util.c:6539-6545: IsSuppressed returns
+  // `!DoesBattlerHaveAbilityShield(battler)` for its Mold Breaker branch too, so
+  // the engine must skip Mold Breaker for a shielded holder.
+  return hasAbilityShieldItem(battler, dataContext) ? { ...slots, abilityShield: true } : slots
 }
 
 /** The living partner's unsuppressed ability slots for TestImmunityAbilities'
@@ -1101,6 +1106,30 @@ function getLivingPartnerSlots(
   const partner = state.battlers[partnerId]
   if (!partner) return null
   return getUnsuppressedSlots(state, partner, attackerId, dataContext)
+}
+
+/** TestImmunityAbilities' `targetFoes`: every living battler on the other side
+ * than the target, except the attacker (computeIsImmune scans the attacker
+ * separately). Battle_util.c:8953-8964 -- the C loops over all `gBattlersCount`
+ * and IsApplyOnFlagAppropriate (:190-198) lets an opposite-side holder count only
+ * for APPLY_ON_ANY. With an ordinary target this is the attacker's partner; when
+ * the target is the attacker's own partner it is both foes. Singles reads the
+ * out-of-range ids as dead. */
+function getTargetFoeSlots(
+  state: BattleState,
+  targetId: number,
+  attackerId: number,
+  dataContext: SimDataContext,
+): AbilitySlots[] {
+  const foes: AbilitySlots[] = []
+  for (let id = 0; id < state.battlersCount; id++) {
+    if (id === attackerId || (id & 1) === (targetId & 1)) continue
+    if (!isBattlerAlive(state, id)) continue
+    const battler = state.battlers[id]
+    if (!battler) continue
+    foes.push(getUnsuppressedSlots(state, battler, attackerId, dataContext))
+  }
+  return foes
 }
 
 /**
@@ -1200,12 +1229,13 @@ function evaluateAbilityMoveBlock(
       attackerOnTargetSide: (attackerId & 1) === (cTarget & 1),
     }
     // TestImmunityAbilities also scans the other battlers on the field
-    // (battle_util.c:8953-8964). Partners only: a fainted partner reads dead, and
-    // when the target IS the attacker's partner the same battler is not passed
-    // twice (it is already either the target or the attacker).
+    // (battle_util.c:8953-8964). The target's partner and every living battler on
+    // the target's opposite side except the attacker: with an ordinary target
+    // that is the attacker's partner, and when the target IS the attacker's
+    // partner it is both foes.
     const immunityOthers = {
       targetAlly: getLivingPartnerSlots(state, cTarget, attackerId, attackerId, deps.dataContext),
-      attackerAlly: getLivingPartnerSlots(state, attackerId, cTarget, attackerId, deps.dataContext),
+      targetFoes: getTargetFoeSlots(state, cTarget, attackerId, deps.dataContext),
     }
 
     if (computeIsImmune(targetUnsuppressedSlots, attackerUnsuppressedSlots, { ...immunityInputs, movePriority }, attackerHasMoldBreaker, immunityOthers)) {

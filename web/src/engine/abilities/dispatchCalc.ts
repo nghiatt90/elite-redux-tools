@@ -194,13 +194,20 @@ export function computeIsAbsorbed(defenderSlots: AbilitySlots, ctx: OnAbsorbCont
 }
 
 /** The other battlers on the field whose immunity abilities must be consulted:
- * the target's living partner and the attacker's living partner. `null`/absent
- * means no such battler. A battler already supplied in another position (the
- * target-as-attacker's-partner case) is the caller's job to leave out -- see
+ * the target's living partner, and every living battler on the other side than
+ * the target except the attacker (`targetFoes`). `null`/absent means no such
+ * battler. A battler already supplied in another position (the target-as-
+ * attacker's-partner case) is the caller's job to leave out -- see
  * TestImmunityAbilities' own filter below. */
 export interface ImmunityOthers {
   targetAlly?: AbilitySlots | null
-  attackerAlly?: AbilitySlots | null
+  /** Every living battler on the opposite side from the TARGET, except the
+   * attacker (which computeIsImmune scans separately). With an ordinary target
+   * this is just the attacker's partner; when the target is the attacker's own
+   * partner it is both foes. IsApplyOnFlagAppropriate
+   * (src/abilities.cc:190-198) lets an opposite-side holder count only for
+   * APPLY_ON_ANY, and Radiance is the only immunity ability with that value. */
+  targetFoes?: readonly AbilitySlots[]
 }
 
 /**
@@ -229,9 +236,9 @@ export interface ImmunityOthers {
  * by its own Mold Breaker -- IsSuppressed skips `battler == gBattlerAttacker`
  * (battle_util.c:9253-9261) -- hence NEVER_SUPPRESSED for that position.
  *
- * `others` lets a caller supply the living partners. Existing callers without it
- * still get the attacker's own Radiance (the singles fix); every damage-path
- * caller that has a double's partner slots passes them.
+ * `others` lets a caller supply the living partners and the target's foes.
+ * Existing callers without it still get the attacker's own Radiance (the singles
+ * fix); every damage-path caller that has a double's partner slots passes them.
  *
  * The attacker is one of the loop's own battlers (:8956). IsApplyOnFlagAppropriate
  * resolves it against the TARGET: when the two are on the same side (a move aimed
@@ -279,12 +286,20 @@ export function computeIsImmune(
   // target's side (it is hitting its own partner); opposite sides leave ANY only
   // (see this function's own doc). Its ability is never Mold-Breaker-suppressed.
   const attackerScope: 'ALLY' | 'ANY' = inputs.attackerOnTargetSide ? 'ALLY' : 'ANY'
-  return (
+  if (
     scan(defenderSlots, moldBreakerSuppressed, 'SELF') ||
     scan(others?.targetAlly, moldBreakerSuppressed, 'ALLY') ||
-    scan(attackerSlots, NEVER_SUPPRESSED, attackerScope) ||
-    scan(others?.attackerAlly, moldBreakerSuppressed, 'ANY')
-  )
+    scan(attackerSlots, NEVER_SUPPRESSED, attackerScope)
+  ) {
+    return true
+  }
+  // The target's foes (the attacker's partner for an ordinary target; both foes
+  // when the target is the attacker's own partner). An opposite-side holder only
+  // counts for APPLY_ON_ANY (abilities.cc:190-198).
+  for (const foeSlots of others?.targetFoes ?? []) {
+    if (scan(foeSlots, moldBreakerSuppressed, 'ANY')) return true
+  }
+  return false
 }
 
 /**

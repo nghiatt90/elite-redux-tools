@@ -165,6 +165,17 @@ export function isSimAbilitySuppressed(
   return false
 }
 
+/** DoesBattlerHaveAbilityShield's item clause, src/battle_util.c:6539-6545: the
+ * holder carries an Ability Shield and is not under Embargo. The C reads the raw
+ * hold effect (GetBattlerHoldEffect(..., FALSE)), so Klutz does not matter; only
+ * Embargo switches it off. IsSuppressed (:9253-9261) returns
+ * `!DoesBattlerHaveAbilityShield(battler)` for both of its branches, so a shielded
+ * ability survives Mold Breaker as well as Gastro Acid / Neutralizing Gas. */
+export function hasAbilityShieldItem(battler: BattlerState, dataContext: SimDataContext): boolean {
+  const item = battler.mon.itemId ? dataContext.item(battler.mon.itemId) : undefined
+  return item?.resolvedHoldEffect === 'HOLD_EFFECT_ABILITY_SHIELD' && !hasFlag(battler.statuses3, STATUS3_EMBARGO)
+}
+
 /** Sim-side BattlerHasAbility with full suppression check. */
 export function battlerHasSimAbility(
   state: BattleState,

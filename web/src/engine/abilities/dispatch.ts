@@ -13,6 +13,14 @@ import { lookupAbility } from './registry'
 export interface AbilitySlots {
   ability: string | null
   innates: [string | null, string | null, string | null]
+  /** DoesBattlerHaveAbilityShield's item clause, src/battle_util.c:6539-6545: the
+   * holder carries an Ability Shield and is not under Embargo. IsSuppressed
+   * (:9253-9261) returns `!DoesBattlerHaveAbilityShield(battler)` for BOTH its
+   * Mold Breaker and its Neutralizing Gas / Gastro Acid branches, so a shielded
+   * ability can never be suppressed by either. Callers that build slots for the
+   * damage/immunity paths set this from the holder's own item; a slot without it
+   * reads as unshielded. */
+  abilityShield?: boolean
 }
 
 function slotIds(slots: AbilitySlots): (string | null)[] {
@@ -39,7 +47,10 @@ export function forEachAbility(
     if (!id) continue
     const entry = lookupAbility(id)
     if (!entry || isUnmodelled(entry)) continue
-    if (isSuppressed(id, entry)) continue
+    // IsSuppressed returns FALSE outright for an Ability Shield holder
+    // (src/battle_util.c:9253-9261), so no suppression rule applies to this
+    // battler's abilities.
+    if (!slots.abilityShield && isSuppressed(id, entry)) continue
     if (fn(entry, id, i) === 'break') return
   }
 }
@@ -50,5 +61,8 @@ export function forEachAbility(
  * a few explicitly ignore Mold Breaker by passing `false` (e.g. Grip Pincer's wrap
  * check in CalcDefenseStat). */
 export function battlerHasAbility(slots: AbilitySlots, abilityId: string, isSuppressed: (id: string) => boolean): boolean {
-  return slotIds(slots).some((id) => id === abilityId && !isSuppressed(id))
+  // BattlerHasAbility gates every slot on IsSuppressed (src/battle_util.c:9305-9313),
+  // which returns FALSE for an Ability Shield holder (:9253-9261) -- so the holder
+  // keeps the ability against Mold Breaker exactly as forEachAbility above.
+  return slotIds(slots).some((id) => id === abilityId && (Boolean(slots.abilityShield) || !isSuppressed(id)))
 }

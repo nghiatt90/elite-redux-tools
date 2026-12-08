@@ -1195,15 +1195,17 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
           ? effectiveMovePriority(state, battlerAtk, battlerDef, moveId, resolvedType ?? 'NORMAL', deps)
           : 0
         // TestImmunityAbilities scans the other battlers too (battle_util.c:8953-8964):
-        // only living partners are supplied, and when the target IS the attacker's
-        // partner that battler is not passed twice. The side test is IsTargetingPartner's
-        // own `(battlerAtk & 1) === (battlerDef & 1)`; the :507 early return above
-        // already excludes that case, so it is always false here.
+        // the target's partner, and every living battler on the target's opposite side
+        // except the attacker. The side test is IsTargetingPartner's own
+        // `(battlerAtk & 1) === (battlerDef & 1)`; the :507 early return above already
+        // excludes that case, so the target is never the attacker's partner and the
+        // attacker's partner is the ONLY target's foe.
         const targetAllyId = battlerDef ^ 2
-        const attackerAllyId = battlerAtk ^ 2
+        const attackerPartnerId = battlerAtk ^ 2
+        const attackerPartnerSlots = attackerPartnerId !== battlerDef ? partnerImmunitySlots(state, attackerPartnerId, battlerAtk, deps) : null
         const immunityOthers = {
           targetAlly: targetAllyId !== battlerAtk ? partnerImmunitySlots(state, targetAllyId, battlerAtk, deps) : null,
-          attackerAlly: attackerAllyId !== battlerDef ? partnerImmunitySlots(state, attackerAllyId, battlerAtk, deps) : null,
+          targetFoes: attackerPartnerSlots ? [attackerPartnerSlots] : [],
         }
         if (
           computeIsImmune(

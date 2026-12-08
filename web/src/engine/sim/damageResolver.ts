@@ -41,7 +41,7 @@ import type { BridgeDeps } from './bridge'
 import { buildBattlerBattleState, buildFieldBattleState, gapsToUnmodelled } from './bridge'
 import { STATUS2_DEFENSE_CURL, STATUS4_ELECTRIFIED, STATUS4_PLASMA_FISTS, STATUS_FIELD_ION_DELUGE, STATUS_FIELD_TERRAIN_ANY, hasFlag } from './constants'
 import { isBattlerTerrainAffected } from './statusEffects'
-import { isSimAbilitySuppressed } from './statBuffs'
+import { isSimAbilitySuppressed, hasAbilityShieldItem } from './statBuffs'
 import { getBattlerBattleMoveTargetFlags } from './moveTargetFlags'
 import { getMoveTargetCount } from '../moveTargetCount'
 import { isBattlerAlive, type DamageResolution, type DamageResolveContext, type DamageResolver } from './turn'
@@ -85,10 +85,16 @@ function suppressSlots(
 ): AbilitySlots {
   const live = (id: string | null): string | null =>
     id && !isSimAbilitySuppressed(state, battler, id, false, attackerId, false, dataContext) ? id : null
-  return {
+  const suppressed: AbilitySlots = {
     ability: live(slots.ability),
     innates: [live(slots.innates[0]), live(slots.innates[1]), live(slots.innates[2])],
   }
+  // DoesBattlerHaveAbilityShield, battle_util.c:6539-6545: IsSuppressed returns
+  // `!DoesBattlerHaveAbilityShield(battler)` for its Mold Breaker branch too, so
+  // the engine must skip Mold Breaker for a shielded holder. The flag only
+  // matters while true; keep the absent case off the object so the existing
+  // callers' slot shapes are unchanged.
+  return hasAbilityShieldItem(battler, dataContext) ? { ...suppressed, abilityShield: true } : suppressed
 }
 
 export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): DamageResolver {
@@ -151,17 +157,21 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
     isBattlerAlive(state, defenderPartnerId) && defenderPartner
       ? suppressSlots(state, defenderPartner, buildBattlerBattleState(state, defenderPartnerId, roles, deps).battler.abilitySlots, attackerId, deps.dataContext)
       : null
-  // The attacker's ally feeds TestImmunityAbilities' ANY-scoped scan of the
-  // attacker's side (battle_util.c:8953-8964). Built exactly like the defender's
-  // partner above: alive only, suppression applied per holder. When the target IS
-  // the attacker's partner, that battler is already supplied as the target, so
-  // leave the slot null rather than testing the same battler twice.
-  const attackerPartnerId = attackerId ^ 2
-  const attackerPartner = state.battlers[attackerPartnerId]
-  const attackerAllyAbilitySlots =
-    attackerPartnerId !== targetId && isBattlerAlive(state, attackerPartnerId) && attackerPartner
-      ? suppressSlots(state, attackerPartner, buildBattlerBattleState(state, attackerPartnerId, roles, deps).battler.abilitySlots, attackerId, deps.dataContext)
-      : null
+  // TestImmunityAbilities scans every living battler on the other side than the
+  // TARGET, except the attacker (computeIsImmune scans the attacker separately).
+  // With an ordinary target this is the attacker's partner, as before; when the
+  // target is the attacker's own partner it is both foes, which the old
+  // attacker-partner-only field never tested (battle_util.c:8953-8964 +
+  // abilities.cc:190-198). Built like the defender's partner above: alive only,
+  // suppression applied per holder.
+  const targetFoeAbilitySlots: AbilitySlots[] = []
+  for (let id = 0; id < state.battlersCount; id++) {
+    if (id === attackerId || (id & 1) === (targetId & 1)) continue
+    if (!isBattlerAlive(state, id)) continue
+    const foe = state.battlers[id]
+    if (!foe) continue
+    targetFoeAbilitySlots.push(suppressSlots(state, foe, foe.mon.abilities, attackerId, deps.dataContext))
+  }
   const attackerBattlerState = state.battlers[attackerId]!
   const defenderBattlerState = state.battlers[targetId]!
   const attackerBattler = {
@@ -280,7 +290,7 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
       : null,
     targetCount,
     defenderAllyAbilitySlots,
-    attackerAllyAbilitySlots,
+    targetFoeAbilitySlots,
     // GetBattlerSide(attacker) == GetBattlerSide(battler) for Queenly Majesty's
     // side test (abilities.cc:2985-2986): ids 0/2 are one side, 1/3 the other.
     attackerOnTargetSide: (attackerId & 1) === (targetId & 1),

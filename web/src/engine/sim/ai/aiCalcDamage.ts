@@ -41,7 +41,7 @@ import { getMoveTargetCount } from '../../moveTargetCount'
 import { fixedDamageFor, isBattlerAlive, isFixedDamageMove } from '../turn'
 import { effectiveMovePriorityIgnoringExtraAttacks } from '../priority'
 import { hasOnPriorityAbility } from '../../abilities/dispatchPriority'
-import { isSimAbilitySuppressed } from '../statBuffs'
+import { isSimAbilitySuppressed, hasAbilityShieldItem } from '../statBuffs'
 import type { AbilitySlots } from '../../abilities/dispatch'
 
 export interface AiDamageDeps extends BridgeDeps {
@@ -78,10 +78,14 @@ function suppressSlotsForAlly(
 ): AbilitySlots {
   const live = (id: string | null): string | null =>
     id && !isSimAbilitySuppressed(state, partner, id, false, attackerId, false, dataContext) ? id : null
-  return {
+  const suppressed: AbilitySlots = {
     ability: live(slots.ability),
     innates: [live(slots.innates[0]), live(slots.innates[1]), live(slots.innates[2])],
   }
+  // DoesBattlerHaveAbilityShield, battle_util.c:6539-6545: IsSuppressed returns
+  // `!DoesBattlerHaveAbilityShield(battler)` for its Mold Breaker branch too, so
+  // the engine must skip Mold Breaker for a shielded holder.
+  return hasAbilityShieldItem(partner, dataContext) ? { ...suppressed, abilityShield: true } : suppressed
 }
 
 /** `AI_DATA->holdEffects[battler]` / `AI_GetHoldEffect(battler)`. battle_ai_main.c:216
@@ -254,22 +258,20 @@ function buildAiScenario(state: BattleState, moveId: string, attackerId: number,
           deps.dataContext,
         )
       : null
-  // The attacker's ally feeds TestImmunityAbilities' ANY-scoped scan of the
-  // attacker's side (battle_util.c:8953-8964), built exactly like the defender's
-  // partner above. Skip it when the target IS that partner: the same battler is
-  // already the target, and it must not be tested twice.
-  const attackerPartnerId = attackerId ^ 2
-  const attackerPartner = maskedState.battlers[attackerPartnerId]
-  const attackerAllyAbilitySlots =
-    attackerPartnerId !== defenderId && isBattlerAlive(maskedState, attackerPartnerId) && attackerPartner
-      ? suppressSlotsForAlly(
-          maskedState,
-          attackerPartner,
-          buildBattlerBattleState(maskedState, attackerPartnerId, roles, deps).battler.abilitySlots,
-          attackerId,
-          deps.dataContext,
-        )
-      : null
+  // TestImmunityAbilities scans every living battler on the other side than the
+  // TARGET, except the attacker (computeIsImmune scans the attacker separately).
+  // With an ordinary target this is the attacker's partner, as before; when the
+  // target is the attacker's own partner it is both foes (battle_util.c:8953-8964
+  // + abilities.cc:190-198). Built like the defender's partner above, off
+  // `maskedState`.
+  const targetFoeAbilitySlots: AbilitySlots[] = []
+  for (let id = 0; id < maskedState.battlersCount; id++) {
+    if (id === attackerId || (id & 1) === (defenderId & 1)) continue
+    if (!isBattlerAlive(maskedState, id)) continue
+    const foe = maskedState.battlers[id]
+    if (!foe) continue
+    targetFoeAbilitySlots.push(suppressSlotsForAlly(maskedState, foe, foe.mon.abilities, attackerId, deps.dataContext))
+  }
   const unmodelled = [
     ...gapsToUnmodelled(attackerBridge.gaps).map((g) => `attacker.${g}`),
     ...gapsToUnmodelled(defenderBridge.gaps).map((g) => `defender.${g}`),
@@ -345,7 +347,7 @@ function buildAiScenario(state: BattleState, moveId: string, attackerId: number,
     defenderUsedGlaiveRush: false,
     targetCount,
     defenderAllyAbilitySlots,
-    attackerAllyAbilitySlots,
+    targetFoeAbilitySlots,
     // GetBattlerSide(attacker) == GetBattlerSide(battler) for Queenly Majesty's
     // side test (abilities.cc:2985-2986): ids 0/2 are one side, 1/3 the other.
     attackerOnTargetSide: (attackerId & 1) === (defenderId & 1),
@@ -648,6 +650,14 @@ export function aiDamageRolls(
 ): AiDamageRolls | null {
   const built = buildAiScenario(state, moveId, attackerId, defenderId, deps, false)
   if (!built) return null
+  // The target's own slots here are the bridge's RAW slots (buildAiScenario does
+  // not blank them), so DoesBattlerHaveAbilityShield (battle_util.c:6539-6545) is
+  // applied explicitly: IsSuppressed (:9253-9261) returns FALSE for a shielded
+  // holder even under the attacker's Mold Breaker, which calculate.ts applies.
+  const targetBattler = state.battlers[defenderId]
+  if (targetBattler && hasAbilityShieldItem(targetBattler, deps.dataContext)) {
+    built.scenario.defender.abilitySlots = { ...built.scenario.defender.abilitySlots, abilityShield: true }
+  }
   const effect = built.move.effect
   const isFixedDamage = isFixedDamageMove(built.move.id, effect)
   // Metal Burst / Comeuppance declare power 0 but are answered by fixedDamageFor,

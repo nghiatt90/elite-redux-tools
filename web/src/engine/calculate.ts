@@ -216,12 +216,14 @@ export interface DamageCalcScenario {
    * absent means no alive partner, which is every singles scenario. Optional for the
    * same reason as targetCount. */
   defenderAllyAbilitySlots?: AbilitySlots | null
-  /** The attacker's ALIVE partner's ability slots (BATTLE_PARTNER(battlerAtk)),
-   * for TestImmunityAbilities' ALLY-scoped scan of the attacker's side: only
-   * ANY-scoped immunities apply there (battle_util.c:8953-8964 +
-   * abilities.cc:190-198). `null` or absent means no alive partner. Optional for
-   * the same reason as defenderAllyAbilitySlots. */
-  attackerAllyAbilitySlots?: AbilitySlots | null
+  /** Every living battler on the opposite side from the TARGET, except the
+   * attacker, for TestImmunityAbilities' ANY-scoped scan: only ANY-scoped
+   * immunities apply to an opposite-side holder (battle_util.c:8953-8964 +
+   * abilities.cc:190-198). With an ordinary target this is just the attacker's
+   * partner; when the target is the attacker's own partner it is both foes.
+   * `null` or absent means no such battler. Optional for the same reason as
+   * defenderAllyAbilitySlots. */
+  targetFoeAbilitySlots?: readonly AbilitySlots[] | null
   /** `GetBattlerSide(attacker) == GetBattlerSide(battler)` where `battler` is the
    * TARGET (abilities.cc:2985-2986): Queenly Majesty's side test. Only the
    * simulator can supply it (a double's ids); the standalone calculator leaves it
@@ -1338,7 +1340,7 @@ function calcInternal(
         attackerOnTargetSide: scenario.attackerOnTargetSide ?? false,
       },
       attackerHasMoldBreaker,
-      { targetAlly: scenario.defenderAllyAbilitySlots, attackerAlly: scenario.attackerAllyAbilitySlots },
+      { targetAlly: scenario.defenderAllyAbilitySlots, targetFoes: scenario.targetFoeAbilitySlots ?? undefined },
     )
   ) {
     return { dmg: -1, typeEffectiveness: 0, resolvedMoveType: moveType, ateBoost, retyped, unmodelled }
