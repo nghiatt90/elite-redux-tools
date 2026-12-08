@@ -2533,6 +2533,8 @@ GA best genome:
 
 ### Experiment 1 results on the fixed engine (ga15)
 
+**Not yet re-tested on the C engine.**
+
 Settings: commit `ff3e182`, `gaSeed` 1, P 20, G 10, 200-turn cap, tuning seeds `gameSeed(0, g)`, 80 report games on `gameSeed(10_000_000, g)`, six processes in parallel on 8 cores. All six fights: `TRAINER_SIDNEY-attack`, `TRAINER_PHOEBE-attack`, `TRAINER_GLACIA-attack`, `TRAINER_DRAKE-attack`, `TRAINER_STEVEN-attack`, and `TRAINER_GLACIA-stall`.
 
 Commits since `80ffb30` that changed non-test files under `web/src/engine/`:
@@ -2596,16 +2598,6 @@ First run (commit `a0d7d6e`, `gaSeed` 1) report wins/80 [Wilson]:
 | TRAINER_DRAKE-attack | 9/80 [0.060, 0.200] | 0/80 [0.000, 0.046] | 28/80 [0.255, 0.459] |
 | TRAINER_STEVEN-attack | 79/80 [0.933, 0.998] | 0/80 [0.000, 0.046] | 7/80 [0.043, 0.170] |
 | TRAINER_GLACIA-stall | 2/80 [0.007, 0.087] | 0/80 [0.000, 0.046] | 3/80 [0.013, 0.105] |
-
-Replay of the first run's configurations on report seeds 1-40, at the commits `87172c0`, `185313b`, `316eeeb`, `5fa08a6`, `13bae7c`, `b4e511c` and `e3cfc05` (2026-12-05). Wins out of 40 as first-run GA best / hand-tagged / expectimax. Drake and both Glacia fights were not replayed.
-
-| Fight | Wins | Commits | Cause |
-| --- | --- | --- | --- |
-| Sidney | 35/34/39 | `87172c0` | |
-| Sidney | 15/20/32 | `185313b` and later | The AI now applies the Sucker Punch penalty (`battle_ai_main.c:2072-2079`) |
-| Phoebe | 39/37/33 | `87172c0`, `185313b` | |
-| Phoebe | 31/21/6 | `316eeeb` and later | Pheromosa's Queenly Majesty blocks Mega Scyther's moves that get priority from Perfectionist or Cutthroat (`abilities.cc:2982-2992`, `battle_main.c:4278`) |
-| Steven | 40/0/3 | all seven | No change: the new run's 0/80 is the GA not finding a winning genome, not a sim or policy change |
 
 Capped report games (out of 80):
 

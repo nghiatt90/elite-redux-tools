@@ -345,6 +345,8 @@ describe.skipIf(process.env.SIM_GA !== 'render')('GA experiment 1 render', () =>
     const lines: string[] = []
     lines.push('### Experiment 1 results on the fixed engine (ga15)')
     lines.push('')
+    lines.push('**Not yet re-tested on the C engine.**')
+    lines.push('')
     lines.push(
       `Settings: commit \`${commit}\`, \`gaSeed\` 1, P ${POPULATION_SIZE}, G ${GENERATIONS}, ${MAX_TURNS}-turn cap, tuning seeds \`gameSeed(0, g)\`, ${REPORT_GAMES} report games on \`gameSeed(10_000_000, g)\`, six processes in parallel on 8 cores. All six fights: \`TRAINER_SIDNEY-attack\`, \`TRAINER_PHOEBE-attack\`, \`TRAINER_GLACIA-attack\`, \`TRAINER_DRAKE-attack\`, \`TRAINER_STEVEN-attack\`, and \`TRAINER_GLACIA-stall\`.`,
     )
@@ -406,25 +408,6 @@ describe.skipIf(process.env.SIM_GA !== 'render')('GA experiment 1 render', () =>
         `| ${key} | ${formatSummaryCell(firstData.report.gaBest)} | ${formatSummaryCell(firstData.report.handTagged)} | ${formatSummaryCell(firstData.report.expectimax)} |`,
       )
     }
-    lines.push('')
-
-    lines.push(
-      "Replay of the first run's configurations on report seeds 1-40, at the commits `87172c0`, `185313b`, `316eeeb`, `5fa08a6`, `13bae7c`, `b4e511c` and `e3cfc05` (2026-12-05). Wins out of 40 as first-run GA best / hand-tagged / expectimax. Drake and both Glacia fights were not replayed.",
-    )
-    lines.push('')
-    lines.push('| Fight | Wins | Commits | Cause |')
-    lines.push('| --- | --- | --- | --- |')
-    lines.push('| Sidney | 35/34/39 | `87172c0` | |')
-    lines.push(
-      '| Sidney | 15/20/32 | `185313b` and later | The AI now applies the Sucker Punch penalty (`battle_ai_main.c:2072-2079`) |',
-    )
-    lines.push('| Phoebe | 39/37/33 | `87172c0`, `185313b` | |')
-    lines.push(
-      "| Phoebe | 31/21/6 | `316eeeb` and later | Pheromosa's Queenly Majesty blocks Mega Scyther's moves that get priority from Perfectionist or Cutthroat (`abilities.cc:2982-2992`, `battle_main.c:4278`) |",
-    )
-    lines.push(
-      "| Steven | 40/0/3 | all seven | No change: the new run's 0/80 is the GA not finding a winning genome, not a sim or policy change |",
-    )
     lines.push('')
 
     lines.push('Capped report games (out of 80):')
