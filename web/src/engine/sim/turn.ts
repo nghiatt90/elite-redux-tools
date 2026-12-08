@@ -3041,6 +3041,11 @@ export function executeAction(
   // `spreadTail` accumulates what the single 'SPREAD_TAIL' call needs; `spreadPassSerial` / `spreadTailEndSerial` say whether
   // the action's LAST pass was one that reached move-end at all (a miss, a Protect block and a cancellation return early).
   let spreadDeferTail = false
+  // HITMARKER_OBEYS persists across the passes of a spread move: Cmd_attackcanceler sets it once
+  // (:1146) and MoveValuesCleanUp (:3761-3769) does not clear it before the next target. Set after the
+  // attacker's own ability-block checks (the :1093 MOVES_BLOCK gate runs before :1146) so a later
+  // target blocked by an immunity ability still sees obeys=true and keeps lastMove as the move.
+  let obeysMarker = false
   let spreadPassSerial = 0
   let spreadTailEndSerial = -1
   let spreadChangedItems: Map<number, string> | null = null
@@ -3427,6 +3432,37 @@ export function executeAction(
     // defender ability runs, on the attacker or on the target. 'CONFUSION' here is only the
     // self-hit: the "confused no more" and "acted through" branches return NO_CANCEL
     // (attackCanceller.ts:674 and :685).
+    // Result flags carried by the canceller script, computed before the move-end cases that read them:
+    // - POWDER (data/battle_scripts_1.s:8722) and POWDER_STATUS (:8788) set MOVE_RESULT_FAILED,
+    // - QUICK_GUARD's BattleScript_ButItFailed sets MOVE_RESULT_FAILED (:5945),
+    // - TRUANT sets only MOVE_RESULT_MISSED (battle_util.c CANCELLER_TRUANT),
+    // - BIDE has two meanings (attackCanceller.ts CANCELLER_BIDE): BattleScript_BideStoringEnergy
+    //   (:7511-7514) is a normal cancel; BattleScript_BideNoEnergyToAttack (:7540-7546) re-runs
+    //   attackcanceler (OBEYS set) and then ButItFailed, so obeys=true with moveFailed+noEffect and no
+    //   attackstring. STATUS2_BIDE is zero only after the latter.
+    const bideNoEnergy = cancelResult.cancelledBy === 'BIDE' && !hasFlag(attackerBattler.mon.status2, STATUS2_BIDE)
+    const setsFailedFlag =
+      cancelResult.cancelledBy === 'POWDER' ||
+      cancelResult.cancelledBy === 'POWDER_STATUS' ||
+      cancelResult.cancelledBy === 'QUICK_GUARD'
+    // noEffect is MOVE_RESULT_NO_EFFECT (MOVE_RESULT_FAILED | MISSED | DOESNT_AFFECT_FOE,
+    // include/constants/battle.h:389). Case 4 and the case 9/17/30 bookkeeping below read it.
+    const cancelNoEffect = setsFailedFlag || cancelResult.cancelledBy === 'TRUANT' || bideNoEnergy
+    // Case 4: MOVEEND_DANCER (:4854-4879) runs before case 5. Most canceller scripts leave
+    // gMoveResultFlags clear, so a dance move still gets copied; the confusion self-hit skips the case
+    // through its REQUIRE_NOT guard (:4856). The target is the same dispatch target case 5 uses.
+    if (cancelResult.cancelledBy !== 'CONFUSION' && targetId !== null) {
+      runMoveEndDancer(
+        state,
+        battlerId,
+        resolveMoveEndDispatchTarget(targetId, performedMove.id, deps.dataContext.move(performedMove.id)),
+        performedMove.id,
+        deps.dataContext.move(performedMove.id),
+        cancelNoEffect,
+        deps,
+        unmodelled,
+      )
+    }
     const cancelDispatch =
       cancelResult.cancelledBy === 'CONFUSION'
         ? { statChanges: [] as StatChangeOutcome[], statusApplied: null as StatusAppliedOutcome | null }
@@ -3441,23 +3477,10 @@ export function executeAction(
     // 2883-2885) walks Cmd_moveend through cases 9/17/18/21/30. OBEYS is clear for every canceller (each
     // returns before battle_script_commands.c:1146), so obeys=false: case 17 writes lastMove/lastResultingMove
     // = 0xFFFF (:4760-4767), suppresses Mirror Move (:4775) and the landed-move write, and case 9's Choice
-    // lock is gated off (:4550). Result flags come from the script each branch jumped to:
-    // - POWDER (data/battle_scripts_1.s:8722) and POWDER_STATUS (:8788) set MOVE_RESULT_FAILED and run
-    //   attackstring (:8708, :8772),
-    // - QUICK_GUARD's BattleScript_ButItFailed sets MOVE_RESULT_FAILED (:5945) with no attackstring,
-    // - TRUANT sets only MOVE_RESULT_MISSED (battle_util.c CANCELLER_TRUANT), so moveFailed is false while
-    //   noEffect is true (MOVE_RESULT_NO_EFFECT includes MISSED, include/constants/battle.h:389). Its script
-    //   ends in `moveendto MOVEEND_NEXT_TARGET` (:10678-10688), stopping before case 21 and case 30.
-    // - Every other canceller script sets neither flag.
-    // BIDE has two meanings (attackCanceller.ts CANCELLER_BIDE): BattleScript_BideStoringEnergy (:7511-7514)
-    // is a normal cancel; BattleScript_BideNoEnergyToAttack (:7540-7546) re-runs attackcanceler (OBEYS set)
-    // and then ButItFailed, so obeys=true with moveFailed+noEffect and no attackstring. STATUS2_BIDE is zero
-    // only after the latter.
-    const bideNoEnergy = cancelResult.cancelledBy === 'BIDE' && !hasFlag(attackerBattler.mon.status2, STATUS2_BIDE)
-    const setsFailedFlag =
-      cancelResult.cancelledBy === 'POWDER' ||
-      cancelResult.cancelledBy === 'POWDER_STATUS' ||
-      cancelResult.cancelledBy === 'QUICK_GUARD'
+    // lock is gated off (:4550). Result flags come from the script each branch jumped to: the POWDER,
+    // POWDER_STATUS, QUICK_GUARD, TRUANT and BIDE values are folded into cancelNoEffect above.
+    // TRUANT's script ends in `moveendto MOVEEND_NEXT_TARGET` (:10678-10688), stopping before case 21 and
+    // case 30, which is why it also passes recordLastUsedMove/clearBits false.
     runMoveEndBookkeeping({
       state,
       attackerId: battlerId,
@@ -3467,7 +3490,7 @@ export function executeAction(
       currentMoveId: performedMove.id,
       chosenMoveId: performedMove.id,
       deps,
-      noEffect: setsFailedFlag || cancelResult.cancelledBy === 'TRUANT' || bideNoEnergy,
+      noEffect: cancelNoEffect,
       moveFailed: setsFailedFlag || bideNoEnergy,
       obeys: bideNoEnergy,
       attackStringPrinted: cancelResult.cancelledBy === 'POWDER' || cancelResult.cancelledBy === 'POWDER_STATUS',
@@ -3554,10 +3577,24 @@ export function executeAction(
         cancelMultiTurnMoves(attackerBattler, state)
         attackerBattler.round.attackCancelled = true
         // :1093 is before OBEYS (:1146). A called move re-runs attackcanceler with OBEYS already set by
-        // the outer move; a top-level or extra attack has it clear.
+        // the outer move; a spread move's later target sees the marker the first pass set.
         // moveFailed/noEffect: SoundproofProtected / RadianceProtected set MOVE_RESULT_DOESNT_AFFECT_FOE
         // (data/battle_scripts_1.s:10122, :10130), DarkTypePreventsPrankster sets MOVE_RESULT_NO_EFFECT
         // (:11396), but DazzlingProtected sets none (:10134-10141).
+        // Case 4: MOVEEND_DANCER (:4854-4879) runs before case 5. A block script that sets no result flag
+        // (Dazzling) still lets a dance move be copied; the others skip it. The target is the case-5 target.
+        runMoveEndDancer(
+          state,
+          battlerId,
+          resolveMoveEndDispatchTarget(currentTargetId, currentMove.id, moveData),
+          currentMove.id,
+          moveData,
+          !block.dazzling,
+          deps,
+          unmodelled,
+        )
+        // Case 5: MOVEEND_ABILITIES (:4527-4531); the status block never had this pass before.
+        const blockDispatch = dispatchDefenderMoveEnd(currentTargetId, currentMove.id, currentChosenMoveId, moveData, [])
         runMoveEndBookkeeping({
           state,
           attackerId: battlerId,
@@ -3567,7 +3604,7 @@ export function executeAction(
           deps,
           noEffect: !block.dazzling,
           moveFailed: !block.dazzling,
-          obeys: isCalledJump,
+          obeys: isCalledJump || obeysMarker,
           fainted: [],
         })
         return {
@@ -3582,8 +3619,8 @@ export function executeAction(
           attackerDamage: null,
           cancelledBy: null,
           confusionSelfHitDamage: null,
-          statChanges: null,
-          statusApplied: null,
+          statChanges: blockDispatch.statChanges.length > 0 ? blockDispatch.statChanges : null,
+          statusApplied: blockDispatch.statusApplied,
           unmodelled,
           fainted: [],
         }
@@ -3609,6 +3646,17 @@ export function executeAction(
         cancelMultiTurnMoves(attackerBattler, state)
         attackerBattler.round.attackCancelled = true
         // Cases 0-8 still run in the C; the on-hit defender pass is case 5.
+        // Case 4: MOVEEND_DANCER (:4854-4879) runs before case 5; the block's result flags decide the copy.
+        runMoveEndDancer(
+          state,
+          battlerId,
+          resolveMoveEndDispatchTarget(currentTargetId, currentMove.id, moveData),
+          currentMove.id,
+          moveData,
+          !block.dazzling,
+          deps,
+          unmodelled,
+        )
         const blockDispatch = dispatchDefenderMoveEnd(currentTargetId, currentMove.id, currentChosenMoveId, moveData, [])
         runMoveEndBookkeeping({
           state,
@@ -3619,7 +3667,7 @@ export function executeAction(
           deps,
           noEffect: !block.dazzling,
           moveFailed: !block.dazzling,
-          obeys: isCalledJump,
+          obeys: isCalledJump || obeysMarker,
           fainted: [],
         })
         return {
@@ -3641,6 +3689,10 @@ export function executeAction(
         }
       }
     }
+
+    // Past the :1093 ability blocks, Cmd_attackcanceler sets HITMARKER_OBEYS (:1146). The marker stays set
+    // for every later target of a spread move (:3761-3769 does not clear it).
+    obeysMarker = true
 
     // Cmd_attackcanceler: Magic Coat bounce, src/battle_script_commands.c:1153-1173,
     // and BattleScript_MagicCoatBounce / BattleScript_MagicCoatBouncePrankster (data/battle_scripts_1.s:8325-8344)

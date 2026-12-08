@@ -7222,8 +7222,12 @@ export function runMoveEndBookkeeping(ctx: MoveEndBookkeepingContext): void {
     applyThroatSpray(state, attackerId, currentMoveId, deps, ctx.unmodelled ?? [], null, true)
   }
 
-  // 4. Case 30: MOVEEND_CLEAR_BITS (battle_script_commands.c:4934-4957)
+  // 4. Case 24: MOVEEND_CHARGE (battle_script_commands.c:4922-4933) -- runs before CLEAR_BITS and reads no
+  // result flag, so a cancelled, blocked or missed Electric move still spends the charge. Truant's script
+  // stops at MOVEEND_NEXT_TARGET (clearBits=false), which is right: case 24 is past that point.
+  // 5. Case 30: MOVEEND_CLEAR_BITS (battle_script_commands.c:4934-4957)
   if (ctx.clearBits ?? true) {
+    applyMoveEndCharge(state, attackerId, targetId, currentMoveId, deps, ctx.unmodelled)
     applyMoveEndClearBits(state, attackerId, targetId, currentMoveId, deps, noEffect)
   }
 }
@@ -7264,6 +7268,51 @@ export function applyMoveEndClearBits(
   }
   if (target) {
     target.turn.berryReduced = false
+  }
+}
+
+/**
+ * Case 24: MOVEEND_CHARGE (src/battle_script_commands.c:4922-4933). Clears STATUS3_CHARGED_UP after an
+ * Electric damaging move regardless of the move's result:
+ *
+ *   gBattleScripting.moveendState++;
+ *   REQUIRE_NOT(!gProcessingExtraAttacks && gRoundStructs[gBattlerAttacker].confusionSelfDmg)
+ *   GET_MOVE_TYPE(gCurrentMove, currentMoveType)
+ *   if (currentMoveType == TYPE_ELECTRIC && gBattleMoves[gCurrentMove].power
+ *       && !(gBattleMons[gBattlerAttacker].status2 & STATUS2_MULTIPLETURNS)
+ *       && GetOncePerTurnAbilityCounter(gBattlerTarget, ABILITY_ENERGIZED) <= 0)
+ *       gStatuses3[gBattlerAttacker] &= ~STATUS3_CHARGED_UP;
+ *
+ * The case never reads gMoveResultFlags, so a cancelled, blocked or missed Electric move still spends
+ * the charge. The only skip is the confusion self-hit guard above. Factored out of runMoveEnd so the
+ * shared move-end bookkeeping (cancels, blocks, misses, Protect) reaches the same code; GET_MOVE_TYPE's
+ * dynamic type is read as the declared type. `unmodelled` is optional because not every bookkeeping
+ * caller carries a gap list.
+ */
+export function applyMoveEndCharge(
+  state: BattleState,
+  attackerId: number,
+  targetId: number | null,
+  moveId: string,
+  deps: { dataContext: TurnLoopDeps['dataContext'] },
+  unmodelled?: string[],
+): void {
+  const attacker = state.battlers[attackerId]
+  // REQUIRE_NOT(!gProcessingExtraAttacks && gRoundStructs[gBattlerAttacker].confusionSelfDmg)
+  if (!state.processingExtraAttacks && attacker?.round.confusionSelfDmg) return
+  const target = targetId !== null ? state.battlers[targetId] : null
+  const moveData = deps.dataContext.move(moveId)
+  if (
+    moveData?.type === 'ELECTRIC' &&
+    moveData.power > 0 &&
+    attacker &&
+    !hasFlag(attacker.mon.status2, STATUS2_MULTIPLETURNS) &&
+    hasFlag(attacker.statuses3, STATUS3_CHARGED_UP)
+  ) {
+    if (target && battlerHasAbility(target.mon.abilities, 'ABILITY_ENERGIZED', () => false)) {
+      unmodelled?.push("MOVEEND_CHARGE's GetOncePerTurnAbilityCounter(target, ABILITY_ENERGIZED) gate (:4929) is not modelled")
+    }
+    attacker.statuses3 = clearFlag(attacker.statuses3, STATUS3_CHARGED_UP)
   }
 }
 
@@ -8167,19 +8216,9 @@ export function runMoveEnd(ctx: MoveEndContext): MoveEndOutcome {
     }
   }
 
-  // Case 24: MOVEEND_CHARGE (:4922-4933) -- GET_MOVE_TYPE's dynamic type is read as the declared type.
-  if (
-    moveData?.type === 'ELECTRIC' &&
-    moveData.power > 0 &&
-    attacker &&
-    !hasFlag(attacker.mon.status2, STATUS2_MULTIPLETURNS) &&
-    hasFlag(attacker.statuses3, STATUS3_CHARGED_UP)
-  ) {
-    if (target && battlerHasAbility(target.mon.abilities, 'ABILITY_ENERGIZED', () => false)) {
-      unmodelled.push("MOVEEND_CHARGE's GetOncePerTurnAbilityCounter(target, ABILITY_ENERGIZED) gate (:4929) is not modelled")
-    }
-    attacker.statuses3 = clearFlag(attacker.statuses3, STATUS3_CHARGED_UP)
-  }
+  // Case 24: MOVEEND_CHARGE (:4922-4933). Factored so the cancelled / blocked-move move-end path
+  // (runMoveEndBookkeeping) reaches the same case; GET_MOVE_TYPE's dynamic type is read as the declared type.
+  applyMoveEndCharge(state, attackerId, targetId, moveId, deps, unmodelled)
 
   // Case 25: MOVEEND_ABILITIES_AFTER_RECOIL (:4518-4522)
   // ABILITYEFFECT_AFTER_RECOIL (battle_util.c:4722-4732)
