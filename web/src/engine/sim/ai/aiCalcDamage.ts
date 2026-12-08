@@ -35,11 +35,12 @@ import type { BattleState, BattlerState, SimBattleMon, SimPartyMon } from '../st
 import { createBattlerState } from '../create'
 import type { BridgeDeps, CalculationRoles } from '../bridge'
 import { buildBattlerBattleState, buildFieldBattleState, gapsToUnmodelled } from '../bridge'
-import { B_SIDE_OPPONENT } from '../constants'
+import { B_SIDE_OPPONENT, STATUS4_CUTTHROAT, hasFlag } from '../constants'
 import { getBattlerBattleMoveTargetFlags } from '../moveTargetFlags'
 import { getMoveTargetCount } from '../../moveTargetCount'
 import { fixedDamageFor, isBattlerAlive, isFixedDamageMove } from '../turn'
 import { effectiveMovePriorityIgnoringExtraAttacks } from '../priority'
+import { hasOnPriorityAbility } from '../../abilities/dispatchPriority'
 import { isSimAbilitySuppressed } from '../statBuffs'
 import type { AbilitySlots } from '../../abilities/dispatch'
 
@@ -145,7 +146,7 @@ function maskBattlerMonForAi(state: BattleState, battlerId: number): SimBattleMo
  * shallow-cloned BattleState (only the named battler slots differ) so the
  * real state is never touched -- matching RestoreBattlerData's effect (the
  * original stays intact) without needing to actually restore anything. */
-function withAiMasking(state: BattleState, battlerIds: number[]): BattleState {
+export function withAiMasking(state: BattleState, battlerIds: number[]): BattleState {
   const battlers = state.battlers.slice()
   for (const id of battlerIds) {
     const battler = state.battlers[id]
@@ -366,6 +367,40 @@ function buildAiScenario(state: BattleState, moveId: string, attackerId: number,
   scenario.immunityMovePriority = effectivePriority
 
   return { move, scenario, maskedState, unmodelled }
+}
+
+/**
+ * GetMovePriority (battle_main.c:4257-4292) for AI scoring and `isAiFaster`.
+ * Resolves the move's dynamic type only when the attacker holds an `onPriority`
+ * ability or has `STATUS4_CUTTHROAT` (the only priority branches that read the
+ * resolved type); otherwise passes the declared type and skips building the
+ * damage scenario.
+ */
+export function aiMovePriority(
+  state: BattleState,
+  attackerId: number,
+  targetId: number,
+  moveId: string,
+  deps: AiDamageDeps,
+): number {
+  const move = deps.moveData(moveId)
+  if (!move) return 0
+  const attacker = state.battlers[attackerId]
+  let resolvedType = move.type ?? 'NORMAL'
+  if (attacker && (hasOnPriorityAbility(attacker.mon.abilities) || hasFlag(attacker.statuses4, STATUS4_CUTTHROAT))) {
+    const built = buildAiScenario(state, moveId, attackerId, attackerId ^ 1, deps, false)
+    if (built) {
+      resolvedType = resolveMoveType(built.scenario, resolvedType).moveType
+    }
+  }
+  return effectiveMovePriorityIgnoringExtraAttacks(
+    state,
+    attackerId,
+    targetId,
+    moveId,
+    resolvedType,
+    { dataContext: deps.dataContext, grounding: deps.grounding },
+  )
 }
 
 /**

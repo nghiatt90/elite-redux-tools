@@ -86,18 +86,7 @@
 // aiScorers.ts).
 //
 // Approximations/gaps (each named at its own call site too):
-//   - `atkPriority = GetMovePriority(battlerAtk, move, battlerDef)` (:2519) is
-//     approximated as the move's own declared priority (`move.priority`),
-//     the same simplification aiScorers.ts's `isAiFaster`/`aiTryToFaint`
-//     already document ("Higher Rank" precedent) -- ability/terrain priority
-//     modifiers (Prankster-family, Gale Wings, Grassy Glide, Natural Gift,
-//     On the Prowl) are not applied to this ONE pre-switch check. Gapped only
-//     when the move actually carries a variable-priority effect.
-//   - `IsAiFaster(AI_CHECK_SLOWER)` is exactly `!isAiFaster(...)`
-//     (AI_CHECK_FASTER) -- verified against IsAiFaster's own C body: for
-//     every one of its three branches (priority-count win/loss/tie), the
-//     AI_CHECK_SLOWER result is the bitwise negation of the AI_CHECK_FASTER
-//     result, so this is a real equivalence, not an approximation.
+//   - `IsAiFaster(AI_CHECK_SLOWER)` is `isAiFaster(..., 1)` (`battle_ai_util.c:916-952`).
 //   - `GetBattlerSecondaryDamage`/`BattlerWillFaintFromSecondaryDamage`,
 //     `IsUnnerveAbilityOnOpposingSide`, `PartyBattlerShouldAvoidHazards`,
 //     `CanTargetFaintAiWithMod`'s AI_DATA->moveLimitations term, and
@@ -234,7 +223,7 @@ import {
   MOVE_POWER_GOOD,
   isAiFaster,
 } from './aiScorers'
-import { aiCalcDamage, aiGetTypeEffectiveness as aiGetTypeEffectivenessRaw, aiHoldEffectIs, aiHoldEffectParam, holdEffectId, type AiDamageDeps } from './aiCalcDamage'
+import { aiCalcDamage, aiGetTypeEffectiveness as aiGetTypeEffectivenessRaw, aiHoldEffectIs, aiHoldEffectParam, aiMovePriority, holdEffectId, type AiDamageDeps } from './aiCalcDamage'
 import { shouldSwitch } from './aiShouldSwitch'
 import { countUsablePartyMons } from './aiPipeline'
 import { aiCheckBadMove } from './aiCheckBadMove'
@@ -759,10 +748,7 @@ function increaseStatUpScore(state: BattleState, battlerAtk: number, battlerDef:
       break
     }
     case STAT_SPEED:
-      // `IsAiFaster(AI_CHECK_SLOWER)` -- "is the target faster" -- is exactly
-      // `!isAiFaster(AI_CHECK_FASTER)` (see this module's header equivalence
-      // note).
-      if (!isAiFaster(state, battlerAtk, battlerDef, moveId, deps)) {
+      if (isAiFaster(state, battlerAtk, battlerDef, moveId, deps, 1)) {
         if (attacker.mon.statStages[STAT_SPEED] < 8) score += 2
         else if (attacker.mon.statStages[STAT_SPEED] < 10) score++
       }
@@ -1497,9 +1483,8 @@ export function aiCheckViability(state: BattleState, battlerAtk: number, battler
   const effResult = aiGetMoveEffectiveness(state, moveId, battlerAtk, battlerDef, deps)
   unmodelled.push(...effResult.unmodelled)
   const effectiveness = effResult.effectiveness
-  // :2519 -- GetMovePriority approximated by the move's own declared priority
-  // (see this module's header gap note).
-  const atkPriority = move?.priority ?? 0
+  // :2519 -- GetMovePriority (stored in u8 atkPriority).
+  const atkPriority = aiMovePriority(state, battlerAtk, battlerDef, moveId, deps)
   const predictedMoveId = defender.lastMove // :2521 -- real data, see header.
   const atkHpPercent = getHealthPercentage(state, battlerAtk)
   const defHpPercent = getHealthPercentage(state, battlerDef)
@@ -1523,7 +1508,7 @@ export function aiCheckViability(state: BattleState, battlerAtk: number, battler
     const canFaint = canTargetFaintAi(state, battlerAtk, battlerDef, deps)
     unmodelled.push(...canFaint.unmodelled)
     if (canFaint.canFaint && getWhoStrikesFirst(state, battlerAtk, battlerDef, [null, null, null, null], true, deps.turnOrder, deps.statStageRatios) === 1) {
-      if (atkPriority > 0) score++
+      if (atkPriority !== 0) score++
       else score--
     }
   }
@@ -1797,11 +1782,7 @@ function applyMoveEffectSwitch(
 
     case 'EFFECT_SPEED_UP':
     case 'EFFECT_SPEED_UP_2':
-      // `IsAiFaster(AI_CHECK_SLOWER)` -- "is the TARGET faster" -- is exactly
-      // `!isAiFaster(AI_CHECK_FASTER)` (see this module's header equivalence
-      // note). The C's true branch (target faster) is the bonus-check branch;
-      // its else (AI faster or tied) is the flat -3.
-      if (!isAiFaster(state, battlerAtk, battlerDef, moveId, deps)) {
+      if (isAiFaster(state, battlerAtk, battlerDef, moveId, deps, 1)) {
         if (!aiRandLessThan(state, 70) && compareStatLessThan(state, deps, attacker, STAT_SPEED, MAX_STAT_STAGE)) {
           // RNG line :2682.
           score += 3
@@ -2314,7 +2295,7 @@ function applyMoveEffectSwitch(
       break
 
     case 'EFFECT_SPEED_UP_HIT':
-      if (selfAbility(state, deps, attacker, 'ABILITY_SERENE_GRACE') && !defAbility(state, deps, defender, 'ABILITY_CONTRARY', atkMoldBreaker) && !isAiFaster(state, battlerAtk, battlerDef, moveId, deps)) {
+      if (selfAbility(state, deps, attacker, 'ABILITY_SERENE_GRACE') && !defAbility(state, deps, defender, 'ABILITY_CONTRARY', atkMoldBreaker) && isAiFaster(state, battlerAtk, battlerDef, moveId, deps, 1)) {
         score += 3
       }
       break

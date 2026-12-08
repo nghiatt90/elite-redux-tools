@@ -65,7 +65,7 @@ import { WEATHER_STRONG_WINDS, hasFlag } from '../constants'
 import { weatherHasEffect } from '../fieldEndTurn'
 import { moveEnumId } from '../moveEnumIds'
 import { defAbility, selfAbility } from './aiAbilityHelpers'
-import { aiCalcDamage, aiGetTypeEffectiveness as aiGetTypeEffectivenessRaw, aiHoldEffectIs, isBattlerAIControlled, type AiDamageDeps } from './aiCalcDamage'
+import { aiCalcDamage, aiGetTypeEffectiveness as aiGetTypeEffectivenessRaw, aiHoldEffectIs, aiMovePriority, isBattlerAIControlled, withAiMasking, type AiDamageDeps } from './aiCalcDamage'
 import { computeMoveLimitations } from './aiMoveLimitations'
 
 // ---------------------------------------------------------------------------
@@ -450,32 +450,39 @@ export function getMoveDamageResult(state: BattleState, battlerAtk: number, batt
 }
 
 /**
- * IsAiFaster, battle_ai_util.c:916-952 -- restricted to the `battler ===
- * AI_IS_FASTER` (0) case, the only one this batch's callers (AI_TryToFaint)
- * ever pass. Priority is read as the move's OWN DECLARED value
- * (`deps.moveData(id)?.priority`), not the full ability-adjusted
- * `GetMovePriority` -- the SAME simplification `calculate.ts`'s own `priority`
- * field doc already establishes for Higher Rank's identical `GetMovePriority(...)
- * > 0`-shaped check ("ability-adjusted priority (Prankster etc.) isn't
- * modelled, just the move's own declared value"), not a new approximation
- * invented for this batch.
+ * IsAiFaster, battle_ai_util.c:916-952. `check` is `AI_CHECK_FASTER` (0) or
+ * `AI_CHECK_SLOWER` (1) (include/battle_ai_util.h:7-8).
+ *
+ * Uses `aiMovePriority` (effective `GetMovePriority`) and masks the target
+ * with `withAiMasking` (`SetBattlerData` at :520-543) so unused player moves
+ * and unrevealed items are hidden. In the target-move loop (:927), the C passes
+ * `battler` (`check`, 0 or 1) as the third argument to `GetMovePriority` instead
+ * of `sBattler_AI`; ported as-is.
  */
-export function isAiFaster(state: BattleState, aiBattlerId: number, targetBattlerId: number, aiMoveId: string, deps: AiDamageDeps): boolean {
-  const prioAi = deps.moveData(aiMoveId)?.priority ?? 0
+export function isAiFaster(
+  state: BattleState,
+  aiBattlerId: number,
+  targetBattlerId: number,
+  aiMoveId: string,
+  deps: AiDamageDeps,
+  check: 0 | 1 = 0,
+): boolean {
+  const prioAi = aiMovePriority(state, aiBattlerId, targetBattlerId, aiMoveId, deps)
   let fasterAi = 0
   let fasterPlayer = 0
-  const target = state.battlers[targetBattlerId]
+  const maskedState = withAiMasking(state, [targetBattlerId])
+  const target = maskedState.battlers[targetBattlerId]
   if (target) {
     for (const moveId of target.mon.moves) {
       if (!moveId) continue
-      const prioPlayer = deps.moveData(moveId)?.priority ?? 0
+      const prioPlayer = aiMovePriority(maskedState, targetBattlerId, check, moveId, deps)
       if (prioAi > prioPlayer) fasterAi++
       else if (prioPlayer > prioAi) fasterPlayer++
     }
   }
-  if (fasterAi > fasterPlayer) return true
-  if (fasterAi < fasterPlayer) return false
-  return getWhoStrikesFirst(state, aiBattlerId, targetBattlerId, [null, null, null, null], true, deps.turnOrder, deps.statStageRatios) === 0
+  if (fasterAi > fasterPlayer) return check === 0
+  if (fasterAi < fasterPlayer) return check === 1
+  return getWhoStrikesFirst(state, aiBattlerId, targetBattlerId, [null, null, null, null], true, deps.turnOrder, deps.statStageRatios) === check
 }
 
 // ---------------------------------------------------------------------------
@@ -485,12 +492,12 @@ export function isAiFaster(state: BattleState, aiBattlerId: number, targetBattle
 /**
  * AI_TryToFaint, battle_ai_main.c:2165-2213.
  *
- * `GetMovePriority(battlerAtk, move, battlerDef) > 0` (:2172) uses the move's
- * own declared priority, the same Higher-Rank-precedent simplification
- * `isAiFaster` above documents. `GetWhoStrikesFirst(battlerAtk, battlerDef,
- * TRUE)` (:2172) is `getWhoStrikesFirst` with `ignoreChosenMoves=true` and no
- * real actions, matching aiSwitching.ts's `isTruantMonVulnerable` precedent for
- * the same C call shape.
+ * `GetMovePriority(battlerAtk, move, battlerDef) > 0` (:2172) uses
+ * `aiMovePriority` (effective `GetMovePriority`, `s8 > 0`).
+ * `GetWhoStrikesFirst(battlerAtk, battlerDef, TRUE)` (:2172) is
+ * `getWhoStrikesFirst` with `ignoreChosenMoves=true` and no real actions,
+ * matching aiSwitching.ts's `isTruantMonVulnerable` precedent for the same C
+ * call shape.
  */
 export function aiTryToFaint(state: BattleState, battlerAtk: number, battlerDef: number, moveId: string, moveIndex: number, score: number, deps: AiDamageDeps): { score: number; unmodelled: string[] } {
   const unmodelled: string[] = []
@@ -504,7 +511,7 @@ export function aiTryToFaint(state: BattleState, battlerAtk: number, battlerDef:
 
   if (faintCheck.faints && move.effect !== 'EFFECT_EXPLOSION') {
     const strikesFirst = getWhoStrikesFirst(state, battlerAtk, battlerDef, [null, null, null, null], true, deps.turnOrder, deps.statStageRatios)
-    const priority = move.priority ?? 0
+    const priority = aiMovePriority(state, battlerAtk, battlerDef, moveId, deps)
     if (strikesFirst === 0 || priority > 0) score += 4
     else score += 2
   } else {

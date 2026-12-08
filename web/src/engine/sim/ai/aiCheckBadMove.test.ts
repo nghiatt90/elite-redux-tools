@@ -748,11 +748,14 @@ describe('cycle17 (part 2) -- case-by-case coverage', () => {
     expect(r.score).toBe(98)
   })
 
-  it('EFFECT_VITAL_THROW is gapped (AI_CHECK_FASTER has no port) and never penalised (no real move carries this effect -- exercised via a synthetic move)', () => {
-    const s = state()
-    const r = aiCheckBadMove(s, 0, 1, 'MOVE_SYNTHETIC_EFFECT', 100, depsWithSyntheticEffect('EFFECT_VITAL_THROW'))
-    expect(r.score).toBe(100)
-    expect(r.unmodelled.some((u) => u.includes('AI_CHECK_FASTER'))).toBe(true)
+  it('EFFECT_VITAL_THROW: -1 when isAiFaster and attacker HP < 40% (no real move carries this effect -- exercised via a synthetic move)', () => {
+    const lowHpFaster = state({ hp: 30, maxHp: 100, rawStats: { atk: 100, def: 90, spatk: 80, spdef: 85, spe: 200 } }, { rawStats: { atk: 100, def: 90, spatk: 80, spdef: 85, spe: 10 } })
+    const r = aiCheckBadMove(lowHpFaster, 0, 1, 'MOVE_SYNTHETIC_EFFECT', 100, depsWithSyntheticEffect('EFFECT_VITAL_THROW'))
+    expect(r.score).toBe(99)
+    expect(r.unmodelled.some((u) => u.includes('AI_CHECK_FASTER'))).toBe(false)
+
+    const highHp = state()
+    expect(aiCheckBadMove(highHp, 0, 1, 'MOVE_SYNTHETIC_EFFECT', 100, depsWithSyntheticEffect('EFFECT_VITAL_THROW')).score).toBe(100)
   })
 
   it('EFFECT_FLAIL: -4 when the attacker is above 50% HP', () => {

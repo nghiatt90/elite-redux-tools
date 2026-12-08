@@ -229,9 +229,9 @@ import { buildAccuracyInputs } from '../accuracyBridge'
 import { getTotalAccuracy, SUPER_EFFECTIVE_MULTIPLIER } from '../accuracy'
 import { getSingleUseAbilityCounter } from '../switchInAbility'
 import { SHIELDS_DOWN_PROTECTED_SPECIES } from '../statusEffects'
-import { aiGetMoveEffectiveness, canIndexMoveFaintTarget, canTargetFaintAi, getHealthPercentage, getRecoilFraction, isTargetingPartner } from './aiScorers'
+import { aiGetMoveEffectiveness, canIndexMoveFaintTarget, canTargetFaintAi, getHealthPercentage, getRecoilFraction, isAiFaster, isTargetingPartner } from './aiScorers'
 import { isAbilityPreventingEscape, countUsablePartyMons, isBattlerAlive } from './aiPipeline'
-import { aiCalcDamage, aiGetTypeEffectiveness as aiGetTypeEffectivenessRaw, aiHoldEffectIs, aiHoldEffectParam, holdEffectId, isBattlerAIControlled, type AiDamageDeps } from './aiCalcDamage'
+import { aiCalcDamage, aiGetTypeEffectiveness as aiGetTypeEffectivenessRaw, aiHoldEffectIs, aiHoldEffectParam, aiMovePriority, holdEffectId, isBattlerAIControlled, type AiDamageDeps } from './aiCalcDamage'
 import { AI_FLAG_NEGATE_UNAWARE, AI_FLAG_WILL_SUICIDE } from './aiFlags'
 import { isBattlerGrounded } from '../grounding'
 import { idiv } from '../../fixed'
@@ -1405,7 +1405,7 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
     if (hasFlag(state.field.statuses, STATUS_FIELD_MISTY_TERRAIN) && (isNonVolatileStatusMoveEffect(effect) || effect === 'EFFECT_SWAGGER' || effect === 'EFFECT_FLATTER' || effect === 'EFFECT_TEETER_DANCE')) {
       return { score: score - 20, unmodelled } // IsConfusionMoveEffect transcribed inline
     }
-    if (hasFlag(state.field.statuses, STATUS_FIELD_PSYCHIC_TERRAIN) && (move?.priority ?? 0) > 0 && move?.target !== 'USER') return { score: score - 20, unmodelled }
+    if (hasFlag(state.field.statuses, STATUS_FIELD_PSYCHIC_TERRAIN) && aiMovePriority(state, battlerAtk, battlerDef, moveId, deps) !== 0 && move?.target !== 'USER') return { score: score - 20, unmodelled }
   } // end !moveTargetsUser(move)
 
   // :770-794 -- any-target checks.
@@ -2890,7 +2890,7 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       break
     }
     case 'EFFECT_VITAL_THROW':
-      unmodelled.push("AI_CheckBadMove: IsAiFaster(AI_CHECK_FASTER) is a distinct enum branch aiScorers.ts's own isAiFaster does not implement (that one is restricted to the AI_IS_FASTER case, per its own doc); treated as false, so this -1 penalty never applies")
+      if (isAiFaster(state, battlerAtk, battlerDef, moveId, deps) && getHealthPercentage(state, battlerAtk) < 40) score--
       break
     case 'EFFECT_FLAIL':
       if (

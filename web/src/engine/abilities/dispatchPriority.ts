@@ -92,3 +92,17 @@ export function computeAbilityPriorityBonus(inputs: PriorityDispatchInputs): num
   })
   return total
 }
+
+/** Fast check for whether any of the holder's ability slots defines an
+ * `onPriority` hook (used by `aiMovePriority` to skip building a damage
+ * scenario when the move's resolved type cannot affect priority). */
+export function hasOnPriorityAbility(slots: AbilitySlots): boolean {
+  let found = false
+  forEachAbility(slots, NEVER_SUPPRESSED, (impl) => {
+    if (impl.onPriority) {
+      found = true
+      return 'break'
+    }
+  })
+  return found
+}

@@ -4817,8 +4817,14 @@ export function executeAction(
       // Fails if target has already acted or target's chosen move priority is not > 0.
       const targetMovePos = state.chosenMovePositions[currentTargetId] ?? 0
       const targetMoveId = targetBattlerPre?.mon.moves[targetMovePos]
-      const targetMoveData = targetMoveId ? deps.dataContext.move(targetMoveId) : null
-      const targetPriority = targetMoveData?.priority ?? 0
+      const targetPriority = targetMoveId
+        ? getMovePriority(
+            state,
+            currentTargetId,
+            buildMoveView(targetMoveId, deps, state, currentTargetId, targetBattlerPre?.mon.itemId ?? null),
+            state.moveTarget[currentTargetId] ?? battlerId,
+          )
+        : 0
       if (targetHasActedThisTurn || targetPriority <= 0) {
         performPpDeduct()
         runMoveEndBookkeeping({
