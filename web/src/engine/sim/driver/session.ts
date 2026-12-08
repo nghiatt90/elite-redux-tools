@@ -709,7 +709,10 @@ export function stepTurn(
       state.battlers[2].mon.hp > 0 &&
       slotActions?.[2] === undefined
     ) {
-      const aiResult = chooseAiAction(state, 2, session.chooseAiDeps)
+      // Battler 0 chooses before battler 2 (battle_main.c:3629), so its move is
+      // already in gChosenMoveByBattler[0] (read at battle_util.c:4981): the
+      // partner must not pick a second sleep move this turn (ga9e).
+      const aiResult = chooseAiAction(state, 2, session.chooseAiDeps, playerAction)
       partnerAction = aiResult.action
       unmodelled.push(...aiResult.unmodelled)
     }

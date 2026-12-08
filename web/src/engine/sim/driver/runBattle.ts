@@ -227,7 +227,10 @@ export function runBattle(options: RunBattleOptions): BattleRunResult {
         if (!isAbsent2 && !isFaintedNoReserve2) {
           if (hasFlag(state.battleTypeFlags, BATTLE_TYPE_INGAME_PARTNER)) {
             if (state.battlers[2] && state.battlers[2].mon.hp > 0) {
-              const aiResult = chooseAiAction(state, 2, session.chooseAiDeps)
+              // Battler 0 chooses before battler 2 (battle_main.c:3629), so its move is
+              // already in gChosenMoveByBattler[0] (read at battle_util.c:4981): the
+              // partner must not pick a second sleep move this turn (ga9e).
+              const aiResult = chooseAiAction(state, 2, session.chooseAiDeps, playerAction)
               action2 = aiResult.action
               turnUnmodelled.push(...aiResult.unmodelled)
             }
