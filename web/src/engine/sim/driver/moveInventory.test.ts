@@ -115,8 +115,12 @@ const DISTINCT_SCRIPTS = 322
  *
  * Cycle ga7f: 228 -> 227. `cyclega7fRadianceShield.test.ts` runs `MOVE_BRUTAL_SWING`
  * through the turn loop, so its effect-less pair leaves unported and registered-but-untested.
+ *
+ * Cycle 150ibckb: 226 -> 222. `cycle150ibckbFizzleAbsorbType.test.ts` runs
+ * `MOVE_MUDDY_WATER` and asserts its accuracy drop, so its `MOVE_EFFECT_ACC_MINUS_1`
+ * secondary pairs become test-backed.
  */
-export const UNPORTED_PAIR_COUNT = 226
+export const UNPORTED_PAIR_COUNT = 222
 
 /**
  * Pinned today -- this number should only go DOWN. Cycle 151b rework 2: 124 -> 1315. The
@@ -158,8 +162,12 @@ export const UNPORTED_PAIR_COUNT = 226
  * Cycle ga7f: 107 -> 106 (the same pair also leaves unported, 227 -> 226).
  * `cyclega7fRadianceShield.test.ts` runs `MOVE_BRUTAL_SWING` through the turn loop, so
  * its effect-less pair becomes test-backed.
+ *
+ * Cycle 150ibckb: 106 -> 102 (the same four pairs also leave unported, 226 -> 222).
+ * `cycle150ibckbFizzleAbsorbType.test.ts` runs `MOVE_MUDDY_WATER` and asserts its accuracy
+ * drop, so the `MOVE_EFFECT_ACC_MINUS_1` secondary pairs become test-backed.
  */
-export const REGISTERED_UNTESTED_PAIR_COUNT = 106
+export const REGISTERED_UNTESTED_PAIR_COUNT = 102
 
 /** Pinned today at 0 -- this number should only go DOWN. */
 export const UNCLASSIFIED_PAIR_COUNT = 0

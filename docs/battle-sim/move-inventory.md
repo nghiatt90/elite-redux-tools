@@ -106,10 +106,10 @@ line in `pipeline/.upstream/eliteredux-source/src/battle_script_commands.c` (`--
 | Unit kind | Defined | Ported | Registered, untested | Unported | Unclassified | Allowlisted |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `move-effect` | 888 | 880 | 2 | 2 | 0 | 6 |
-| `secondary-effect` | 314 | 299 | 15 | 15 | 0 | 0 |
+| `secondary-effect` | 314 | 303 | 11 | 11 | 0 | 0 |
 | `legacy-script` | 600 | 464 | 10 | 130 | 0 | 6 |
 | `effect-less` | 143 | 64 | 79 | 79 | 0 | 0 |
-| **total** | **1945** | **1707** | **106** | **226** | **0** | **12** |
+| **total** | **1945** | **1711** | **102** | **222** | **0** | **12** |
 
 Unported includes registered-but-untested. C/script locations cited: 378.
 
@@ -133,7 +133,6 @@ One line per unit. Move count is the number of distinct moves carrying the unit 
 15, collapsed past that); trainer counts are **elite-tier only** -- the number of trainers whose elite party
 has at least one of the group's moves (first 8 ids listed). Trainer ids are sorted.
 
-- `MOVE_EFFECT_ACC_MINUS_1` (registered, untested): 4 moves: `MOVE_MUDDY_WATER`, `MOVE_OCTAZOOKA`, `MOVE_POCKET_SAND`, `MOVE_PRISM_BLAST`; pipeline/.upstream/er-config/MoveEffect.proto:40; 35 elite-tier trainers (first 8): `MAY_MUDKIP_METEOR_FALLS`, `MAY_TORCHIC_METEOR_FALLS`, `MAY_TREECKO_METEOR_FALLS`, `TRAINER_ACE_TRAINER_VIOLET`, `TRAINER_ANDREA`, `TRAINER_BRAWLY_5`, `TRAINER_BRENDAN_LILYCOVE_MUDKIP`, `TRAINER_BRENDAN_LILYCOVE_TORCHIC`
 - `MOVE_EFFECT_DEF_PLUS_1` (registered, untested): 2 moves: `MOVE_PSYSHIELD_BASH`, `MOVE_STEEL_WING`; pipeline/.upstream/er-config/MoveEffect.proto:29; 17 elite-tier trainers (first 8): `TRAINER_AIDAN`, `TRAINER_ALANNAH`, `TRAINER_CHASE`, `TRAINER_CLIFFORD`, `TRAINER_DYLAN_1`, `TRAINER_ISOBEL`, `TRAINER_KAYLA`, `TRAINER_MAURA`
 - `MOVE_EFFECT_SP_ATK_MINUS_2` (registered, untested): 6 moves: `MOVE_DRACO_METEOR`, `MOVE_FLEUR_CANNON`, `MOVE_LEAF_STORM`, `MOVE_OVERHEAT`, `MOVE_PSYCHO_BOOST`, `MOVE_RAGING_SOULS`; pipeline/.upstream/er-config/MoveEffect.proto:62; 100 elite-tier trainers (first 8): `TRAINER_ACE_TRAINER_ANABELLE`, `TRAINER_ACE_TRAINER_ASHLEY`, `TRAINER_ALBERT`, `TRAINER_ANDREA`, `TRAINER_ATSUSHI`, `TRAINER_BRIANNA`, `TRAINER_CALVIN_2`, `TRAINER_CALVIN_3`
 - `MOVE_EFFECT_SP_DEF_MINUS_2` (registered, untested): 3 moves: `MOVE_ACID_SPRAY`, `MOVE_LUMINA_CRASH`, `MOVE_SEED_FLARE`; pipeline/.upstream/er-config/MoveEffect.proto:63; 21 elite-tier trainers (first 8): `TRAINER_ANGELINA`, `TRAINER_BRENDAN_LILYCOVE_MUDKIP`, `TRAINER_BRENDAN_LILYCOVE_TORCHIC`, `TRAINER_BRENDAN_LILYCOVE_TREECKO`, `TRAINER_CHESTER`, `TRAINER_GRUNT_AQUA_HIDEOUT_3`, `TRAINER_GRUNT_MAGMA_HIDEOUT_3`, `TRAINER_GRUNT_MUSEUM_1`

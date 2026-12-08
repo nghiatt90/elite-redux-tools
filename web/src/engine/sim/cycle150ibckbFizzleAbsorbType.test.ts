@@ -21,7 +21,7 @@
 // misses (1 % 24 !== 0). Numbers come from data/v2.65beta/species.json and moves.json.
 import { describe, expect, it } from 'vitest'
 
-import { MOVE_UNSET, WEATHER_SUN_PRIMAL } from './constants'
+import { DEFAULT_STAT_STAGE, MOVE_UNSET, STAT_ACC, WEATHER_SUN_PRIMAL } from './constants'
 import { buildPlayerParty } from './driver/buildParty'
 import { loadSimData, type TrainerData, type TrainerMonData } from './driver/loadSimData'
 import { buildMoveAction, createSession, stepTurn, type BattleSession } from './driver/session'
@@ -145,6 +145,9 @@ describe('cycle 150ibckb - a fizzled two-type move tests the canceller type', ()
     expect(act.targetDamage!).toBeGreaterThan(0)
     expect(s.state.battlers[1]!.mon.hp).toBeLessThan(hpBefore)
     expect(s.state.battlers[0]!.lastMove).toBe('MOVE_MUDDY_WATER')
+    // data/v2.65beta/moves.json gives MOVE_MUDDY_WATER effectChance 30; fixedRng(1) rolls
+    // 1 % 100 = 1, inside the chance, so the MOVE_EFFECT_ACC_MINUS_1 secondary resolves.
+    expect(s.state.battlers[1]!.mon.statStages[STAT_ACC]).toBe(DEFAULT_STAT_STAGE - 1)
   })
 
   it('negative: Muddy Water without primal weather into Earth Eater deals damage', () => {
