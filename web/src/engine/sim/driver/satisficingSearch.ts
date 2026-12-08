@@ -81,8 +81,6 @@ export interface SearchUnitArgs {
   /** Injected neighbour generation, so tests need no species data. */
   generate?: (team: Team) => Team[]
   unitCap?: number
-  /** Passed through to `sampleWinProbability`. */
-  sampler?: { level?: number; batch?: number; maxLooks?: number }
   onProgress?: (message: string) => void
 }
 
@@ -140,7 +138,7 @@ export async function searchUnit(args: SearchUnitArgs): Promise<UnitSearchResult
 
   // (b) The starting build is fixed before any game of this unit, so it is sampled directly on
   // report seeds (decision 5's starting-build exception).
-  const startReport = await sampleWinProbability(runner(args.start), 'report', args.sampler)
+  const startReport = await sampleWinProbability(runner(args.start), 'report')
   reportGames += startReport.n
   if (startReport.verdict === 'won') {
     return {
@@ -163,7 +161,7 @@ export async function searchUnit(args: SearchUnitArgs): Promise<UnitSearchResult
     const rescored = ranked.slice(0, RESCORE_CANDIDATES)
     for (const entry of rescored) {
       if (entry.report) continue
-      const report = await sampleWinProbability(runner(entry.record.team), 'report', args.sampler)
+      const report = await sampleWinProbability(runner(entry.record.team), 'report')
       reportGames += report.n
       entry.report = report
       entry.record.reportVerdict = report.verdict
@@ -215,7 +213,7 @@ export async function searchUnit(args: SearchUnitArgs): Promise<UnitSearchResult
 
     for (const { record } of finalists) {
       if (tuningGames >= cap) return finish('cap')
-      const tune = await sampleWinProbability(runner(record.team), 'tuning', args.sampler)
+      const tune = await sampleWinProbability(runner(record.team), 'tuning')
       tuningGames += tune.n
       record.tuneVerdict = tune.verdict
       record.tuneWins = tune.wins
@@ -224,7 +222,7 @@ export async function searchUnit(args: SearchUnitArgs): Promise<UnitSearchResult
       sampled.push(entry)
       if (tune.verdict !== 'won') continue
       confirmations++
-      const report = await sampleWinProbability(runner(record.team), 'report', args.sampler)
+      const report = await sampleWinProbability(runner(record.team), 'report')
       reportGames += report.n
       entry.report = report
       record.reportVerdict = report.verdict

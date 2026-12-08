@@ -111,26 +111,24 @@ export interface SampledWinProbability extends WinProbability {
 }
 
 /** Sequential sampler: look after every batch, stop at the first decisive interval
- * (decision 4). A run that is never decisive returns `uncertain` after `maxLooks`. */
+ * (decision 4). A run that is never decisive returns `uncertain` after `MAX_LOOKS`.
+ * The batch size and look count are fixed, so look `b` always covers exactly the seeds
+ * `BATCH_GAMES * b + 1 .. BATCH_GAMES * (b + 1)` and no two looks share a game. */
 export async function sampleWinProbability(
   run: BatchRunner,
   purpose: SeedPurpose,
-  options?: { level?: number; batch?: number; maxLooks?: number },
 ): Promise<SampledWinProbability> {
-  const level = options?.level ?? PER_LOOK_LEVEL
-  const batch = options?.batch ?? BATCH_GAMES
-  const maxLooks = options?.maxLooks ?? MAX_LOOKS
   let wins = 0
   let n = 0
   let last: WinProbability | undefined
-  for (let look = 0; look < maxLooks; look++) {
-    wins += await run(batchSeedOffset(purpose, look), batch)
-    n = batch * (look + 1)
-    last = winProbability(wins, n, level)
+  for (let look = 0; look < MAX_LOOKS; look++) {
+    wins += await run(batchSeedOffset(purpose, look), BATCH_GAMES)
+    n = BATCH_GAMES * (look + 1)
+    last = winProbability(wins, n, PER_LOOK_LEVEL)
     const verdict = verdictOf(last)
     if (verdict !== undefined) return { ...last, verdict, looks: look + 1 }
   }
-  return { ...last!, verdict: 'uncertain', looks: maxLooks }
+  return { ...last!, verdict: 'uncertain', looks: MAX_LOOKS }
 }
 
 /** Wins a `Fitness` recorded, for feeding a sampler. */

@@ -15,6 +15,7 @@ import { loadSimData } from './driver/loadSimData'
 import { scoreChain, scoreTeam, type Team } from './driver/solver'
 import {
   BATCH_GAMES,
+  MAX_LOOKS,
   SEED_OFFSET,
   battleSeed,
   batchSeedOffset,
@@ -275,5 +276,33 @@ describe('cycle d4-1: winProbability', () => {
     // `seedOffset + g` reached 1001 at g = 1001, the chain's stage-1 seed for game 1.
     expect(overlap([1, 2], [2, 3])).toEqual([2])
     expect(overlap([1001], [1001])).toEqual([1001])
+  })
+
+  it('10. an undecided run covers games 1 to 400 exactly once over the ten looks', async () => {
+    const calls: Array<{ seedOffset: number; games: number }> = []
+    // 24 wins of 40 stays undecided at every look, so the sampler walks all ten batches.
+    const run = async (seedOffset: number, games: number): Promise<number> => {
+      calls.push({ seedOffset, games })
+      return 24
+    }
+
+    const result = await sampleWinProbability(run, 'tuning')
+    expect(result.verdict).toBe('uncertain')
+    expect(result.looks).toBe(MAX_LOOKS)
+    expect(calls).toHaveLength(MAX_LOOKS)
+
+    // Look `b`'s batch runs the games `seedOffset / 1000 + 1 .. + 40`; across the ten looks the
+    // flattened list is 1..400 in order with no repeat.
+    const games = calls.flatMap(({ seedOffset, games: n }) =>
+      Array.from({ length: n }, (_, i) => seedOffset / 1000 + i + 1),
+    )
+    expect(games).toEqual(Array.from({ length: MAX_LOOKS * BATCH_GAMES }, (_, i) => i + 1))
+    expect(new Set(games).size).toBe(games.length)
+
+    calls.forEach(({ seedOffset, games: n }, look) => {
+      expect(n).toBe(BATCH_GAMES)
+      expect(seedOffset / 1000 + 1).toBe(look * BATCH_GAMES + 1)
+      expect(seedOffset / 1000 + n).toBe((look + 1) * BATCH_GAMES)
+    })
   })
 })
