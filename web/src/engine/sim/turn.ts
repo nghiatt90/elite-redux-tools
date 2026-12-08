@@ -1304,6 +1304,7 @@ export function getStatusMoveAbsorbingAbility(
   targetId: number,
   moveId: string,
   deps: StatusBlockDeps,
+  moveTypeOverride?: string,
 ): string | null {
   const attackerBattler = state.battlers[attackerId]
   const targetBattler = state.battlers[targetId]
@@ -1313,6 +1314,7 @@ export function getStatusMoveAbsorbingAbility(
   if (!moveData) return null
 
   const resolvedMoveType =
+    moveTypeOverride ??
     (deps.damage?.moveType ? deps.damage.moveType(state, attackerId, targetId, moveId).moveType : null) ??
     moveData.type ??
     'NORMAL'
@@ -3322,7 +3324,10 @@ export function executeAction(
     let absorbingAbility: string | null = null
     let absorbStatChanges: StatChangeOutcome[] = []
     if (!fizzleMissed) {
-      absorbingAbility = getStatusMoveAbsorbingAbility(state, battlerId, moveTargetId, moveId, deps)
+      // battle_util.c:4342 GET_MOVE_TYPE reads dynamicMoveType, which Cmd_attackcanceler
+      // wrote with the type2 pick (battle_script_commands.c:1052-1056); the fizzle gated on
+      // that same type, so the absorbing check must test it too, not the primary type.
+      absorbingAbility = getStatusMoveAbsorbingAbility(state, battlerId, moveTargetId, moveId, deps, resolvedType ?? undefined)
       if (absorbingAbility) {
         const absorbOutcome = applyAbsorbEffect({
           state,
