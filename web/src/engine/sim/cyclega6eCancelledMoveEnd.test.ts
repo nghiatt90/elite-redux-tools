@@ -296,3 +296,52 @@ describe('cycle ga6e - HITMARKER_OBEYS persists to the second target of a spread
     expect(s.state.battlers[0]!.lastMove).toBe(MOVE_UNSET)
   })
 })
+
+describe('cycle ga6e - spread Electric move keeps Charge across a protected first pass', () => {
+  function doublesElectroweb(rng: RandomSource): BattleSession {
+    const trainer = opponent([IDLE(), IDLE()])
+    const s = createSession({
+      data,
+      playerParty: buildPlayerParty(playerOne(['MOVE_ELECTROWEB']), 50, data),
+      opponentTrainer: trainer,
+      format: { opponents: [trainer], forcedDouble: true },
+      rng,
+    })
+    patchSpe(s, 0, 100)
+    return s
+  }
+
+  it('first target protects: second target still takes charged damage and Charge is cleared after', () => {
+    const run = (withCharge: boolean) => {
+      const rng = makeRng()
+      const s = doublesElectroweb(rng)
+      if (withCharge) s.state.battlers[0]!.statuses3 |= STATUS3_CHARGED_UP
+      s.state.battlers[1]!.round.protectMove = 'MOVE_PROTECT'
+      playerTurn(s, rng, 'MOVE_ELECTROWEB', [0, 0, 0, 0], 1)
+      return {
+        s,
+        firstHpLost: s.state.battlers[1]!.mon.maxHp - s.state.battlers[1]!.mon.hp,
+        secondHpLost: s.state.battlers[3]!.mon.maxHp - s.state.battlers[3]!.mon.hp,
+      }
+    }
+
+    const uncharged = run(false)
+    const chargedRun = run(true)
+    expect(chargedRun.firstHpLost).toBe(0)
+    expect(uncharged.secondHpLost).toBeGreaterThan(0)
+    expect(chargedRun.secondHpLost).toBeGreaterThan(uncharged.secondHpLost)
+    expect(charged(chargedRun.s)).toBe(false)
+  })
+
+  it('all targets protected: Charge is still cleared after the action', () => {
+    const rng = makeRng()
+    const s = doublesElectroweb(rng)
+    s.state.battlers[0]!.statuses3 |= STATUS3_CHARGED_UP
+    s.state.battlers[1]!.round.protectMove = 'MOVE_PROTECT'
+    s.state.battlers[3]!.round.protectMove = 'MOVE_PROTECT'
+    playerTurn(s, rng, 'MOVE_ELECTROWEB', [0, 0, 0, 0], 1)
+    expect(s.state.battlers[1]!.mon.hp).toBe(s.state.battlers[1]!.mon.maxHp)
+    expect(s.state.battlers[3]!.mon.hp).toBe(s.state.battlers[3]!.mon.maxHp)
+    expect(charged(s)).toBe(false)
+  })
+})

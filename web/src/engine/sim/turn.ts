@@ -5805,6 +5805,7 @@ export function executeAction(
     spreadPassSerial = 1
   }
 
+  const wasChargedUp = hasFlag(attackerBattler.statuses3, STATUS3_CHARGED_UP)
   const first = runMovePipeline(performedMove, performedMove, firstTargetId, false)
   if (!spreadLoopMove) {
     flushDeferredPreFaintClear()
@@ -5885,6 +5886,13 @@ export function executeAction(
     const notesBefore = unmodelled.length
     currentTargetId = nextTargetId
     spreadPassSerial++
+    // MOVEEND_NEXT_TARGET (:4782-4822) resets moveendState to 0 and returns while another target
+    // is alive, so MOVEEND_CHARGE (:4922-4933) runs only after the final pass. An early-exit
+    // pass (Protect / miss) calls runMoveEndBookkeeping and clears STATUS3_CHARGED_UP early;
+    // restore it before the next pass so later targets keep the x2 until the final pass or tail spends it.
+    if (wasChargedUp) {
+      attackerBattler.statuses3 = setFlag(attackerBattler.statuses3, STATUS3_CHARGED_UP)
+    }
     current = runMovePipeline(performedMove, performedMove, currentTargetId, false)
     recordPass(current)
     allNotes.push(...current.unmodelled.slice(notesBefore))
