@@ -103,7 +103,12 @@ export function setupAiScores(state: BattleState, battlerAtk: number, deps: AiDa
   const battler = state.battlers[battlerAtk]
   const scores: [number, number, number, number] = [100, 100, 100, 100]
   if (!battler) return { scores, unmodelled: [] }
-  const limits = computeMoveLimitations(state, battlerAtk, deps)
+  // `activeBattlerId` stays `battlerAtk` (AreAllMovesUnusable's own call,
+  // battle_util.c:1670); the fifth argument is gChosenMoveByBattler, which
+  // IsSleepClauseDisablingMove reads for the partner's slot (:4981). The AI
+  // normally scores before any choice exists, so `deps.chosenMoveByBattler` is
+  // undefined there; chooseAiAction's re-score (battle_main.c:3903-3904) sets it.
+  const limits = computeMoveLimitations(state, battlerAtk, deps, battlerAtk, deps.chosenMoveByBattler)
   // :183-187.
   for (let i = 0; i < 4; i++) {
     if (limits.mask & (1 << i)) scores[i] = 0

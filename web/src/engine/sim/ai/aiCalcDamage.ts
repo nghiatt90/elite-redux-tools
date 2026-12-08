@@ -54,6 +54,17 @@ export interface AiDamageDeps extends BridgeDeps {
    * (HoldEffectGenerator.kt), which the AI's `holdEffects[]` param compares
    * against. Unknown names throw -- see `holdEffectId`. */
   holdEffectIds: Readonly<Record<string, number>>
+  /** `gChosenMoveByBattler`: the move each battler has already committed to this
+   * turn, or null where nothing has been chosen yet. Only
+   * IsSleepClauseDisablingMove reads it, and only the PARTNER's entry
+   * (`gChosenMoveByBattler[BATTLE_PARTNER(battlerId)]`,
+   * battle_util.c:4981/:5003-5008). The game fills it as each battler's action
+   * is confirmed (battle_main.c:3690 for an encored move, :3914-3915 otherwise)
+   * and clears it each turn (:3519), so the AI's own scoring pass sees only the
+   * moves of battlers that selected before it. Undefined means "nothing chosen",
+   * which is exactly the turn-start state -- every `?? null` read falls back to
+   * MOVE_NONE, whose own effect is nil. */
+  chosenMoveByBattler?: readonly (string | null)[]
 }
 
 export interface AiDamageResult {

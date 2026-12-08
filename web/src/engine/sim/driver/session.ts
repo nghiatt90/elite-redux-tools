@@ -715,9 +715,11 @@ export function stepTurn(
     }
     // Battler 3's action: the C picks actions in battler-id order (:3629), so its AI
     // call follows battler 1's. `battlersCount === 4` keeps singles byte-identical --
-    // no extra draw happens when the state has only two battlers.
+    // no extra draw happens when the state has only two battlers. Battler 1's action
+    // is passed as the partner's choice so IsSleepClauseDisablingMove
+    // (battle_util.c:4981) can refuse a second sleep move this turn (ga9d).
     if (state.battlersCount === 4 && state.battlers[3] && state.battlers[3].mon.hp > 0 && slotActions?.[3] === undefined) {
-      const aiResult = chooseAiAction(state, 3, session.chooseAiDeps)
+      const aiResult = chooseAiAction(state, 3, session.chooseAiDeps, opponentAction)
       secondOpponentAction = aiResult.action
       unmodelled.push(...aiResult.unmodelled)
     }

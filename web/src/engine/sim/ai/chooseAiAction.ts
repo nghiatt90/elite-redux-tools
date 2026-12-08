@@ -42,6 +42,7 @@ import type { DamageResolver } from '../turn'
 import { battleAiSetupFlags, type TrainerAiRow } from './aiFlags'
 import { chooseMoveOrActionDoubles, chooseMoveOrActionSingles, computeBattleAiScores, isBattlerAlive, setRandomTarget, setRandomTargetSingles, type AiChoice } from './aiPipeline'
 import { aiTrySwitchOrUseItem } from './aiShouldSwitch'
+import { computeMoveLimitations } from './aiMoveLimitations'
 import { isBattlerAIControlled } from './aiCalcDamage'
 import { recordKnownMove } from './aiHistory'
 import { BATTLE_TYPE_DOUBLE, BATTLE_TYPE_INGAME_PARTNER, hasFlag, PARTY_SIZE } from '../constants'
@@ -211,8 +212,21 @@ export interface ChooseAiActionDeps extends AiSwitchingDeps {
  * in-game partner (battler 2, BATTLE_TYPE_INGAME_PARTNER) is driven by the
  * opponent's AI flags through PlayerPartnerHandleChooseMove / PlayerPartnerHandleChooseAction
  * (battle_controller_player_partner.c:1517-1550) -- dbl-6b2.
+ *
+ * `partnerAction` (ga9d) is `BATTLE_PARTNER(battlerId)`'s already-chosen action,
+ * passed only for battler 3 by `stepTurn` and `sampleOpponent` (battler 1 chooses
+ * first, battle_main.c:3629). It exists for the Sleep Clause: the AI scores before
+ * any choice exists, so it can pick a second EFFECT_SLEEP/EFFECT_YAWN in the same
+ * turn; IsSleepClauseDisablingMove (battle_util.c:4977-5018) then refuses the pick
+ * and the game re-scores (battle_main.c:3895-3904) -- see the refusal loop below.
+ * A null `partnerAction` leaves every path byte-identical to before.
  */
-export function chooseAiAction(state: BattleState, battlerId: number, deps: ChooseAiActionDeps): { action: ChosenAction; unmodelled: string[] } {
+export function chooseAiAction(
+  state: BattleState,
+  battlerId: number,
+  deps: ChooseAiActionDeps,
+  partnerAction: ChosenAction | null = null,
+): { action: ChosenAction; unmodelled: string[] } {
   if (battlerId < 0 || battlerId >= state.battlersCount) {
     throw new Error(`chooseAiAction: battler ${battlerId} is not in this battle (${state.battlersCount} battlers)`)
   }
@@ -244,12 +258,15 @@ export function chooseAiAction(state: BattleState, battlerId: number, deps: Choo
     }
   }
 
-  // Step 1, battle_main.c:3632-3639 (STATE_TURN_START_RECORD) -- scoring and
-  // the chooser's own tie-break/second switch check, BEFORE
-  // AI_TrySwitchOrUseItem ever runs.
-  let battlerTarget: number
-  let choice: AiChoice
-  if (hasFlag(state.battleTypeFlags, BATTLE_TYPE_DOUBLE)) {
+  // BattleAI_ChooseMoveOrAction's doubles branch (battle_ai_main.c:195-198),
+  // kept as a local function so the Sleep Clause re-score below runs the exact
+  // same sequence -- including its random draws -- as the first pass. The C's
+  // own re-entry calls ComputeBattleAiScores (battle_main.c:3906), but with
+  // fresh moveLimitations the observable effect on a doubles battle is another
+  // ChooseMoveOrAction_Doubles pass; only `state.rng`'s draw order matters here,
+  // and the task's spec is SetRandomTarget then ChooseMoveOrAction_Doubles.
+  const scoreDoubles = (scoringDeps: ChooseAiActionDeps): { moveIndex: number; target: number; unmodelled: string[] } => {
+    const localUnmodelled: string[] = []
     // BattleAI_ChooseMoveOrAction (:195-198) takes the doubles branch. The
     // chooser re-runs BattleAI_SetupAIData(0xF) per target (:358-361), so the
     // singles scoring sequence above is not run; ComputeBattleAiScores' own
@@ -259,11 +276,8 @@ export function chooseAiAction(state: BattleState, battlerId: number, deps: Choo
     // :437 overwrite gBattlerTarget, so only the draw is observable.
     setRandomTarget(flaggedState, battlerId)
 
-    const doubles = chooseMoveOrActionDoubles(flaggedState, battlerId, deps)
-    unmodelled.push(...doubles.unmodelled)
-    // :438 -- gBattleStruct->aiChosenTarget[sBattler_AI] = gBattlerTarget: the
-    // per-battler target this port takes as its battlerTarget.
-    battlerTarget = doubles.target
+    const doubles = chooseMoveOrActionDoubles(flaggedState, battlerId, scoringDeps)
+    localUnmodelled.push(...doubles.unmodelled)
 
     let moveIndex = doubles.moveIndex
     if (moveIndex === null) {
@@ -274,15 +288,30 @@ export function chooseAiAction(state: BattleState, battlerId: number, deps: Choo
       // (battle_controller_opponent.c:1600), an index past the 4-slot array
       // with no defined behaviour in the C. Rather than invent one, fall back
       // to slot 0 and report it.
-      unmodelled.push(
+      localUnmodelled.push(
         'chooseAiAction: ChooseMoveOrAction_Doubles returned 0xFF (battle_ai_main.c:355/:438); OpponentHandleChooseMove reads moveInfo->moves[0xFF] (battle_controller_opponent.c:1600) with no defined behaviour -- using move slot 0',
       )
       moveIndex = 0
     }
+    return { moveIndex, target: doubles.target, unmodelled: localUnmodelled }
+  }
+
+  // Step 1, battle_main.c:3632-3639 (STATE_TURN_START_RECORD) -- scoring and
+  // the chooser's own tie-break/second switch check, BEFORE
+  // AI_TrySwitchOrUseItem ever runs.
+  let battlerTarget: number
+  let choice: AiChoice
+  if (hasFlag(state.battleTypeFlags, BATTLE_TYPE_DOUBLE)) {
+    const doubles = scoreDoubles(deps)
+    unmodelled.push(...doubles.unmodelled)
+    // :438 -- gBattleStruct->aiChosenTarget[sBattler_AI] = gBattlerTarget: the
+    // per-battler target this port takes as its battlerTarget.
+    battlerTarget = doubles.target
+
     // The doubles chooser returns a move slot or 0xFF only (:382-385's
     // AI_CHOICE_FLEE/ai_CHOICE_WATCH are unreachable for a trainer's aiFlags),
     // so there is no AI_CHOICE_SWITCH to carry here.
-    choice = { kind: 'move', moveIndex }
+    choice = { kind: 'move', moveIndex: doubles.moveIndex }
   } else {
     battlerTarget = setRandomTargetSingles(battlerId)
 
@@ -331,6 +360,69 @@ export function chooseAiAction(state: BattleState, battlerId: number, deps: Choo
     // via `deps.replacement`, reusing that same mechanism rather than
     // duplicating it.
     return { action: { action: 'SWITCH', moveToBeUsed: null, chosenMove: null, target: null }, unmodelled }
+  }
+
+  // Sleep Clause, ga9d. IsSleepClauseDisablingMove (battle_util.c:4977-5018)
+  // refuses EFFECT_SLEEP / EFFECT_YAWN when the partner has already committed to
+  // one this turn (`gChosenMoveByBattler[BATTLE_PARTNER(battlerId)]`, :4981,
+  // switched on at :5003-5008) and the partner is alive (:4990). The AI scores
+  // its moves BEFORE any choice exists, so it can still pick one; the game then
+  // refuses the picked move (TrySetCantSelectMoveBattleScript, battle_util.c:
+  // 1532-1541, reached from battle_main.c:3895) and, because the battler is
+  // AI-controlled, recomputes the limits and re-scores (battle_main.c:3902-3904).
+  // `partnerAction` is battler 1's action, passed only for battler 3 -- the only
+  // battler whose partner chose first (action selection runs battler
+  // 0..gBattlersCount-1, :3629).
+  const sleepMoveEffect = (moveId: string | null): string | null =>
+    moveId ? deps.moveData(moveId)?.effect ?? null : null
+  const isSleepMove = (effect: string | null): boolean => effect === 'EFFECT_SLEEP' || effect === 'EFFECT_YAWN'
+  const partnerId = battlerId ^ 2
+  const partnerMoveId = partnerAction?.action === 'USE_MOVE' ? partnerAction.chosenMove?.id ?? null : null
+  if (battler && isSleepMove(sleepMoveEffect(chosenMoveId)) && isSleepMove(sleepMoveEffect(partnerMoveId)) && isBattlerAlive(state, partnerId)) {
+    // gChosenMoveByBattler with only the partner's slot filled: nothing else has
+    // committed yet, and IsSleepClauseDisablingMove reads no other entry.
+    const chosenMoveByBattler: (string | null)[] = new Array<string | null>(state.battlersCount).fill(null)
+    chosenMoveByBattler[partnerId] = partnerMoveId
+    let rounds = 0
+    while (isSleepMove(sleepMoveEffect(chosenMoveId))) {
+      if (rounds >= 20) {
+        // The C has no iteration cap: it bounces back to STATE_WAIT_ACTION_CHOSEN
+        // (battle_main.c:3902) until the choice sticks. A port that loops forever
+        // on a scoring tie would hang the sim, so stop and name the gap.
+        unmodelled.push(
+          'chooseAiAction: the Sleep Clause re-score (battle_main.c:3893-3907) still chose a sleep move after 20 rounds; keeping the last choice (the C would keep re-entering STATE_WAIT_ACTION_CHOSEN)',
+        )
+        break
+      }
+      rounds++
+      const rescoreDeps: ChooseAiActionDeps = { ...deps, chosenMoveByBattler }
+      // battle_main.c:3903 -- AI_DATA->moveLimitations[gActiveBattler] =
+      // CheckMoveLimitations(gActiveBattler, 0, 0xFF), now with the partner's
+      // chosen move visible. AreAllMovesUnusable (battle_util.c:1668-1681, called
+      // at battle_main.c:3683 before the new choice) turns a fully-refused mask
+      // into Struggle.
+      const limits = computeMoveLimitations(flaggedState, battlerId, rescoreDeps, battlerId, chosenMoveByBattler)
+      unmodelled.push(...limits.unmodelled)
+      if (limits.mask === 0xf) {
+        chosenMoveId = 'MOVE_STRUGGLE'
+        moveView = buildMoveView(flaggedState, battlerId, chosenMoveId, rescoreDeps, unmodelled, battler.mon.itemId)
+        break
+      }
+      // battle_main.c:3904 -- ComputeBattleAiScores(gActiveBattler), i.e. the
+      // whole doubles chooser again, draws included. AI_TrySwitchOrUseItem is NOT
+      // re-run: the C only reaches this branch from the CHOOSEMOVE dispatch, after
+      // CHOOSEACTION's switch attempt already happened (battle_controller_opponent.c:
+      // 1557-1568).
+      const rescored = scoreDoubles(rescoreDeps)
+      unmodelled.push(...rescored.unmodelled)
+      battlerTarget = rescored.target
+      const newMoveId = battler.mon.moves[rescored.moveIndex] ?? null
+      if (!newMoveId) {
+        throw new Error(`chooseAiAction: re-scored move slot ${rescored.moveIndex} for battler ${battlerId} has no move`)
+      }
+      chosenMoveId = newMoveId
+      moveView = buildMoveView(flaggedState, battlerId, newMoveId, rescoreDeps, unmodelled, battler.mon.itemId)
+    }
   }
 
   // OpponentHandleChooseMove, battle_controller_opponent.c:1608:

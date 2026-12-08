@@ -1194,7 +1194,9 @@ function sampleOpponent(session: BattleSession, count: number, seedBase: number)
     // battle_main.c:3629: action selection loops gActiveBattler = 0..gBattlersCount-1
     if (probe.state.battlersCount === 4) {
       const opp3 = probe.state.battlers[3]
-      action3 = opp3 && opp3.mon.hp > 0 ? chooseAiAction(probe.state, 3, probe.chooseAiDeps).action : null
+      // Battler 1's action stands in for gChosenMoveByBattler[1], which
+      // IsSleepClauseDisablingMove reads to refuse a second sleep move (ga9d).
+      action3 = opp3 && opp3.mon.hp > 0 ? chooseAiAction(probe.state, 3, probe.chooseAiDeps, action).action : null
     }
     samples.push({ action, action3, seed })
   }
