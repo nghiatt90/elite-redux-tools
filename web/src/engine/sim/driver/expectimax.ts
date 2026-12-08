@@ -1085,7 +1085,17 @@ export function switchableBenchSlots(state: BattleState, battlerId = 0): number[
   return slots
 }
 
-export function legalChoices(session: BattleSession, battlerId = 0): PlayerChoice[] {
+/** The move id a choice uses, or null for a switch / null action. */
+function choiceMoveId(choice: PlayerChoice): string | null {
+  return choice.action.chosenMove?.id ?? choice.action.moveToBeUsed?.id ?? null
+}
+
+/** IsSleepClauseDisablingMove (battle_util.c:4977-5018) refuses EFFECT_SLEEP /
+ * EFFECT_YAWN while the partner's chosen move (gChosenMoveByBattler) is one of
+ * those. `partnerMoveId` is the partner's already-chosen move for this turn; in
+ * the game battler 0 chooses before battler 2, so only the second choice is
+ * refused. */
+export function legalChoices(session: BattleSession, battlerId = 0, partnerMoveId: string | null = null): PlayerChoice[] {
   const { state, data } = session
   const battler = state.battlers[battlerId]
   if (!battler || battler.mon.hp === 0 || (state.absentBattlerFlags & (1 << battlerId)) !== 0) return []
@@ -1117,7 +1127,12 @@ export function legalChoices(session: BattleSession, battlerId = 0): PlayerChoic
   // Gravity, Belch, Throat Chop, Sleep Clause and every-other-turn moves all live there, so a
   // slot whose bit is set is refused at selection. The AI already ports it
   // (computeMoveLimitations), so reuse that mask rather than restating the rules here.
-  const limits = computeMoveLimitations(state, battlerId, aiDamageDepsFor(data, state)).mask
+  // `chosenMoveByBattler` is gChosenMoveByBattler: IsSleepClauseDisablingMove reads the
+  // partner's entry (`BATTLE_PARTNER(battlerId)` = battlerId ^ 2, battle_util.c:4981,
+  // 5003-5008) to refuse a second sleep move in the same turn. Everything else stays null.
+  const chosenMoveByBattler: (string | null)[] = new Array<string | null>(state.battlersCount).fill(null)
+  if ((battlerId ^ 2) < chosenMoveByBattler.length) chosenMoveByBattler[battlerId ^ 2] = partnerMoveId
+  const limits = computeMoveLimitations(state, battlerId, aiDamageDepsFor(data, state), battlerId, chosenMoveByBattler).mask
   // IsEvasionClauseDisablingMove (battle_util.c:4931-4952): Hell mode, trainer battle, player
   // side, EFFECT_EVASION_UP / EFFECT_MINIMIZE. CheckMoveLimitations does not carry this rule;
   // TrySetCantSelectMoveBattleScript adds it at :1543.
@@ -1311,6 +1326,44 @@ function meanOverJoint(
   return sum / samples.length
 }
 
+/** IsSleepClauseDisablingMove's second-choice rule (battle_util.c:5003-5015):
+ * a pair where both battlers use EFFECT_SLEEP / EFFECT_YAWN in the same turn is
+ * refused for the battler that chooses second. `gChosenMoveByBattler` is cleared
+ * at the start of each turn (battle_main.c:3517-3520), so battler 0's pick stands
+ * and only battler 2 is refused. Under BATTLE_TYPE_INGAME_PARTNER battler 2 is
+ * chosen by `chooseAiAction`, not by this search, so this pair rule does not
+ * apply there. */
+function sleepPairRefused(session: BattleSession, c0: PlayerChoice, c2: PlayerChoice): boolean {
+  if (c0.action.action !== 'USE_MOVE' || c2.action.action !== 'USE_MOVE') return false
+  const move0 = choiceMoveId(c0)
+  const move2 = choiceMoveId(c2)
+  if (move0 === null || move2 === null) return false
+  const isSleepMove = (moveId: string): boolean => {
+    const effect = session.data.dataContext.move(moveId)?.effect
+    return effect === 'EFFECT_SLEEP' || effect === 'EFFECT_YAWN'
+  }
+  return isSleepMove(move0) && isSleepMove(move2)
+}
+
+/** Resolves one candidate (c0, c2) pair against the Sleep Clause. Returns the pair
+ * to push, or null to skip it. When both moves are sleep moves, battler 2 may only
+ * act through the Struggle fallback (`legalChoices` gives it Struggle when the
+ * clause refuses every move); then that Struggle choice replaces c2. `strugglePushed`
+ * keeps a second c2 from pushing the same forced-Struggle pair for this c0. */
+function applySleepClauseToPair(
+  session: BattleSession,
+  c0: PlayerChoice,
+  c2: PlayerChoice,
+  strugglePushed: boolean,
+): { pair: { 0: PlayerChoice | null; 2: PlayerChoice | null } | null; strugglePushed: boolean } {
+  if (!sleepPairRefused(session, c0, c2)) return { pair: { 0: c0, 2: c2 }, strugglePushed }
+  if (strugglePushed) return { pair: null, strugglePushed }
+  const partnerMoves = legalChoices(session, 2, choiceMoveId(c0)).filter((choice) => choice.action.action === 'USE_MOVE')
+  const struggle = partnerMoves.find((choice) => choiceMoveId(choice) === 'MOVE_STRUGGLE')
+  if (partnerMoves.length === 1 && struggle) return { pair: { 0: c0, 2: struggle }, strugglePushed: true }
+  return { pair: null, strugglePushed }
+}
+
 /** Chooses the joint player action for battlers 0 and 2 in a double format.
  * Prunes each battler's legal choices to topK moves plus the best switch, forms
  * the cross product skipping pairs switching to the same slot (battle_main.c:3757-3762),
@@ -1341,10 +1394,13 @@ export function chooseExpectimaxJointAction(
   const pairs: Array<{ 0: PlayerChoice | null; 2: PlayerChoice | null }> = []
   if (pruned0.length > 0 && pruned2.length > 0) {
     for (const c0 of pruned0) {
+      let strugglePushed = false
       for (const c2 of pruned2) {
         // C forbids partner from choosing the same switch slot (battle_main.c:3757-3762)
         if (c0.switchTo !== undefined && c2.switchTo !== undefined && c0.switchTo === c2.switchTo) continue
-        pairs.push({ 0: c0, 2: c2 })
+        const adjusted = applySleepClauseToPair(session, c0, c2, strugglePushed)
+        strugglePushed = adjusted.strugglePushed
+        if (adjusted.pair) pairs.push(adjusted.pair)
       }
     }
   } else if (pruned0.length > 0) {
@@ -1404,9 +1460,12 @@ function value(session: BattleSession, depth: number, options: ExpectimaxOptions
     const pairs: Array<{ 0: PlayerChoice | null; 2: PlayerChoice | null }> = []
     if (pruned0.length > 0 && pruned2.length > 0) {
       for (const c0 of pruned0) {
+        let strugglePushed = false
         for (const c2 of pruned2) {
           if (c0.switchTo !== undefined && c2.switchTo !== undefined && c0.switchTo === c2.switchTo) continue
-          pairs.push({ 0: c0, 2: c2 })
+          const adjusted = applySleepClauseToPair(session, c0, c2, strugglePushed)
+          strugglePushed = adjusted.strugglePushed
+          if (adjusted.pair) pairs.push(adjusted.pair)
         }
       }
     } else if (pruned0.length > 0) {
