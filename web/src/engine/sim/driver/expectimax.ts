@@ -16,6 +16,7 @@ import { chooseAiAction } from '../ai/chooseAiAction'
 import { getMostSuitableMonToSwitchInto } from '../ai/aiSwitching'
 import {
   BATTLE_TYPE_ARENA,
+  BATTLE_TYPE_INGAME_PARTNER,
   BATTLE_TYPE_TRAINER,
   PARTY_SIZE,
   SIDE_STATUS_AURORA_VEIL,
@@ -1330,10 +1331,10 @@ function meanOverJoint(
  * a pair where both battlers use EFFECT_SLEEP / EFFECT_YAWN in the same turn is
  * refused for the battler that chooses second. `gChosenMoveByBattler` is cleared
  * at the start of each turn (battle_main.c:3517-3520), so battler 0's pick stands
- * and only battler 2 is refused. Under BATTLE_TYPE_INGAME_PARTNER battler 2 is
- * chosen by `chooseAiAction`, not by this search, so this pair rule does not
- * apply there. */
+ * and only battler 2 is refused. The rule is skipped for
+ * BATTLE_TYPE_INGAME_PARTNER battles, where it is not applied to the joint pair. */
 function sleepPairRefused(session: BattleSession, c0: PlayerChoice, c2: PlayerChoice): boolean {
+  if (hasFlag(session.state.battleTypeFlags, BATTLE_TYPE_INGAME_PARTNER)) return false
   if (c0.action.action !== 'USE_MOVE' || c2.action.action !== 'USE_MOVE') return false
   const move0 = choiceMoveId(c0)
   const move2 = choiceMoveId(c2)

@@ -30,6 +30,7 @@ import { chooseExpectimaxJointAction, legalChoices } from './driver/expectimax'
 import { loadSimData, type TrainerData, type TrainerMonData } from './driver/loadSimData'
 import { createSession } from './driver/session'
 import type { BattleSession } from './driver/session'
+import { BATTLE_TYPE_INGAME_PARTNER } from './constants'
 import { createRandomSource } from './rng'
 
 const data = loadSimData()
@@ -83,6 +84,21 @@ function singleSession(playerMoves: string[]): BattleSession {
     playerParty: buildPlayerParty([{ species: 'SPECIES_SNORLAX', level: 50, moves: playerMoves }], 50, data),
     opponentTrainer: opponent([mon('SPECIES_MACHAMP', ['MOVE_CELEBRATE'])], { forcedDouble: false }),
     rng: createRandomSource(1),
+  })
+}
+
+/** A partner-format session (battle_tower.c:1645-1647): two opponents plus an
+ * in-game partner, so battler 2 is the partner's lead (FillPartnerParty,
+ * battle_tower.c:2394-2399). The foes only Celebrate. */
+function partnerSession(playerMoves: string[], partnerMoves: string[]): BattleSession {
+  const foe = opponent([mon('SPECIES_MACHAMP', ['MOVE_CELEBRATE'])], { forcedDouble: true })
+  const partner = opponent([mon('SPECIES_MACHAMP', partnerMoves)], { forcedDouble: true })
+  return createSession({
+    data,
+    playerParty: buildPlayerParty([{ species: 'SPECIES_SNORLAX', level: 50, moves: playerMoves }], 50, data),
+    opponentTrainer: foe,
+    rng: createRandomSource(1),
+    format: { opponents: [foe, opponent([mon('SPECIES_MACHAMP', ['MOVE_CELEBRATE'])], { forcedDouble: true })], partner },
   })
 }
 
@@ -170,5 +186,17 @@ describe('cycle ga9c - the joint search never plays two sleep moves', () => {
     const joint = chooseExpectimaxJointAction(s, options, 3)
     expect(jointMoveId(joint[2])).not.toBe('MOVE_STRUGGLE')
     expect(isSleepMove(jointMoveId(joint[0])) && isSleepMove(jointMoveId(joint[2]))).toBe(false)
+  })
+
+  it('case 8: an in-game partner battle is unaffected -- both Spore choices survive', () => {
+    const options = { depth: 1, samples: 2, innerSamples: 1, switchMargin: 0.05, statusTerms: false }
+    const s = partnerSession(['MOVE_SPORE'], ['MOVE_SPORE'])
+    expect(s.state.battlersCount).toBe(4)
+    expect(s.state.battleTypeFlags & BATTLE_TYPE_INGAME_PARTNER).toBe(BATTLE_TYPE_INGAME_PARTNER)
+    // Both battlers know only Spore; without the partner-format exemption the pair
+    // would be refused and battler 2 forced to Struggle.
+    const joint = chooseExpectimaxJointAction(s, options, 11)
+    expect(jointMoveId(joint[0])).toBe('MOVE_SPORE')
+    expect(jointMoveId(joint[2])).toBe('MOVE_SPORE')
   })
 })
