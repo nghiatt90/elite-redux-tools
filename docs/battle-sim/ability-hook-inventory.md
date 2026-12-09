@@ -55,7 +55,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onCopyMove | 4 | 4 | 0 | 0 | 0 | 4 |
 | onCrit | 31 | 31 | 0 | 0 | 0 | 28 |
 | onDefender | 122 | 122 | 0 | 0 | 0 | 122 |
-| onDefensiveMultiplier | 102 | 102 | 0 | 0 | 0 | 86 |
+| onDefensiveMultiplier | 102 | 102 | 0 | 0 | 0 | 87 |
 | onDisguise | 3 | 0 | 0 | 3 | 0 | 3 |
 | onEndTurn | 67 | 67 | 0 | 0 | 0 | 66 |
 | onEntry | 225 | 225 | 0 | 0 | 0 | 208 |
@@ -83,7 +83,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onTrap | 5 | 5 | 0 | 0 | 0 | 5 |
 | onTypeEffectiveness | 22 | 22 | 0 | 0 | 0 | 19 |
 | onWeather | 8 | 8 | 0 | 0 | 0 | 8 |
-| **Total** | **1498** | **1445** | **0** | **53** | **0** | **1399** |
+| **Total** | **1498** | **1445** | **0** | **53** | **0** | **1400** |
 
 ## Unported Ability Hook Pairs
 
