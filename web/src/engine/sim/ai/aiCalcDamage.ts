@@ -234,6 +234,34 @@ function buildAiScenario(state: BattleState, moveId: string, attackerId: number,
   const attackerBridge = buildBattlerBattleState(maskedState, attackerId, roles, deps)
   const defenderBridge = buildBattlerBattleState(maskedState, defenderId, roles, deps)
   const fieldBridge = buildFieldBattleState(maskedState, roles, deps)
+  // AI_CalcDamage (battle_ai_util.c:650-668) calls the same CalculateMoveDamage
+  // as the real damage path, so every ability read inside it goes through
+  // IsSuppressed (battle_util.c:9254-9261: the STATUS3_GASTRO_ACID bit and
+  // gFieldTimers.neutralizingGas, including Ability Shield's exemption) -- on
+  // the ATTACKER as well as the defender, since IsSuppressed has no
+  // attacker-only exception. The bridges carry the RAW slots, so blank the
+  // suppressed ones both ways, mirroring damageResolver.ts:175-184.
+  // `checkMoldBreaker` stays FALSE: calculate.ts applies Mold Breaker itself.
+  const attackerBattler = {
+    ...attackerBridge.battler,
+    abilitySlots: suppressSlotsForAlly(
+      maskedState,
+      maskedState.battlers[attackerId]!,
+      attackerBridge.battler.abilitySlots,
+      attackerId,
+      deps.dataContext,
+    ),
+  }
+  const defenderBattler = {
+    ...defenderBridge.battler,
+    abilitySlots: suppressSlotsForAlly(
+      maskedState,
+      maskedState.battlers[defenderId]!,
+      defenderBridge.battler.abilitySlots,
+      attackerId,
+      deps.dataContext,
+    ),
+  }
   // The same GetMoveTargetCount (battle_util.c:6761-6781 -> CalcFinalDmg's
   // x0.75 at :7498) and BATTLE_PARTNER ability-slot read (:7637-7640) the
   // player path feeds, computed off the MASKED state exactly as the attacker
@@ -321,8 +349,8 @@ function buildAiScenario(state: BattleState, moveId: string, attackerId: number,
 
   const scenario: DamageCalcScenario = {
     move,
-    attacker: attackerBridge.battler,
-    defender: defenderBridge.battler,
+    attacker: attackerBattler,
+    defender: defenderBattler,
     field: fieldBridge.field,
     typeChart: deps.typeChart,
     inverseTypeChart: deps.inverseTypeChart,
@@ -661,10 +689,12 @@ export function aiDamageRolls(
 ): AiDamageRolls | null {
   const built = buildAiScenario(state, moveId, attackerId, defenderId, deps, false)
   if (!built) return null
-  // The target's own slots here are the bridge's RAW slots (buildAiScenario does
-  // not blank them), so DoesBattlerHaveAbilityShield (battle_util.c:6539-6545) is
-  // applied explicitly: IsSuppressed (:9253-9261) returns FALSE for a shielded
-  // holder even under the attacker's Mold Breaker, which calculate.ts applies.
+  // buildAiScenario already runs the target's slots through suppressSlotsForAlly,
+  // which sets abilityShield for a shielded holder; this re-application is kept
+  // as the explicit statement of DoesBattlerHaveAbilityShield
+  // (battle_util.c:6539-6545): IsSuppressed (:9253-9261) returns FALSE for a
+  // shielded holder even under the attacker's Mold Breaker, which calculate.ts
+  // applies.
   const targetBattler = state.battlers[defenderId]
   if (targetBattler && hasAbilityShieldItem(targetBattler, deps.dataContext)) {
     built.scenario.defender.abilitySlots = { ...built.scenario.defender.abilitySlots, abilityShield: true }
