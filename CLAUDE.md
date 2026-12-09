@@ -24,8 +24,8 @@ game fact from `er-config`/`eliteredux-source` at the pinned SHA, never from mem
 
 Run each as a single command, exactly as written: no `cd`, no `&&` or `;` chaining. The
 `.claude/settings.json` allowlist matches exact prefixes, so anything else raises an
-approval prompt. Prefer Glob/Grep/Read over `find`/`grep`/`cat`. Write Python to a file and run it with `uv run python <path>`, never via
-heredoc.
+approval prompt. Prefer Glob/Grep/Read over `find`/`grep`/`cat`. Write Python to a file
+and run it with `uv run python <path>`, never via heredoc.
 
 | Task | Command |
 |---|---|
