@@ -4,12 +4,13 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { loadBossTrainerIds } from './driver/bossSet'
 import { buildPlayerParty } from './driver/buildParty'
 import { carryParty, firstLiveSlot } from './driver/carryParty'
 import { buildChains, type ChainSpec, type TagBattle, type TrainerChain } from './driver/chains'
+import * as expectimaxModule from './driver/expectimax'
 import { playExpectimaxBattle, type ExpectimaxOptions } from './driver/expectimax'
 import { fightSpecFor } from './driver/fightSpec'
 import { FIGHTS } from './driver/fights'
@@ -19,6 +20,7 @@ import {
   defaultSet,
   playChainOnce,
   scoreChain,
+  scoreTeam,
   TOP_K_CAVEAT,
   type Team,
 } from './driver/solver'
@@ -240,5 +242,36 @@ describe('cycle 5h: chain doubles passthrough and second battler carry', () => {
 
     expect(chainCaveats(data, juan)).toEqual([TOP_K_CAVEAT])
     expect(chainCaveats(data, singles)).toEqual([])
+  })
+
+  it('6. scoreTeam forwards inverseBattle and startFieldEffects for a single-battle fightSpec, and leaves options unchanged without a spec', () => {
+    const mayTrainer = data.trainersById.get('TRAINER_MAY_ROUTE_103_TORCHIC')!
+    const spy = vi.spyOn(expectimaxModule, 'playExpectimaxBattle')
+    try {
+      const startFieldEffects = [{ effectType: 'FIELD_TRICK_ROOM', fieldId: 'TRICK_ROOM' }]
+      scoreTeam(data, mayTrainer, 'elite', team, 1, fastExpectimax, 0, undefined, {
+        fightSpec: {
+          format: { opponents: [mayTrainer] },
+          inverseBattle: true,
+          battleEvents: [],
+          startFieldEffects,
+        },
+      })
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy.mock.calls[0]![0]).toMatchObject({
+        inverseBattle: true,
+        startFieldEffects,
+      })
+
+      spy.mockClear()
+      scoreTeam(data, mayTrainer, 'elite', team, 1, fastExpectimax, 0)
+      expect(spy).toHaveBeenCalledTimes(1)
+      const noSpecOpts = spy.mock.calls[0]![0]
+      expect(noSpecOpts.inverseBattle).toBeUndefined()
+      expect(noSpecOpts.startFieldEffects).toBeUndefined()
+      expect(noSpecOpts.format).toBeUndefined()
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

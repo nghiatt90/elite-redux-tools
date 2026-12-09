@@ -471,6 +471,8 @@ export function scoreTeam(
           seed: seedOffset + g * 1000,
           expectimax,
           battleEvents,
+          inverseBattle: options?.fightSpec?.inverseBattle,
+          startFieldEffects: options?.fightSpec?.startFieldEffects,
         })
     if (result.outcome === 'WON') wins++
     scoreSum += Math.max(-1, Math.min(1, result.finalScore / 6))
@@ -570,6 +572,8 @@ export function scoreChain(
             expectimax,
             battleEvents: stageEvents?.[k - 1],
             leadIndex,
+            inverseBattle: spec.inverseBattle,
+            startFieldEffects: spec.startFieldEffects,
             partyCarried: k > 1,
           })
       gameScore += Math.max(-1, Math.min(1, result.finalScore / 6))
@@ -627,6 +631,8 @@ export function playChainOnce(
           seed: seed * 1000 + k,
           battleEvents: stageEvents?.[k - 1],
           leadIndex,
+          inverseBattle: spec.inverseBattle,
+          startFieldEffects: spec.startFieldEffects,
           partyCarried: k > 1,
         })
     party = carryParty(party, result.finalParty, result.finalActives ?? result.finalActive)
