@@ -127,6 +127,7 @@ import {
   BATTLE_TYPE_DOUBLE,
   STAT_ATK,
   NUM_BATTLE_STATS,
+  DEFAULT_STAT_STAGE,
   MAX_STAT_STAGE,
   MIN_STAT_STAGE,
   STATUS1_SLEEP,
@@ -775,6 +776,37 @@ export function countNegativeStatStages(battler: BattlerState): number {
   let count = 0
   for (let i = STAT_ATK; i < NUM_BATTLE_STATS; i++) if (battler.mon.statStages[i] < 6) count++
   return count
+}
+
+/**
+ * Shared stat-stage penalty for EFFECT_HAZE (battle_ai_main.c:1075-1084) and
+ * EFFECT_PSYCH_UP (battle_ai_main.c:1694-1701).
+ *
+ * The C reads `gBattleMons[BATTLE_PARTNER(battlerAtk/battlerDef)].statStages[i]`
+ * without an `isDoubleBattle` guard. In a freshly started game `gBattleMons` is
+ * zero-initialized (battle_main.c:186) and `case 4:` only sets `statStages[i] = 6`
+ * for `0..gBattlersCount-1` (battle_main.c:3054-3074), so in singles the empty
+ * partner slot has `statStages[i] == 0`: `0 > DEFAULT_STAT_STAGE` (6) is false
+ * for the attacker side, and `0 < DEFAULT_STAT_STAGE` (6) is true for all 7
+ * stats on the defender side (-70).
+ */
+function hazePsychUpStatPenalty(state: BattleState, attacker: BattlerState, defender: BattlerState): number {
+  let penalty = 0
+  const atkPartner = state.battlers[battlePartner(attacker.id)]
+  const defPartner = state.battlers[battlePartner(defender.id)]
+  for (let i = STAT_ATK; i < NUM_BATTLE_STATS; i++) {
+    const atkPartnerStage = atkPartner ? atkPartner.mon.statStages[i] : 0
+    if (attacker.mon.statStages[i] > DEFAULT_STAT_STAGE || atkPartnerStage > DEFAULT_STAT_STAGE) {
+      penalty -= 10 // Don't want to reset our boosted stats
+    }
+  }
+  for (let i = STAT_ATK; i < NUM_BATTLE_STATS; i++) {
+    const defPartnerStage = defPartner ? defPartner.mon.statStages[i] : 0
+    if (defender.mon.statStages[i] < DEFAULT_STAT_STAGE || defPartnerStage < DEFAULT_STAT_STAGE) {
+      penalty -= 10 // Don't want to reset/copy enemy lowered stats
+    }
+  }
+  return penalty
 }
 
 /** IsStickyHold, battle_util.c:9329-9333 -- `BattlerHasAbility(battler, X,
@@ -1722,12 +1754,7 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       if (partnerHasSameMoveEffectWithoutTarget(state, deps, moveId, partnerMove)) {
         score -= 10
       } else {
-        for (let i = STAT_ATK; i < NUM_BATTLE_STATS; i++) {
-          if (attacker.mon.statStages[i] > 6 /* DEFAULT_STAT_STAGE */) score -= 10
-        }
-        for (let i = STAT_ATK; i < NUM_BATTLE_STATS; i++) {
-          if (defender.mon.statStages[i] < 6) score -= 10
-        }
+        score += hazePsychUpStatPenalty(state, attacker, defender)
       }
       break
     }
@@ -2441,14 +2468,7 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       break
     }
     case 'EFFECT_PSYCH_UP': {
-      // Singles half only -- the partner-of-each-side half of every OR below
-      // is not transcribed yet (dbl-4c2).
-      for (let i = STAT_ATK; i < NUM_BATTLE_STATS; i++) {
-        if (attacker.mon.statStages[i] > 6 /* DEFAULT_STAT_STAGE */) score -= 10 // don't reset our boosted stats
-      }
-      for (let i = STAT_ATK; i < NUM_BATTLE_STATS; i++) {
-        if (defender.mon.statStages[i] < 6) score -= 10 // don't copy enemy lowered stats
-      }
+      score += hazePsychUpStatPenalty(state, attacker, defender)
       break
     }
     case 'EFFECT_SPECTRAL_THIEF':

@@ -392,10 +392,10 @@ describe('AI_CheckBadMove part 1 -- move effect switch', () => {
     expect(check(s, 'MOVE_CAPTIVATE').score).toBe(100)
   })
 
-  it('EFFECT_HAZE: -10 per attacker stat above default (no partner in singles, so PartnerHasSameMoveEffectWithoutTarget never applies)', () => {
+  it('EFFECT_HAZE: -10 per attacker stat above default and -70 in singles from the zero-initialized empty def partner slot', () => {
     const s = state()
     s.battlers[0]!.mon.statStages[1] = 8 // STAT_ATK raised
-    expect(check(s, 'MOVE_HAZE').score).toBe(90)
+    expect(check(s, 'MOVE_HAZE').score).toBe(20)
   })
 
   it('EFFECT_SPIKES: -10 at 3 layers already set', () => {
@@ -1103,11 +1103,11 @@ describe('cycle17 (part 2) -- case-by-case coverage', () => {
     expect(check(s, 'MOVE_POWDER').score).toBe(90)
   })
 
-  it('EFFECT_PSYCH_UP: -10 for each of the attacker\'s own raised stats and each of the target\'s own lowered stats', () => {
+  it('EFFECT_PSYCH_UP: -10 per attacker raised stat and -70 in singles from the zero-initialized empty def partner slot', () => {
     const s = state()
     s.battlers[0]!.mon.statStages[1] = 8 // attacker ATK raised
-    s.battlers[1]!.mon.statStages[2] = 4 // target DEF lowered
-    expect(check(s, 'MOVE_PSYCH_UP').score).toBe(80)
+    s.battlers[1]!.mon.statStages[2] = 4 // target DEF lowered (ORed with empty partner 0 < 6, still -70 total)
+    expect(check(s, 'MOVE_PSYCH_UP').score).toBe(20)
   })
 
   it('EFFECT_PURIFY: -10 when the target has no status to cure', () => {
