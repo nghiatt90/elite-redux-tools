@@ -57,7 +57,14 @@ describe('cycle 5d: fight specs and start-of-battle Trick Room', () => {
     ])
     expect(spec1.battleEvents).toHaveLength(1)
     expect(spec1.battleEvents[0]!.event).toBe('BATTLE_EVENT_TENSE_BATTLE')
-    expect(spec1.skipped).toEqual([])
+    expect(spec1.skipped).toEqual([
+      'battleEvent:MossdeepCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_LIGHTSCREEN',
+      'battleEvent:MossdeepCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_REFLECT',
+      'battleEvent:MossdeepCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_LUCKY_CHANT',
+      'battleEvent:MossdeepCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_PERMA_WIDE_GUARD',
+      'battleEvent:MossdeepCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_LAST_SLEEP',
+      'battleEvent:MossdeepCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_NO_PROTECT',
+    ])
 
     // Negative: Tate & Liza 2 has Trick Room but inverseBattle is false and no Tense Battle event
     const spec2 = fightSpecFor(data, 'TRAINER_TATE_AND_LIZA_2')
@@ -68,14 +75,20 @@ describe('cycle 5d: fight specs and start-of-battle Trick Room', () => {
     expect(spec2.battleEvents).toEqual([])
     expect(spec2.skipped).toEqual([])
 
-    // Non-Mossdeep trainer gets [], [], false, and single-opponent format
+    // Roxanne without defeated option: no events, and one entry in skipped per guarded event
     const specOther = fightSpecFor(data, 'TRAINER_ROXANNE_1')
     expect(specOther.startFieldEffects).toEqual([])
     expect(specOther.battleEvents).toEqual([])
     expect(specOther.inverseBattle).toBe(false)
     expect(specOther.format.opponents.length).toBe(1)
     expect(specOther.format.opponents[0]!.id).toBe('TRAINER_ROXANNE_1')
-    expect(specOther.skipped).toEqual([])
+    expect(specOther.skipped).toEqual([
+      'battleEvent:RustboroCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_LAST_STAND',
+      'battleEvent:RustboroCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_LAST_BLEED',
+      'battleEvent:RustboroCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_STEALTH_ROCK',
+      'battleEvent:RustboroCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_POSTURE_DEFENSE',
+      'battleEvent:RustboroCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_STEADY_DEFENSE',
+    ])
   })
 
   it('2. fightSpecFor resolves Juan tag battle stages and Wallace', () => {
@@ -255,7 +268,9 @@ describe('cycle 5d: fight specs and start-of-battle Trick Room', () => {
       ...data,
       fieldEffects: [...data.fieldEffects, guardedRow],
     }
-    const spec = fightSpecFor(customData, 'TRAINER_ROXANNE_1')
+    const spec = fightSpecFor(customData, 'TRAINER_ROXANNE_1', {
+      defeated: new Set(['TRAINER_MARC', 'TRAINER_TOMMY', 'TRAINER_JOSH']),
+    })
     expect(spec.startFieldEffects).toEqual([])
     expect(spec.skipped).toHaveLength(1)
     expect(spec.skipped[0]).toBe('fieldEffect:EverGrandeCity_ChampionsRoom_EventScript_Steven:switch(var(VAR_ELITE_4_MODE)) case 2')
@@ -304,5 +319,45 @@ describe('cycle 5d: fight specs and start-of-battle Trick Room', () => {
     const { rng: _rngA, ...stateA } = sessionA.state
     const { rng: _rngB, ...stateB } = sessionB.state
     expect(stateA).toEqual(stateB)
+  })
+
+  it('8. gym battle events resolve via defeated option and leave outside-gym trainers unchanged', () => {
+    const rustboroEvents = data.battleEvents
+      .filter((row) => row.map === 'RustboroCity_Gym')
+      .map((row) => ({ event: row.event, data0: row.data0, data1: row.data1 }))
+
+    // Roxanne with defeated empty: every event of her map in encounters.json
+    const specEmpty = fightSpecFor(data, 'TRAINER_ROXANNE_1', { defeated: new Set() })
+    expect(specEmpty.battleEvents).toEqual(rustboroEvents)
+    expect(specEmpty.battleEvents).toHaveLength(6)
+    expect(specEmpty.skipped).toEqual([])
+
+    // Roxanne with all her gym trainers in defeated: only Tense Battle
+    const specAllBeaten = fightSpecFor(data, 'TRAINER_ROXANNE_1', {
+      defeated: new Set(['TRAINER_MARC', 'TRAINER_TOMMY', 'TRAINER_JOSH']),
+    })
+    expect(specAllBeaten.battleEvents).toEqual([
+      { event: 'BATTLE_EVENT_TENSE_BATTLE', data0: null, data1: null },
+    ])
+    expect(specAllBeaten.skipped).toEqual([])
+
+    // Roxanne without the option: no events, and one entry in skipped per guarded event
+    const specNoOpt = fightSpecFor(data, 'TRAINER_ROXANNE_1')
+    expect(specNoOpt.battleEvents).toEqual([])
+    expect(specNoOpt.skipped).toEqual([
+      'battleEvent:RustboroCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_LAST_STAND',
+      'battleEvent:RustboroCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_LAST_BLEED',
+      'battleEvent:RustboroCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_STEALTH_ROCK',
+      'battleEvent:RustboroCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_POSTURE_DEFENSE',
+      'battleEvent:RustboroCity_Gym_EventScript_CheckTrainers:BATTLE_EVENT_STEADY_DEFENSE',
+    ])
+
+    // A trainer outside a gym: unchanged with or without defeated
+    const specOutsideNoOpt = fightSpecFor(data, 'TRAINER_WALLACE')
+    const specOutsideWithDefeated = fightSpecFor(data, 'TRAINER_WALLACE', { defeated: new Set() })
+    expect(specOutsideNoOpt.battleEvents).toEqual([])
+    expect(specOutsideNoOpt.skipped).toEqual([])
+    expect(specOutsideWithDefeated.battleEvents).toEqual([])
+    expect(specOutsideWithDefeated.skipped).toEqual([])
   })
 })
