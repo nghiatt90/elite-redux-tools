@@ -157,7 +157,7 @@ import { runFieldEndTurnEffects, weatherHasEffect } from './fieldEndTurn'
 import { computeBattleOutcome, syncPartyHp } from './outcome'
 import type { ReplacementDeps } from './switchIn'
 import { applyEndOfTurnReplacements, hasLiveReserve, switchIn } from './switchIn'
-import type { HazardTypeDeps } from './hazards'
+import { applySwitchInHazards, type HazardTypeDeps } from './hazards'
 import {
   applyMoveEndClearBits,
   applyMoveEndItemEffectsAll,
@@ -5574,6 +5574,22 @@ export function executeAction(
     if (secondaryResult?.attackerDamage) {
       applyDamage(state, battlerId, secondaryResult.attackerDamage, fainted, deps)
       attackerDamage = (attackerDamage ?? 0) + secondaryResult.attackerDamage
+    }
+
+    // BattleScript_EffectSkyDrop's second turn ends with `tryfaintmon BS_TARGET, FALSE, NULL`
+    // then `dohazarddamage BS_TARGET` (data/battle_scripts_1.s:5844-5845), before `goto
+    // BattleScript_MoveEnd`. That is VARIOUS_DO_HAZARD_DAMAGE on the released target's own side
+    // (hazards.ts); the target no longer has STATUS3_ON_AIR by now (clearskydrop/makevisible ran
+    // above), and a target that fainted to the hit is skipped by the block's own IsBattlerAlive
+    // (:8713). gBattlerAttacker is still the Sky Drop user, so pass it explicitly.
+    if (moveEffect === 'EFFECT_SKY_DROP' && isSecondTurnSemiInvuln && isBattlerAlive(state, currentTargetId)) {
+      applySwitchInHazards(
+        state,
+        currentTargetId,
+        { dataContext: deps.dataContext, grounding: deps.grounding, hazardTypes: deps.hazardTypes },
+        unmodelled,
+        battlerId,
+      )
     }
 
     // The steps hit-plus-X scripts run after `call BattleScript_EffectHit_Return` (seteffectwithchance + tryfaintmon) and before

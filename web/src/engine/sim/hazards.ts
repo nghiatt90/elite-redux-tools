@@ -12,9 +12,15 @@
 // (abilities, items) only runs for a mon still alive -- switchIn.ts runs it
 // after this function and skips it when the mon fainted.
 //
-// During this whole sequence gBattlerAttacker == gActiveBattler (:5478), which is
-// why Heavy-Duty Boots, Tectonize and Shield Dust are tested on the switching
-// mon itself and why grounding is evaluated with no Mold Breaker attacker.
+// On switch-in gBattlerAttacker == gActiveBattler (:5478), which is why
+// Heavy-Duty Boots, Tectonize and Shield Dust are tested on the switching mon
+// itself and why grounding is evaluated with no Mold Breaker attacker. The same
+// VARIOUS_DO_HAZARD_DAMAGE block is also reached from BattleScript_EffectSkyDrop
+// (`dohazarddamage BS_TARGET`, data/battle_scripts_1.s:5845) where gBattlerAttacker
+// is the Sky Drop user, so `applySwitchInHazards` takes an optional attacker id.
+// The C reads gBattlerAttacker there in IsSuppressed's Mold Breaker grounding
+// (:9255), the Toxic Spikes and Hot Coals reaction holders (:8776-8782, :8811-8816),
+// and indirectly in CanBePoisoned's Mycelium Might bypass (:8763 -> :5044).
 //
 // NOT ported, gapped only when the real condition holds: SetOnMoveEffectReactionFlags
 // after Toxic Spikes poisons. Hot Coals and Caltrops (:8800-8836) are ported below.
@@ -51,6 +57,7 @@ import {
 import { applyDamage } from './turn'
 import { isMagicGuardProtected } from './endTurn'
 import {
+  attackerHasMoldBreakerActive,
   B_MSG_DEFENDER_STAT_FELL,
   battlerHasSimAbility,
   changeStatBuffsImplicit,
@@ -63,6 +70,7 @@ import {
   canBeBurned,
   canBePoisoned,
   canBleed,
+  isMyceliumMightActive,
   MOVE_EFFECT_BURN,
   MOVE_EFFECT_POISON,
   SET_STATE_ON_EFFECT_MAP,
@@ -160,14 +168,27 @@ function isAlive(state: BattleState, battlerId: number): boolean {
 
 /**
  * VARIOUS_DO_HAZARD_DAMAGE for every mode in script order (see this module's
- * header). `battlerId` is the freshly switched-in battler. Appends to
- * `unmodelled` only for the gaps the header lists.
+ * header). `battlerId` is the battler the hazards act on: the freshly
+ * switched-in mon, or the Sky Drop target being released.
+ *
+ * `attackerId` is gBattlerAttacker. It defaults to `battlerId`, which is what
+ * Cmd_switchineffects sets (:5478) and what keeps every switch-in caller
+ * unchanged. BattleScript_EffectSkyDrop reaches the same block with
+ * gBattlerAttacker still the Sky Drop user, so the caller passes it there.
+ * Appends to `unmodelled` only for the gaps the header lists.
  */
-export function applySwitchInHazards(state: BattleState, battlerId: number, deps: HazardDeps, unmodelled: string[]): void {
+export function applySwitchInHazards(state: BattleState, battlerId: number, deps: HazardDeps, unmodelled: string[], attackerIdArg?: number): void {
   const side = state.sides[battlerId & 1]
   const opposite = battlerId ^ 1
-  // gBattlerAttacker == gActiveBattler here (:5497), so Levitate is never mold-broken.
-  const grounding: GroundingContext = { ...deps.grounding, attackerHasMoldBreaker: false }
+  const attackerId = attackerIdArg ?? battlerId
+  // IsBattlerGrounded -> CheckLevitatingEffects -> RETURN_ABILITY_IF_FLAG(battler, TRUE, Levitate flag)
+  // (:6669) suppresses Levitate only when `battler != gBattlerAttacker` and HITMARKER_MOLD_BREAKER
+  // is set (IsSuppressed, :9255). On switch-in that is never true (:5478); on a Sky Drop release
+  // the user can be a Mold Breaker holder, so derive it from the real attacker.
+  const attackerBattler = state.battlers[attackerId]
+  const attackerHasMoldBreaker =
+    attackerId !== battlerId && attackerBattler ? attackerHasMoldBreakerActive(attackerBattler, deps) : false
+  const grounding: GroundingContext = { ...deps.grounding, attackerHasMoldBreaker }
   const grounded = () => isBattlerGrounded(state, battlerId, grounding)
   const fainted: number[] = []
 
@@ -199,14 +220,18 @@ export function applySwitchInHazards(state: BattleState, battlerId: number, deps
     if (battler.mon.types.includes('POISON') || battlerHasSimAbility(state, battler, 'ABILITY_IMMUNITY', true, battlerId, false, deps.dataContext)) {
       side.statuses = clearFlag(side.statuses, SIDE_STATUS_TOXIC_SPIKES)
       side.timers.toxicSpikesAmount = 0
-    // CanBePoisoned(opposite, battlerId, MOVE_NONE) (battle_script_commands.c:8763). In C,
-    // IsMyceliumMightActive(opposite) requires opposite == gBattlerAttacker (battle_main.c:4249),
-    // but during switch-in effects gBattlerAttacker is always the switching mon (:5478), so the
-    // bypass never applies; pass false for myceliumMightActive.
-    } else if (isBattlerAffectedByHazards(state, battlerId, false, false, deps) && canBePoisoned(state, opposite, battlerId, null, { dataContext: deps.dataContext, grounding }, false)) {
+    // CanBePoisoned(BATTLE_OPPOSITE(gActiveBattler), gActiveBattler, gCurrentMove) (battle_script_commands.c:8763).
+    // Its IsMyceliumMightActive(battlerAttacker) (battle_main.c:4249) compares that SAME opposite
+    // battler with gBattlerAttacker, so the bypass fires only when opposite == attackerId. On
+    // switch-in that is impossible (gBattlerAttacker == the switching mon, :5478); it is possible
+    // on a Sky Drop release in singles.
+    } else if (isBattlerAffectedByHazards(state, battlerId, false, false, deps) && canBePoisoned(state, opposite, battlerId, null, { dataContext: deps.dataContext, grounding }, opposite === attackerId && isMyceliumMightActive(state, attackerId))) {
       battler.mon.status1 |= side.timers.toxicSpikesAmount >= 2 ? STATUS1_TOXIC_POISON : STATUS1_POISON
-      const foe = state.battlers[opposite]
-      if (foe && (SET_STATE_ON_EFFECT_MAP[MOVE_EFFECT_POISON] ?? []).some((id) => battlerHasSimAbility(state, foe, id, false, opposite, false, deps.dataContext))) {
+      // SetOnMoveEffectReactionFlags (:8776-8782): when gBattlerAttacker is the affected battler
+      // (switch-in) the holder is BATTLE_OPPOSITE(gActiveBattler); otherwise it is gBattlerAttacker.
+      const holderId = attackerId === battlerId ? opposite : attackerId
+      const holder = state.battlers[holderId]
+      if (holder && (SET_STATE_ON_EFFECT_MAP[MOVE_EFFECT_POISON] ?? []).some((id) => battlerHasSimAbility(state, holder, id, false, holderId, false, deps.dataContext))) {
         unmodelled.push(`battler ${battlerId}: SetOnMoveEffectReactionFlags (battle_script_commands.c:8776-8782) is not applied after Toxic Spikes poisoned it`)
       }
     }
@@ -245,10 +270,12 @@ export function applySwitchInHazards(state: BattleState, battlerId: number, deps
     // CanBeBurned, battle_util.c:5061-5070: reads HITMARKER_MYCELIUM_MIGHT directly (:5063).
     // Pass state.myceliumMightMarker for the explicit bypass override.
     if (canBeBurned(state, battlerId, null, statusDeps, state.myceliumMightMarker)) {
-      // gBattlerAttacker == gActiveBattler here (:5478), so the holder is the
-      // opposite battler (:8811-8816). The partner call is doubles only, matching
-      // how the Toxic Spikes block above handles `opposite`.
-      setOnMoveEffectReactionFlags(state, opposite, battlerId, MOVE_EFFECT_BURN, statusDeps)
+      // SetOnMoveEffectReactionFlags (:8811-8816): when gBattlerAttacker is the
+      // affected battler (switch-in, :5478) the holder is the opposite battler;
+      // otherwise it is gBattlerAttacker. The second (partner) call is doubles only,
+      // matching how the Toxic Spikes block above handles `opposite`.
+      const holderId = attackerId === battlerId ? opposite : attackerId
+      setOnMoveEffectReactionFlags(state, holderId, battlerId, MOVE_EFFECT_BURN, statusDeps)
       battler.mon.status1 |= STATUS1_BURN
     }
   }
