@@ -289,7 +289,7 @@ function buildRules(): Rule[] {
   }
   // snap.py resolves every gLast*Moves entry to MOVE_* strings (mv()); zeroToNull
   // keeps a hand-built numeric snapshot's 0 as null.
-  for (const name of ['lastMove', 'lastResultingMove', 'lastLandedMove']) {
+  for (const name of ['lastMove', 'lastChosenMove', 'lastResultingMove', 'lastLandedMove']) {
     rule(['battlers', '*', name], ['battlers', '*', name], identity)
   }
   rule(['battlers', '*', 'lastPrintedMove'], ['battlers', '*', 'lastPrintedMove'], zeroToNull)
@@ -329,7 +329,8 @@ function buildRules(): Rule[] {
   }
 
   // ---- sides (SideState / SideTimerState) --------------------------------
-  for (const name of ['statuses', 'faintedCount']) {
+  // ateBerry: gBattleStruct->ateBerry[side], bit N = party slot N (C order).
+  for (const name of ['statuses', 'faintedCount', 'ateBerry']) {
     rule(['sides', '*', name], ['sides', '*', name], asNumber)
   }
   for (let i = 0; i < 6; i++) {
@@ -806,6 +807,7 @@ function reorderPartyIndices(state: BattleState, snap: CSnapshot, baseSpecies?: 
     const order = orders[side]
     out.sides[side].party = reorderPartyArray(out.sides[side].party, order)
     out.sides[side].timesDamaged = reorderPartyArrayWithDefault(out.sides[side].timesDamaged, order, 0)
+    out.sides[side].ateBerry = remapPartyBitmask(out.sides[side].ateBerry, order)
   }
 
   for (const battler of out.battlers) {

@@ -69,7 +69,7 @@ BEV = _battle_event_names()
 SZ = {k: CL.size_of(k) for k in CL.layout()}
 G = {n: A(n) for n in """gBattleMons gStatuses3 gStatuses4 gVolatileStructs gRoundStructs gTurnStructs gSideStatuses gSideTimers
 gFaintedMonCount gFieldStatuses gFieldTimers gBattleWeather gWishFutureKnock gBattleStruct gBattleResources gBattleResults
-gBattlerPartyIndexes gPlayerParty gEnemyParty gLastMoves gLastResultingMoves gLastLandedMoves gLastHitByType gLastHitBy gTakenDmg
+gBattlerPartyIndexes gPlayerParty gEnemyParty gLastMoves gLastChosenMove gLastResultingMoves gLastLandedMoves gLastHitByType gLastHitBy gTakenDmg
 gTakenDmgByBattler gLastPrintedMoves gLockedMoves gLastUsedMove gAbsentBattlerFlags gBattlersCount gBattleTypeFlags gBattleOutcome
 gRngValue gHitMarker gQueuedAttackCount gQueuedExtraAttackData gQueuedSwitchCount gQueuedSwitchData gProcessingExtraAttacks
 gBattleEvents gCurrBattleEvent gLastBattleEvent gChosenActionByBattler gChosenMoveByBattler gBattleCommunication gSaveBlock2Ptr
@@ -172,7 +172,7 @@ def read_raw(e):
     for g in ("gPlayerParty", "gEnemyParty"):
         b = rd(e, G[g], 6 * SZ["Pokemon"])
         r[g] = [CL.decode("Pokemon", b, i * SZ["Pokemon"]) for i in range(6)]
-    for g in ("gLastMoves", "gLastResultingMoves", "gLastLandedMoves", "gLastHitByType", "gLastPrintedMoves", "gLockedMoves", "gChosenMoveByBattler"):
+    for g in ("gLastMoves", "gLastChosenMove", "gLastResultingMoves", "gLastLandedMoves", "gLastHitByType", "gLastPrintedMoves", "gLockedMoves", "gChosenMoveByBattler"):
         r[g] = arr(rd(e, G[g], 8), "H", 4)
     for g in ("gLastHitBy", "gTakenDmgByBattler", "gChosenActionByBattler", "gBattleMonForms"):
         r[g] = list(rd(e, G[g], 4))
@@ -242,7 +242,7 @@ def to_dump(r):
         battlers.append(dict(
             id=b, partyIndex=pi, mon=dict(battle_mon(r["gBattleMons"][b]), gender=r["genderB"][b]), statuses3=r["gStatuses3"][b], statuses4=r["gStatuses4"][b],
             volatiles=v, round=rd_, turn=tn,
-            lastMove=mv(r["gLastMoves"][b]), lastResultingMove=mv(r["gLastResultingMoves"][b]), lastLandedMove=mv(r["gLastLandedMoves"][b]),
+            lastMove=mv(r["gLastMoves"][b]), lastChosenMove=mv(r["gLastChosenMove"][b]), lastResultingMove=mv(r["gLastResultingMoves"][b]), lastLandedMove=mv(r["gLastLandedMoves"][b]),
             lastHitByType=tp(r["gLastHitByType"][b]), lastHitBy=r["gLastHitBy"][b], takenDmg=r["gTakenDmg"][b], takenDmgBy=r["gTakenDmgByBattler"][b],
             lastPrintedMove=mv(r["gLastPrintedMoves"][b]), choicedMove=mv(bs["choicedMove"][b]),
             monToSwitchIntoId=bs["monToSwitchIntoId"][b], aiMonToSwitchIntoId=bs["AI_monToSwitchIntoId"][b], sameMoveTurns=bs["sameMoveTurns"][b],
@@ -258,7 +258,7 @@ def to_dump(r):
     for s in range(2):
         party = r["gPlayerParty"] if s == 0 else r["gEnemyParty"]
         sides.append(dict(statuses=r["gSideStatuses"][s], timers=r["gSideTimers"][s], faintedCount=r["gFaintedMonCount"][s],
-                          timesDamaged=[bs["timesDamaged"][p][s] for p in range(6)],
+                          timesDamaged=[bs["timesDamaged"][p][s] for p in range(6)], ateBerry=bs["ateBerry"][s],
                           party=[dict(pm, gender=r["genderP"][s][i]) if pm else None for i, pm in enumerate(party_mon(p) for p in party)]))
     w = r["gWishFutureKnock"]
     field = dict(statuses=r["gFieldStatuses"], weather=r["gBattleWeather"], timers=r["gFieldTimers"], weatherDuration=w["weatherDuration"],
