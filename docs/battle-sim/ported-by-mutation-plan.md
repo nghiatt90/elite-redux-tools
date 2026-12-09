@@ -108,6 +108,42 @@ text-matching as the ground truth that the existing inventories lack.
 0.3 Decision gate (report to Yoshi): measured cost per unit and a projected full-run time for ~900 units; adding `@vitest/coverage-v8`; whether the expected high `survived-covered` rate (14 of 21 in the 151b sample)
     warrants a triage queue.
 
+#### Step 0.1 results (measured)
+
+- **Baseline match**:
+  - Repo (`npm --prefix web test -- --run`): `497 passed | 9 skipped (506)` files, `9856 passed | 26 skipped (9882)` tests in `439.66s`.
+  - Unchanged scratch copy without `tools/` symlink: `496 passed | 1 failed | 9 skipped (506)` — `src/engine/sim/driver/cEngineBridge.test.ts` (11 tests) failed with `Cannot find module '../../../../../tools/c-engine/ts/bridge'`. **Decision 2 gap**: `tools/` must be symlinked into the scratch root alongside `data/`, `docs/`, `pipeline/`, `sources.lock.json`.
+  - Unchanged scratch copy with `tools/` symlinked: `497 passed | 9 skipped (506)` files, `9856 passed | 26 skipped (9882)` tests in `432.24s` (exact match).
+- **Candidate selection & timing**: Static AST behavioural filter (decision 3) kept `471` of `506` test files (`31` excluded by rule (i), `4` by rule (ii); note `abilities/coverage.test.ts` and `layering.test.ts` themselves should also be excluded directly, and relative `./moveInventory` imports inside `driver/` must be path-resolved). For Step 0.1 (pre-coverage), candidates were behavioural files mentioning the `EFFECT_*` token or any move ID/name with that effect in `data/v2.65beta/moves.json`. Total wall time for all 18 executed units: `95.28s` (`mean 5.29s/unit`, `median 2.05s/unit`, range `1.11s–36.69s`).
+
+| # | Unit | Kind | Site shape | Candidates (n) | Verdict | `killedBy` (failing test files) | Time (s) |
+|---|---|---|---|---|---|---|---|
+| 1 | `EFFECT_BATON_PASS` | `HANDLERS` | unique handler (`handleBatonPass`) | 20 | `killed` | `cycle110bHeldItems.test.ts`, `cycle115StatusEffects.test.ts`, `cycle158EndTurnTimers.test.ts`, `cycles20ebGateMetrics.test.ts`, `cycles20gbBatonBoostRisk.test.ts`, `cycles20hBatonMetrics.test.ts`, `cycles20jbbbCrossClears.test.ts`, `moveEffects.test.ts` (8) | 3.22 |
+| 2 | `EFFECT_PROTECT` | `HANDLERS` | shared handler (`handleProtect`) | 52 | `killed` | `ce1ImportCycle.test.ts`, `cycle135OddballEffects.test.ts`, `cycle150ibbdMoveFlagConsumers.test.ts`, `cycle150ibcf.test.ts`, `cycle150ibckcBlunderPolicy.test.ts`, `cycle946cStallerProtectHeal.test.ts`, `cyclece5dExplosionFaintClear.test.ts`, `moveEffectsProtect.test.ts`, `turnSemiInvulnerable.test.ts` (9) | 6.37 |
+| 3 | `EFFECT_SOAK` | `HANDLERS` | unique handler (`handleSoak`) | 4 | `killed` | `cycle119StatusEffects.test.ts`, `moveEffects.test.ts` (`cycle3d3rPartnerAbilities.test.ts`, `cycle3d3sPartnerEffects.test.ts` passed) | 1.45 |
+| 4 | `EFFECT_ATTACK_UP` | `HANDLERS` | inline arrow `(ctx) => handleSingleStatUp(...)` | 9 | `survived-covered` | none (0 moves in `moves.json`; 9 files mention token/helper without testing `EFFECT_ATTACK_UP`) | 2.13 |
+| 5 | `EFFECT_TAUNT` | `HANDLERS` | unique handler (`handleTaunt`) | 7 | `killed` | `cycle115StatusEffects.test.ts`, `moveEffects.test.ts`, `moveEnd.test.ts` (3 of 7) | 1.65 |
+| 6 | `EFFECT_MORNING_SUN` | `HANDLERS` | shared handler (`handleWeatherRecovery`) | 6 | `killed` | `cycle117FieldEffects.test.ts`, `cycle156cOpposingSuppression.test.ts`, `cycles20mbKlutzUmbrella.test.ts`, `moveEffectsRecovery.test.ts` (4 of 6) | 1.41 |
+| 7 | `EFFECT_LEECH_SEED` | `HANDLERS` | unique handler (`handleLeechSeed`) | 19 | `killed` | `cycle115bFieldEffects.test.ts`, `cycle946fStallerSupportGates.test.ts`, `moveEffectsRecovery.test.ts`, `driver/evalScenarios.test.ts` (4 of 19) | 10.56 |
+| 8 | `EFFECT_STEALTH_ROCK` | `HANDLERS` | unique handler (`handleStealthRock`) | 19 | `killed` | `cycle115StatusEffects.test.ts`, `cycle945RolePolicyA.test.ts`, `cycle946RolePolicyB.test.ts`, `moveEffectsScreensHazards.test.ts` (4 of 19) | 2.55 |
+| 9 | `EFFECT_TRICK_ROOM` | `HANDLERS` | unique handler (`handleTrickRoom`) | 18 | `killed` | `cycle115bFieldEffects.test.ts`, `cycle150hbcAllBattlers.test.ts`, `moveEffects.test.ts`, `driver/evalScenarios.test.ts` (4 of 18) | 10.92 |
+| 10 | `EFFECT_SUBSTITUTE` | `HANDLERS` | unique handler (`handleSubstitute`) | 55 | `killed` | `cycle114StatusEffects.test.ts`, `cycle946fStallerSupportGates.test.ts`, `moveEffects.test.ts`, `driver/evalScenarios.test.ts` (4 of 55) | 11.54 |
+| 11 | `EFFECT_GRASSY_GLIDE` | inline | compound `&&` (`turnOrder.ts:439`, `statusEffects.ts:651`) | 4 | `killed` | `cyclega7bEffectivePriority.test.ts`, `turnOrder.test.ts` (`cycle87bEffects.test.ts`, `gaExperiment1.test.ts` passed) | 1.11 |
+| 12 | `EFFECT_FELL_STINGER` | inline | compound `&&` (`moveEnd.ts:6515`) | 1 | `killed` | `cycle87Effects.test.ts` (1 of 1) | 1.12 |
+| 13 | `EFFECT_FACADE` | inline | `const isFacade = ...` (`moveEnd.ts:5450`) + `case` (`basePower.ts:753`) | 4 | `killed` | `basePower.test.ts`, `cycle87Effects.test.ts` (`cycle131UncategorisedEffects.test.ts`, `cycle139StatusTerms.test.ts` passed) | 1.21 |
+| 14 | `EFFECT_HIT_ESCAPE` | inline | `if` block (`moveEnd.ts:1977`) + `\|\|` in `if` (`turn.ts:5780`) | 13 | `killed` | `cycle111Chains.test.ts`, `cycle944PolicyInfra.test.ts`, `cycle946fStallerSupportGates.test.ts`, `cyclece5fQueuedSwitchUndoForm.test.ts`, `cycles20c2beHazards.test.ts` (5 of 13) | 4.54 |
+| 15 | `EFFECT_RAMPAGE` | inline | 2× compound `&&` (`moveEnd.ts:6962,7337`) | 14 | `killed` | `cycle110dChoiceAbilities.test.ts` (1 of 14) | 1.97 |
+| 16 | `EFFECT_SPARKLING_ARIA` | inline | `if` / `else if` head (`moveEnd.ts:8155`) | 3 | `killed` | `cycle43SpreadTail.test.ts`, `cycle84Effects.test.ts` (`cycle36DoublesDamage.test.ts` passed) | 1.14 |
+| 17 | `EFFECT_SMELLING_SALTS` | inline | `else if` branch (`moveEnd.ts:8159`) | 0 | `uncovered` | none (0 moves in `moves.json`, 0 candidate files) | 0.00 |
+| 18 | `EFFECT_THUNDER` | inline | shared `case` (`accuracy.ts:640`) + `\|\|` (`accuracy.ts:717`) | 58 | `killed` | `accuracy.test.ts`, `cycles20nbRoleAccuracy.test.ts` (2 of 58) | 36.69 |
+| 19 | `EFFECT_MAGNITUDE` | inline | ternary (`damageResolver.ts:246`) | 6 | `killed` | `cycle133UncategorisedEffects.test.ts`, `cycle87Effects.test.ts`, `damageResolver.test.ts` (3 of 6) | 4.17 |
+| 20 | `EFFECT_BURN_UP` | inline | negated `!(...)` (`attackCanceller.ts:573,580`) | 4 | `not-mutable` (`negated-site`) | skipped per decision 1 (candidates: `cycle102Accuracy.test.ts`, `cycle84Effects.test.ts`, `moveEffects.test.ts`, `turnCanceller.test.ts`) | 0.00 |
+
+- **Code shapes & method notes**:
+  - `const isFacade = moveData?.effect === 'EFFECT_FACADE'` (`moveEnd.ts:5450`) is a bare comparison in a `const` initializer (not one of decision 1's 5 named shapes); rewriting the `===` expression to `false` works cleanly and should be added to the AST operator.
+  - `if (!(move?.effect === 'EFFECT_BURN_UP' && !attackerIsFire))` (`attackCanceller.ts:573,580`) is a `negated-site` (decision 1 skips it because replacing the `===` with `false` would *enable* thawing for Burn Up).
+  - `EFFECT_THUNDER`'s `36.69s` outlier came from text-matching `58` candidate files (including heavy solver/eval files); v8 coverage filtering (Step 0.2) will tighten large candidate sets.
+
 ### Step 1 - harness
 1.1 `driver/mutation/`: unit enumeration and region hashing run INSIDE the scratch tree as a vitest-hosted dump: an env-gated, normally skipped test file (like the `SIM_AUDIT` audits) that the CLI spawns with cwd `<scratch>/web`, so `import.meta.url` is
     the copied source and `REPO_ROOT`/`ENGINE_DIR` (`moveInventory.ts:133`, `itemInventory.ts:717`, `abilityHookInventory.ts:243-244`, `environmentInventory.ts:298`) resolve to the scratch root. The CLI does NOT import the inventory
