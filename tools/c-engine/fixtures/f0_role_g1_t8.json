@@ -1,0 +1,1638 @@
+{
+ "battlers": [
+  {
+   "id": 0,
+   "partyIndex": 5,
+   "mon": {
+    "species": "SPECIES_SOPRANICE",
+    "speciesNum": 1036,
+    "abilityNum": 0,
+    "stats": {
+     "atk": 98,
+     "def_": 149,
+     "spe": 224,
+     "spatk": 308,
+     "spdef": 229
+    },
+    "moves": [
+     "MOVE_SYNCHRONOISE",
+     "MOVE_BOOMBURST",
+     "MOVE_REQUIEM",
+     "MOVE_GHASTLY_ECHO"
+    ],
+    "pp": [
+     16,
+     7,
+     16,
+     16
+    ],
+    "hp": 105,
+    "maxHp": 235,
+    "item": "ITEM_CHOICE_SCARF",
+    "statStages": [
+     6,
+     6,
+     6,
+     6,
+     6,
+     6,
+     6,
+     6
+    ],
+    "types": [
+     "ICE",
+     "PSYCHIC",
+     "MYSTERY"
+    ],
+    "level": 80,
+    "nature": "NATURE_MODEST",
+    "hpType": "GROUND",
+    "speedDown": 0,
+    "abilities": [
+     "ABILITY_SNOW_SONG",
+     "ABILITY_RESONANCE",
+     "ABILITY_BEAUTIFUL_MUSIC",
+     "ABILITY_AMPLIFIER"
+    ],
+    "extraAbilities": [
+     null,
+     null,
+     null
+    ],
+    "status1": 0,
+    "status2": 0,
+    "personality": 1743839841,
+    "gender": "FEMALE"
+   },
+   "statuses3": 0,
+   "statuses4": 0,
+   "volatiles": {
+    "abilityState": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "autotomizeCount": 0,
+    "battlerPreventingEscape": 0,
+    "battlerWithSureHit": 0,
+    "critBoost": 0,
+    "dazed": 0,
+    "disableTimer": 0,
+    "disableTimerStartValue": 0,
+    "disabledMove": null,
+    "disciplineCounter": 0,
+    "drenched": 0,
+    "embargoTimer": 0,
+    "encoreTimer": 0,
+    "encoreTimerStartValue": 0,
+    "encoredMove": null,
+    "encoredMovePos": 0,
+    "extraAttackLevel": 0,
+    "extraDefenseLevel": 0,
+    "extraSpAttackLevel": 0,
+    "extraSpDefenseLevel": 0,
+    "extraSpeedLevel": 0,
+    "fear": 0,
+    "furyCutterCounter": 0,
+    "ghastlyEchoTimer": 0,
+    "hasBeenOnBattle": 0,
+    "hazardDamaged": 1,
+    "healBlockTimer": 0,
+    "iceStatue": 0,
+    "isFirstTurn": 0,
+    "laserFocusTimer": 0,
+    "magnetRiseTimer": 0,
+    "mimickedMoves": 0,
+    "noRetreat": 0,
+    "octolock": 0,
+    "onTheProwl": 0,
+    "parasiticSpores": 0,
+    "perishSongTimer": 0,
+    "perishSongTimerStartValue": 0,
+    "protectUses": 0,
+    "rapidResponse": 0,
+    "readiedAction": 0,
+    "rechargeTimer": 0,
+    "rolloutCounter": 0,
+    "shouldClearSkyDrop": 0,
+    "showdownMode": 0,
+    "skyDropped": 0,
+    "skyDroppedBy": 0,
+    "slowStartTimer": 0,
+    "started.dazed": 0,
+    "started.drenched": 0,
+    "started.fear": 0,
+    "started.onTheProwl": 0,
+    "started.rapidResponse": 0,
+    "started.readiedAction": 0,
+    "started.showdownMode": 0,
+    "started.trepidation": 0,
+    "started.violentRush": 0,
+    "stockpileBeforeDef": 0,
+    "stockpileBeforeSpDef": 0,
+    "stockpileCounter": 0,
+    "stockpileDef": 0,
+    "stockpileSpDef": 0,
+    "substituteDestroyedThisTurn": 0,
+    "substituteHP": 0,
+    "switchInAbilityDone": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "syrupBombIsShiny": 0,
+    "syrupTimer": 0,
+    "tarShot": 0,
+    "tauntTimer": 0,
+    "tauntTimer2": 0,
+    "telekinesisTimer": 0,
+    "throatChopTimer": 0,
+    "transformedMonPersonality": 0,
+    "trepidation": 0,
+    "trickOrTreat": 0,
+    "usedMonotypeEntry": 0,
+    "usedMoves": 2,
+    "violentRush": 0,
+    "wrapAbility": null,
+    "wrapTurns": 0
+   },
+   "round": {
+    "afterYou": 0,
+    "attackCancelled": 0,
+    "bounceMove": 0,
+    "chargingTurn": 0,
+    "confusionSelfDmg": 0,
+    "damaged": 0,
+    "disableEjectPack": 0,
+    "endured": 0,
+    "flag2Unknown": 0,
+    "fleeFlag": 0,
+    "flinchImmobility": 0,
+    "glaiveRush": 0,
+    "helpingHand": 0,
+    "loveImmobility": 0,
+    "noValidMoves": 0,
+    "notFirstStrike": 0,
+    "palaceUnableToUseMove": 0,
+    "physicalBattlerId": 0,
+    "physicalDmg": 0,
+    "powderSelfDmg": 0,
+    "prlzImmobility": 0,
+    "protectMove": null,
+    "quickDraw": 0,
+    "safePassage": 0,
+    "specialBattlerId": 0,
+    "specialDmg": 0,
+    "statFell": 0,
+    "statRaised": 0,
+    "stealMove": 0,
+    "targetAffected": 0,
+    "touchedProtectLike": 0,
+    "usedCustapBerry": 0,
+    "usedDisabledMove": 0,
+    "usedGravityPreventedMove": 0,
+    "usedHealBlockedMove": 0,
+    "usedImprisonedMove": 0,
+    "usedMicleBerry": 0,
+    "usedTauntedMove": 0,
+    "usedThroatChopPreventedMove": 0,
+    "usesBouncedMove": 0,
+    "waterlog": 0
+   },
+   "turn": {
+    "berryReduced": 0,
+    "changedStatsBattlerId": 0,
+    "damagedMons": 0,
+    "dancerUsedMove": 0,
+    "dmg": 0,
+    "flag40": 0,
+    "flungItem": null,
+    "focusBanded": 0,
+    "focusSashed": 0,
+    "gemBoost": 0,
+    "gemParam": 0,
+    "haloed": 0,
+    "intimidatedMon": 0,
+    "mirrorHerbStat": 0,
+    "multiHitCounter": 0,
+    "multiHitsUsed": 0,
+    "neutralizingGasRemoved": 0,
+    "parentalBondInitialCount": 0,
+    "parentalBondOn": 0,
+    "parentalBondTrigger": null,
+    "physicalBattlerId": 0,
+    "physicalDmg": 0,
+    "redirectedAbility": null,
+    "restoredBattlerSprite": 0,
+    "rototillerAffected": 0,
+    "savedDmg": 0,
+    "scaredMon": 0,
+    "shouldTriggerSwitchItem": 0,
+    "sleepTalk": 0,
+    "specialBattlerId": 0,
+    "specialDmg": 0,
+    "statLowered": 0,
+    "sturdied": 0,
+    "sturdyAbility": null,
+    "switchInItemDone": 0,
+    "traced": 0,
+    "turnAbilityTriggers": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "lastMove": "MOVE_BOOMBURST",
+   "lastChosenMove": "MOVE_BOOMBURST",
+   "lastResultingMove": "MOVE_BOOMBURST",
+   "lastLandedMove": null,
+   "lastHitByType": "NORMAL",
+   "lastHitBy": 255,
+   "takenDmg": 505,
+   "takenDmgBy": 1,
+   "lastPrintedMove": "MOVE_BOOMBURST",
+   "choicedMove": "MOVE_BOOMBURST",
+   "monToSwitchIntoId": 6,
+   "aiMonToSwitchIntoId": 6,
+   "sameMoveTurns": 0,
+   "usedHeldItem": null,
+   "ateBerry": false,
+   "changedItem": null,
+   "resourceFlags": 0,
+   "roostTypes": [
+    "NORMAL",
+    "NORMAL",
+    "NORMAL"
+   ],
+   "transformedPersonality": 0,
+   "illusion": {
+    "on": false,
+    "set": true,
+    "broken": false,
+    "partyId": 0
+   }
+  },
+  {
+   "id": 1,
+   "partyIndex": 1,
+   "mon": {
+    "species": "SPECIES_DARKRAI",
+    "speciesNum": 491,
+    "abilityNum": 2,
+    "stats": {
+     "atk": 155,
+     "def_": 173,
+     "spe": 308,
+     "spatk": 296,
+     "spdef": 174
+    },
+    "moves": [
+     "MOVE_DARK_VOID",
+     "MOVE_DARK_PULSE",
+     "MOVE_MOONGEIST_BEAM",
+     "MOVE_AURA_SPHERE"
+    ],
+    "pp": [
+     16,
+     24,
+     8,
+     32
+    ],
+    "hp": 226,
+    "maxHp": 226,
+    "item": "ITEM_FOCUS_SASH",
+    "statStages": [
+     6,
+     6,
+     6,
+     6,
+     6,
+     6,
+     6,
+     6
+    ],
+    "types": [
+     "DARK",
+     "DARK",
+     "MYSTERY"
+    ],
+    "level": 80,
+    "nature": "NATURE_TIMID",
+    "hpType": "NORMAL",
+    "speedDown": 0,
+    "abilities": [
+     "ABILITY_DARK_AURA",
+     "ABILITY_LEVITATE",
+     "ABILITY_BAD_DREAMS",
+     "ABILITY_DREAMCATCHER"
+    ],
+    "extraAbilities": [
+     null,
+     null,
+     null
+    ],
+    "status1": 0,
+    "status2": 0,
+    "personality": 1510536,
+    "gender": "GENDERLESS"
+   },
+   "statuses3": 0,
+   "statuses4": 0,
+   "volatiles": {
+    "abilityState": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "autotomizeCount": 0,
+    "battlerPreventingEscape": 0,
+    "battlerWithSureHit": 0,
+    "critBoost": 0,
+    "dazed": 0,
+    "disableTimer": 0,
+    "disableTimerStartValue": 0,
+    "disabledMove": null,
+    "disciplineCounter": 0,
+    "drenched": 0,
+    "embargoTimer": 0,
+    "encoreTimer": 0,
+    "encoreTimerStartValue": 0,
+    "encoredMove": null,
+    "encoredMovePos": 0,
+    "extraAttackLevel": 0,
+    "extraDefenseLevel": 0,
+    "extraSpAttackLevel": 0,
+    "extraSpDefenseLevel": 0,
+    "extraSpeedLevel": 0,
+    "fear": 0,
+    "furyCutterCounter": 0,
+    "ghastlyEchoTimer": 0,
+    "hasBeenOnBattle": 0,
+    "hazardDamaged": 1,
+    "healBlockTimer": 0,
+    "iceStatue": 0,
+    "isFirstTurn": 1,
+    "laserFocusTimer": 0,
+    "magnetRiseTimer": 0,
+    "mimickedMoves": 0,
+    "noRetreat": 0,
+    "octolock": 0,
+    "onTheProwl": 0,
+    "parasiticSpores": 0,
+    "perishSongTimer": 0,
+    "perishSongTimerStartValue": 0,
+    "protectUses": 0,
+    "rapidResponse": 0,
+    "readiedAction": 0,
+    "rechargeTimer": 0,
+    "rolloutCounter": 0,
+    "shouldClearSkyDrop": 0,
+    "showdownMode": 0,
+    "skyDropped": 0,
+    "skyDroppedBy": 0,
+    "slowStartTimer": 0,
+    "started.dazed": 0,
+    "started.drenched": 0,
+    "started.fear": 0,
+    "started.onTheProwl": 0,
+    "started.rapidResponse": 0,
+    "started.readiedAction": 0,
+    "started.showdownMode": 0,
+    "started.trepidation": 0,
+    "started.violentRush": 0,
+    "stockpileBeforeDef": 0,
+    "stockpileBeforeSpDef": 0,
+    "stockpileCounter": 0,
+    "stockpileDef": 0,
+    "stockpileSpDef": 0,
+    "substituteDestroyedThisTurn": 0,
+    "substituteHP": 0,
+    "switchInAbilityDone": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "syrupBombIsShiny": 0,
+    "syrupTimer": 0,
+    "tarShot": 0,
+    "tauntTimer": 0,
+    "tauntTimer2": 0,
+    "telekinesisTimer": 0,
+    "throatChopTimer": 0,
+    "transformedMonPersonality": 0,
+    "trepidation": 0,
+    "trickOrTreat": 0,
+    "usedMonotypeEntry": 0,
+    "usedMoves": 0,
+    "violentRush": 0,
+    "wrapAbility": null,
+    "wrapTurns": 0
+   },
+   "round": {
+    "afterYou": 0,
+    "attackCancelled": 0,
+    "bounceMove": 0,
+    "chargingTurn": 0,
+    "confusionSelfDmg": 0,
+    "damaged": 0,
+    "disableEjectPack": 0,
+    "endured": 0,
+    "flag2Unknown": 0,
+    "fleeFlag": 0,
+    "flinchImmobility": 0,
+    "glaiveRush": 0,
+    "helpingHand": 0,
+    "loveImmobility": 0,
+    "noValidMoves": 0,
+    "notFirstStrike": 0,
+    "palaceUnableToUseMove": 0,
+    "physicalBattlerId": 0,
+    "physicalDmg": 0,
+    "powderSelfDmg": 0,
+    "prlzImmobility": 0,
+    "protectMove": null,
+    "quickDraw": 0,
+    "safePassage": 0,
+    "specialBattlerId": 0,
+    "specialDmg": 0,
+    "statFell": 0,
+    "statRaised": 0,
+    "stealMove": 0,
+    "targetAffected": 0,
+    "touchedProtectLike": 0,
+    "usedCustapBerry": 0,
+    "usedDisabledMove": 0,
+    "usedGravityPreventedMove": 0,
+    "usedHealBlockedMove": 0,
+    "usedImprisonedMove": 0,
+    "usedMicleBerry": 0,
+    "usedTauntedMove": 0,
+    "usedThroatChopPreventedMove": 0,
+    "usesBouncedMove": 0,
+    "waterlog": 0
+   },
+   "turn": {
+    "berryReduced": 0,
+    "changedStatsBattlerId": 0,
+    "damagedMons": 0,
+    "dancerUsedMove": 0,
+    "dmg": 0,
+    "flag40": 0,
+    "flungItem": null,
+    "focusBanded": 0,
+    "focusSashed": 0,
+    "gemBoost": 0,
+    "gemParam": 0,
+    "haloed": 0,
+    "intimidatedMon": 0,
+    "mirrorHerbStat": 0,
+    "multiHitCounter": 0,
+    "multiHitsUsed": 0,
+    "neutralizingGasRemoved": 0,
+    "parentalBondInitialCount": 0,
+    "parentalBondOn": 0,
+    "parentalBondTrigger": null,
+    "physicalBattlerId": 0,
+    "physicalDmg": 0,
+    "redirectedAbility": null,
+    "restoredBattlerSprite": 0,
+    "rototillerAffected": 0,
+    "savedDmg": 0,
+    "scaredMon": 0,
+    "shouldTriggerSwitchItem": 0,
+    "sleepTalk": 0,
+    "specialBattlerId": 0,
+    "specialDmg": 0,
+    "statLowered": 0,
+    "sturdied": 0,
+    "sturdyAbility": null,
+    "switchInItemDone": 0,
+    "traced": 0,
+    "turnAbilityTriggers": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "lastMove": null,
+   "lastChosenMove": null,
+   "lastResultingMove": null,
+   "lastLandedMove": null,
+   "lastHitByType": "NORMAL",
+   "lastHitBy": 255,
+   "takenDmg": 1055,
+   "takenDmgBy": 0,
+   "lastPrintedMove": null,
+   "choicedMove": null,
+   "monToSwitchIntoId": 6,
+   "aiMonToSwitchIntoId": 6,
+   "sameMoveTurns": 0,
+   "usedHeldItem": null,
+   "ateBerry": false,
+   "changedItem": null,
+   "resourceFlags": 0,
+   "roostTypes": [
+    "NORMAL",
+    "NORMAL",
+    "NORMAL"
+   ],
+   "transformedPersonality": 0,
+   "illusion": {
+    "on": false,
+    "set": true,
+    "broken": false,
+    "partyId": 0
+   }
+  }
+ ],
+ "sides": [
+  {
+   "statuses": 0,
+   "timers": {
+    "auroraVeilBattlerId": 0,
+    "auroraVeilTimer": 0,
+    "caltrops": 0,
+    "fireSeaTimer": 0,
+    "foamyWeb": 0,
+    "followmePowder": 0,
+    "followmeTarget": 0,
+    "followmeTimer": 0,
+    "hotCoals": 0,
+    "lightscreenBattlerId": 0,
+    "lightscreenTimer": 0,
+    "luckyChantBattlerId": 0,
+    "luckyChantTimer": 0,
+    "mistBattlerId": 0,
+    "mistTimer": 0,
+    "quickGuardTimer": 0,
+    "rainbowTimer": 0,
+    "reflectBattlerId": 0,
+    "reflectTimer": 0,
+    "retaliateTimer": 0,
+    "safeguardBattlerId": 0,
+    "safeguardTimer": 0,
+    "smokescreenBattler": 0,
+    "smokescreenTimer": 0,
+    "spikesAmount": 0,
+    "started.auroraVeil": 0,
+    "started.fireSea": 0,
+    "started.followme": 0,
+    "started.lightscreen": 0,
+    "started.luckyChant": 0,
+    "started.mist": 0,
+    "started.quickGuard": 0,
+    "started.rainbow": 0,
+    "started.reflect": 0,
+    "started.safeguard": 0,
+    "started.smokescreen": 0,
+    "started.spiderWeb": 0,
+    "started.swamp": 0,
+    "started.tailwind": 0,
+    "stealthRockType": 0,
+    "stickyWebTimer": 0,
+    "swampTimer": 0,
+    "tailwindBattlerId": 0,
+    "tailwindTimer": 0,
+    "toxicSpikesAmount": 0
+   },
+   "faintedCount": 2,
+   "timesDamaged": [
+    6,
+    2,
+    3,
+    0,
+    0,
+    0
+   ],
+   "ateBerry": 0,
+   "party": [
+    {
+     "species": "SPECIES_SCYTHER_MEGA",
+     "speciesNum": 2266,
+     "hp": 192,
+     "maxHp": 227,
+     "level": 80,
+     "moves": [
+      "MOVE_FURY_CUTTER",
+      "MOVE_CUT",
+      "MOVE_KARATE_CHOP",
+      "MOVE_FURY_SWIPES"
+     ],
+     "pp": [
+      16,
+      32,
+      16,
+      23
+     ],
+     "item": "ITEM_LOADED_DICE",
+     "abilityNum": 0,
+     "stats": {
+      "atk": 316,
+      "def_": 157,
+      "spe": 264,
+      "spatk": 206,
+      "spdef": 157
+     },
+     "nature": "NATURE_ADAMANT",
+     "hpType": "ICE",
+     "speedDown": 0,
+     "status1": 0,
+     "personality": 83590823,
+     "evs": {
+      "hp": 4,
+      "atk": 252,
+      "def_": 0,
+      "spe": 252,
+      "spatk": 0,
+      "spdef": 0
+     },
+     "gender": "MALE"
+    },
+    {
+     "species": "SPECIES_KINGDRA_MEGA",
+     "speciesNum": 2107,
+     "hp": 0,
+     "maxHp": 235,
+     "level": 80,
+     "moves": [
+      "MOVE_SNIPE_SHOT",
+      "MOVE_DRAGON_PULSE",
+      "MOVE_SLUDGE_BOMB",
+      "MOVE_RAIN_DANCE"
+     ],
+     "pp": [
+      24,
+      16,
+      24,
+      16
+     ],
+     "item": "ITEM_SHELL_BELL",
+     "abilityNum": 0,
+     "stats": {
+      "atk": 177,
+      "def_": 189,
+      "spe": 264,
+      "spatk": 343,
+      "spdef": 189
+     },
+     "nature": "NATURE_MODEST",
+     "hpType": "ICE",
+     "speedDown": 0,
+     "status1": 0,
+     "personality": 956335671,
+     "evs": {
+      "hp": 4,
+      "atk": 0,
+      "def_": 0,
+      "spe": 252,
+      "spatk": 252,
+      "spdef": 0
+     },
+     "gender": "FEMALE"
+    },
+    {
+     "species": "SPECIES_KAIOSEA",
+     "speciesNum": 1052,
+     "hp": 0,
+     "maxHp": 259,
+     "level": 80,
+     "moves": [
+      "MOVE_AQUA_BASH",
+      "MOVE_DRILL_PECK",
+      "MOVE_SHOCKING_JAB",
+      "MOVE_SCALE_SHOT"
+     ],
+     "pp": [
+      24,
+      32,
+      14,
+      32
+     ],
+     "item": "ITEM_SHELL_BELL",
+     "abilityNum": 1,
+     "stats": {
+      "atk": 275,
+      "def_": 141,
+      "spe": 278,
+      "spatk": 119,
+      "spdef": 205
+     },
+     "nature": "NATURE_JOLLY",
+     "hpType": "GHOST",
+     "speedDown": 0,
+     "status1": 0,
+     "personality": 936446165,
+     "evs": {
+      "hp": 4,
+      "atk": 252,
+      "def_": 0,
+      "spe": 252,
+      "spatk": 0,
+      "spdef": 0
+     },
+     "gender": "MALE"
+    },
+    {
+     "species": "SPECIES_STARMIE_MEGA",
+     "speciesNum": 1888,
+     "hp": 211,
+     "maxHp": 211,
+     "level": 80,
+     "moves": [
+      "MOVE_WAVE_CRASH",
+      "MOVE_PSYCHOKINETIC_SLAM",
+      "MOVE_ICE_SPINNER",
+      "MOVE_AQUA_JET"
+     ],
+     "pp": [
+      16,
+      16,
+      24,
+      32
+     ],
+     "item": "ITEM_SHELL_BELL",
+     "abilityNum": 0,
+     "stats": {
+      "atk": 240,
+      "def_": 205,
+      "spe": 299,
+      "spatk": 213,
+      "spdef": 197
+     },
+     "nature": "NATURE_JOLLY",
+     "hpType": "ROCK",
+     "speedDown": 0,
+     "status1": 0,
+     "personality": 3817700590,
+     "evs": {
+      "hp": 4,
+      "atk": 252,
+      "def_": 0,
+      "spe": 252,
+      "spatk": 0,
+      "spdef": 0
+     },
+     "gender": "GENDERLESS"
+    },
+    {
+     "species": "SPECIES_MR_MIME",
+     "speciesNum": 122,
+     "hp": 229,
+     "maxHp": 229,
+     "level": 80,
+     "moves": [
+      "MOVE_MOONBLAST",
+      "MOVE_IRON_DEFENSE",
+      "MOVE_CALM_MIND",
+      "MOVE_BATON_PASS"
+     ],
+     "pp": [
+      24,
+      24,
+      32,
+      32
+     ],
+     "item": "ITEM_LEFTOVERS",
+     "abilityNum": 0,
+     "stats": {
+      "atk": 90,
+      "def_": 202,
+      "spe": 173,
+      "spatk": 221,
+      "spdef": 222
+     },
+     "nature": "NATURE_BOLD",
+     "hpType": "FLYING",
+     "speedDown": 0,
+     "status1": 0,
+     "personality": 707416426,
+     "evs": {
+      "hp": 252,
+      "atk": 0,
+      "def_": 252,
+      "spe": 0,
+      "spatk": 0,
+      "spdef": 4
+     },
+     "gender": "FEMALE"
+    },
+    {
+     "species": "SPECIES_SOPRANICE",
+     "speciesNum": 1036,
+     "hp": 105,
+     "maxHp": 235,
+     "level": 80,
+     "moves": [
+      "MOVE_SYNCHRONOISE",
+      "MOVE_BOOMBURST",
+      "MOVE_REQUIEM",
+      "MOVE_GHASTLY_ECHO"
+     ],
+     "pp": [
+      16,
+      7,
+      16,
+      16
+     ],
+     "item": "ITEM_CHOICE_SCARF",
+     "abilityNum": 0,
+     "stats": {
+      "atk": 98,
+      "def_": 149,
+      "spe": 224,
+      "spatk": 308,
+      "spdef": 229
+     },
+     "nature": "NATURE_MODEST",
+     "hpType": "GROUND",
+     "speedDown": 0,
+     "status1": 0,
+     "personality": 1743839841,
+     "evs": {
+      "hp": 4,
+      "atk": 0,
+      "def_": 0,
+      "spe": 252,
+      "spatk": 252,
+      "spdef": 0
+     },
+     "gender": "FEMALE"
+    }
+   ]
+  },
+  {
+   "statuses": 0,
+   "timers": {
+    "auroraVeilBattlerId": 0,
+    "auroraVeilTimer": 0,
+    "caltrops": 0,
+    "fireSeaTimer": 0,
+    "foamyWeb": 0,
+    "followmePowder": 0,
+    "followmeTarget": 0,
+    "followmeTimer": 0,
+    "hotCoals": 0,
+    "lightscreenBattlerId": 0,
+    "lightscreenTimer": 0,
+    "luckyChantBattlerId": 0,
+    "luckyChantTimer": 0,
+    "mistBattlerId": 0,
+    "mistTimer": 0,
+    "quickGuardTimer": 0,
+    "rainbowTimer": 0,
+    "reflectBattlerId": 1,
+    "reflectTimer": 0,
+    "retaliateTimer": 1,
+    "safeguardBattlerId": 0,
+    "safeguardTimer": 0,
+    "smokescreenBattler": 0,
+    "smokescreenTimer": 0,
+    "spikesAmount": 0,
+    "started.auroraVeil": 0,
+    "started.fireSea": 0,
+    "started.followme": 0,
+    "started.lightscreen": 0,
+    "started.luckyChant": 0,
+    "started.mist": 0,
+    "started.quickGuard": 0,
+    "started.rainbow": 0,
+    "started.reflect": 0,
+    "started.safeguard": 0,
+    "started.smokescreen": 0,
+    "started.spiderWeb": 0,
+    "started.swamp": 0,
+    "started.tailwind": 0,
+    "stealthRockType": 0,
+    "stickyWebTimer": 0,
+    "swampTimer": 0,
+    "tailwindBattlerId": 1,
+    "tailwindTimer": 0,
+    "toxicSpikesAmount": 0
+   },
+   "faintedCount": 2,
+   "timesDamaged": [
+    3,
+    0,
+    0,
+    0,
+    3,
+    0
+   ],
+   "ateBerry": 0,
+   "party": [
+    {
+     "species": "SPECIES_ALAKAZAM_MEGA_REDUX",
+     "speciesNum": 2146,
+     "hp": 0,
+     "maxHp": 203,
+     "level": 80,
+     "moves": [
+      "MOVE_DARK_PULSE",
+      "MOVE_AURA_SPHERE",
+      "MOVE_FREEZING_GLARE",
+      "MOVE_ICE_BEAM"
+     ],
+     "pp": [
+      24,
+      32,
+      16,
+      16
+     ],
+     "item": "ITEM_ALAKAZITE_R",
+     "abilityNum": 0,
+     "stats": {
+      "atk": 98,
+      "def_": 197,
+      "spe": 352,
+      "spatk": 360,
+      "spdef": 133
+     },
+     "nature": "NATURE_TIMID",
+     "hpType": "NORMAL",
+     "speedDown": 0,
+     "status1": 0,
+     "personality": 782984,
+     "evs": {
+      "hp": 4,
+      "atk": 0,
+      "def_": 0,
+      "spe": 252,
+      "spatk": 252,
+      "spdef": 0
+     },
+     "gender": "MALE"
+    },
+    {
+     "species": "SPECIES_DARKRAI",
+     "speciesNum": 491,
+     "hp": 226,
+     "maxHp": 226,
+     "level": 80,
+     "moves": [
+      "MOVE_DARK_VOID",
+      "MOVE_DARK_PULSE",
+      "MOVE_MOONGEIST_BEAM",
+      "MOVE_AURA_SPHERE"
+     ],
+     "pp": [
+      16,
+      24,
+      8,
+      32
+     ],
+     "item": "ITEM_FOCUS_SASH",
+     "abilityNum": 2,
+     "stats": {
+      "atk": 155,
+      "def_": 173,
+      "spe": 308,
+      "spatk": 296,
+      "spdef": 174
+     },
+     "nature": "NATURE_TIMID",
+     "hpType": "NORMAL",
+     "speedDown": 0,
+     "status1": 0,
+     "personality": 1510536,
+     "evs": {
+      "hp": 0,
+      "atk": 0,
+      "def_": 0,
+      "spe": 252,
+      "spatk": 252,
+      "spdef": 4
+     },
+     "gender": "GENDERLESS"
+    },
+    {
+     "species": "SPECIES_GRENINJA",
+     "speciesNum": 658,
+     "hp": 230,
+     "maxHp": 230,
+     "level": 80,
+     "moves": [
+      "MOVE_SLUDGE_BOMB",
+      "MOVE_WATER_SHURIKEN",
+      "MOVE_AIR_SLASH",
+      "MOVE_DARK_PULSE"
+     ],
+     "pp": [
+      24,
+      32,
+      24,
+      24
+     ],
+     "item": "ITEM_GRENINJITE",
+     "abilityNum": 2,
+     "stats": {
+      "atk": 170,
+      "def_": 137,
+      "spe": 302,
+      "spatk": 245,
+      "spdef": 143
+     },
+     "nature": "NATURE_TIMID",
+     "hpType": "NORMAL",
+     "speedDown": 0,
+     "status1": 0,
+     "personality": 2296456,
+     "evs": {
+      "hp": 4,
+      "atk": 0,
+      "def_": 0,
+      "spe": 252,
+      "spatk": 252,
+      "spdef": 0
+     },
+     "gender": "MALE"
+    },
+    {
+     "species": "SPECIES_KINGAMBIT",
+     "speciesNum": 983,
+     "hp": 325,
+     "maxHp": 325,
+     "level": 80,
+     "moves": [
+      "MOVE_KOWTOW_CLEAVE",
+      "MOVE_SUCKER_PUNCH",
+      "MOVE_LAST_RESPECTS",
+      "MOVE_EXCALIBUR"
+     ],
+     "pp": [
+      16,
+      8,
+      8,
+      8
+     ],
+     "item": "ITEM_ASSAULT_VEST",
+     "abilityNum": 0,
+     "stats": {
+      "atk": 325,
+      "def_": 221,
+      "spe": 109,
+      "spatk": 112,
+      "spdef": 166
+     },
+     "nature": "NATURE_ADAMANT",
+     "hpType": "NORMAL",
+     "speedDown": 0,
+     "status1": 0,
+     "personality": 3138696,
+     "evs": {
+      "hp": 252,
+      "atk": 252,
+      "def_": 0,
+      "spe": 0,
+      "spatk": 0,
+      "spdef": 4
+     },
+     "gender": "MALE"
+    },
+    {
+     "species": "SPECIES_YVELTAL",
+     "speciesNum": 717,
+     "hp": 0,
+     "maxHp": 352,
+     "level": 80,
+     "moves": [
+      "MOVE_HEAT_WAVE",
+      "MOVE_OBLIVION_WING",
+      "MOVE_BADDY_BAD",
+      "MOVE_AURA_SPHERE"
+     ],
+     "pp": [
+      16,
+      14,
+      21,
+      32
+     ],
+     "item": "ITEM_TACTICAL_VEST",
+     "abilityNum": 2,
+     "stats": {
+      "atk": 215,
+      "def_": 181,
+      "spe": 203,
+      "spatk": 317,
+      "spdef": 186
+     },
+     "nature": "NATURE_MODEST",
+     "hpType": "NORMAL",
+     "speedDown": 0,
+     "status1": 0,
+     "personality": 3875208,
+     "evs": {
+      "hp": 180,
+      "atk": 0,
+      "def_": 0,
+      "spe": 76,
+      "spatk": 252,
+      "spdef": 0
+     },
+     "gender": "GENDERLESS"
+    },
+    {
+     "species": "SPECIES_URSHIFU",
+     "speciesNum": 892,
+     "hp": 275,
+     "maxHp": 275,
+     "level": 80,
+     "moves": [
+      "MOVE_WICKED_BLOW",
+      "MOVE_HIGH_JUMP_KICK",
+      "MOVE_BULLET_PUNCH",
+      "MOVE_POISON_JAB"
+     ],
+     "pp": [
+      8,
+      16,
+      24,
+      32
+     ],
+     "item": "ITEM_URSHIFITE",
+     "abilityNum": 1,
+     "stats": {
+      "atk": 320,
+      "def_": 173,
+      "spe": 264,
+      "spatk": 112,
+      "spdef": 125
+     },
+     "nature": "NATURE_JOLLY",
+     "hpType": "NORMAL",
+     "speedDown": 0,
+     "status1": 0,
+     "personality": 4613000,
+     "evs": {
+      "hp": 4,
+      "atk": 252,
+      "def_": 0,
+      "spe": 252,
+      "spatk": 0,
+      "spdef": 0
+     },
+     "gender": "MALE"
+    }
+   ]
+  }
+ ],
+ "field": {
+  "statuses": 0,
+  "weather": 0,
+  "timers": {
+   "clearSkiesTimer": 0,
+   "fairyLockTimer": 0,
+   "fogReturnTimer": 0,
+   "gravityTimer": 0,
+   "inverseRoomTimer": 0,
+   "magicRoomTimer": 0,
+   "mudSportTimer": 0,
+   "neutralizingGas": 0,
+   "quashTimer": 0,
+   "started.clearSkiesTimer": 0,
+   "started.fairyLock": 0,
+   "started.gravity": 0,
+   "started.inverseRoom": 0,
+   "started.magicRoom": 0,
+   "started.mudSport": 0,
+   "started.quash": 0,
+   "started.terrain": 0,
+   "started.trickRoom": 0,
+   "started.waterSport": 0,
+   "started.weather": 0,
+   "started.wonderRoom": 0,
+   "terrainBattlerId": 0,
+   "terrainTimer": 0,
+   "trickRoomTimer": 0,
+   "waterSportTimer": 0,
+   "wonderRoomTimer": 0
+  },
+  "weatherDuration": 0,
+  "wishCounter": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "wishPartyId": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "futureSightCounter": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "futureSightMove": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "futureSightPower": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "futureSightAttacker": [
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "battleHistory": {
+  "itemEffects": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "usedMoves": [
+   [
+    "MOVE_BOOMBURST",
+    null,
+    null,
+    null
+   ],
+   [
+    null,
+    null,
+    null,
+    null
+   ],
+   [
+    null,
+    null,
+    null,
+    null
+   ],
+   [
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "moveHistory": [
+   [
+    null,
+    "MOVE_BOOMBURST",
+    null
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    null,
+    null,
+    null
+   ],
+   [
+    null,
+    null,
+    null
+   ]
+  ],
+  "moveHistoryIndex": [
+   1,
+   0,
+   0,
+   0
+  ],
+  "trainerItems": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "itemsNo": 0
+ },
+ "glob": {
+  "battleOutcome": 0,
+  "battlersCount": 2,
+  "absentBattlerFlags": 0,
+  "field_91": 0,
+  "battleTypeFlags": 12,
+  "aiFlags": 99591,
+  "aiSwitchMon": 0,
+  "difficulty": 2,
+  "turnCount": 7,
+  "statStageCheckState": 0,
+  "statChangesToCheck": [
+   [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  ],
+  "lastUsedMove": "MOVE_BOOMBURST",
+  "lastTakenMove": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "lastTakenMoveFrom": [
+   [
+    null,
+    null,
+    null,
+    null
+   ],
+   [
+    null,
+    null,
+    null,
+    null
+   ],
+   [
+    null,
+    null,
+    null,
+    null
+   ],
+   [
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "chosenMovePositions": [
+   1,
+   2,
+   0,
+   0
+  ],
+  "moveTarget": [
+   1,
+   0,
+   0,
+   0
+  ],
+  "wrappedMove": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "lockedMoves": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "wrappedBy": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "queuedExtraAttacks": [],
+  "queuedSwitches": [],
+  "processingExtraAttacks": false,
+  "hitMarker": 128,
+  "mega": {
+   "alreadyEvolved": [
+    0,
+    1,
+    0,
+    0
+   ],
+   "battlerId": 2,
+   "evolvedPartyIds": [
+    0,
+    1
+   ],
+   "evolvedSpecies": [
+    null,
+    "SPECIES_ALAKAZAM_REDUX",
+    null,
+    null
+   ],
+   "isPrimalReversion": 0,
+   "isWishMegaEvo": 0,
+   "playerBaseSpecies": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "playerEvolvedSpecies": null,
+   "playerPrimalRevertedSpecies": null,
+   "playerSelect": 0,
+   "primalRevertedPartyIds": [
+    0,
+    0
+   ],
+   "primalRevertedSpecies": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "toEvolve": 0,
+   "triggerSpriteId": 255
+  },
+  "singleUseAbility": [
+   [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ],
+   [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ],
+   [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ],
+   [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ],
+   [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ],
+   [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  ],
+  "stickyWebUser": 255,
+  "lastMoveFailed": 0,
+  "battleEvents": [],
+  "currentBattleEvent": 0,
+  "lastBattleEvent": null,
+  "battleEventsDone": 0,
+  "rng": 1574982523,
+  "mainFunc": 134812581,
+  "battleCommunication": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "aiScoreLast": [
+   103,
+   98,
+   104,
+   98
+  ],
+  "aiMoveOrAction": [
+   0,
+   2,
+   0,
+   0
+  ]
+ },
+ "meta": {
+  "fight": 0,
+  "trainer": "TRAINER_SIDNEY",
+  "config": "role",
+  "game": 1,
+  "seed": 2462723855,
+  "turn": 8,
+  "source": "~/er-c-engine/cbridge.py 0 role 1 (snap.py snapshot at the HandleBattleEvents entry)"
+ }
+}

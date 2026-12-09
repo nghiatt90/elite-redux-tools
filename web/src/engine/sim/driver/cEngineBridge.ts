@@ -1,0 +1,250 @@
+// Drives the real C engine (tools/c-engine) with the TS player policies.
+//
+// Every decision the C game asks for, the harness dumps its battle memory
+// (tools/c-engine/snap.py `snapshot`), and this module rebuilds a FRESH TS
+// session from that dump -- no TS game runs alongside -- and asks the
+// configured policy what to do. Answers are in C party order, which is the
+// fixture team with the lead moved to slot 0 (tools/c-engine/build2.py
+// `ordered_team`).
+//
+// The converter is tools/c-engine/ts/bridge.ts; the policies are the same
+// entry points playComparisonGame uses (createTeamLayer, chooseExpectimaxAction).
+
+import {
+  applySnapshot,
+  formatPath,
+  normalizePath,
+  UNMAPPED_C,
+  unconvertedSnapshotPaths,
+  type BaseSpeciesLookup,
+  type CSnapshot,
+} from '../../../../../tools/c-engine/ts/bridge'
+import { createRandomSource } from '../rng'
+import type { BattleState, BattlerState } from '../state'
+import { DEFAULT_EXPECTIMAX, chooseExpectimaxAction, createHeuristicPlayerReplacement, type PlayerChoice } from './expectimax'
+import type { SimDataBundle } from './loadSimData'
+import type { PolicyTraceEntry } from './policyBattle'
+import { buildFightSetup, type PolicyComparisonFight, type PolicyFightSetup } from './policyComparison'
+import { decodeGenome, type Genome } from './roleGa'
+import { beginTurn, cloneSession, createSession, type BattleSession } from './session'
+import { DEFAULT_TEAM_GENES, createTeamLayer } from './teamLayer'
+
+export type CBridgeConfig = 'ga' | 'role' | 'expectimax'
+
+const RESOURCE_FLAG_FLASH_FIRE = 0x1
+
+/** Form species -> the species a fresh TS party holds for it (bridge.ts
+ * BaseSpeciesLookup): a mega/primal record's `from`, else `formOf`. */
+export function baseSpeciesLookup(data: SimDataBundle): BaseSpeciesLookup {
+  const out: BaseSpeciesLookup = new Map()
+  for (const species of data.speciesById.values()) {
+    const s = species as unknown as { id?: unknown; megas?: unknown; primals?: unknown; formOf?: unknown }
+    const fromOf = (list: unknown): unknown =>
+      Array.isArray(list) ? (list.find((x) => x && typeof x === 'object' && 'from' in x) as { from?: unknown } | undefined)?.from : undefined
+    const from = fromOf(s.megas) ?? fromOf(s.primals) ?? s.formOf
+    if (typeof s.id === 'string' && typeof from === 'string') out.set(s.id, from)
+  }
+  return out
+}
+
+/** Fixture slot of each C party slot: the lead first, the rest in fixture order. */
+export function cPartyOrder(teamSize: number, lead: number): number[] {
+  return [lead, ...Array.from({ length: teamSize }, (_, i) => i).filter((i) => i !== lead)]
+}
+
+/** A fresh session for `setup`, then the C snapshot applied on top, with the
+ * player party put back in FIXTURE order (roles, genes and leadIndex are
+ * indexed by fixture slot). The opponent party stays in C order, which is
+ * trainers.json order. */
+export function sessionFromSnapshot(
+  setup: PolicyFightSetup,
+  snap: CSnapshot,
+  options: {
+    seed: number
+    leadIndex: number
+    baseSpecies: BaseSpeciesLookup
+    playerReplacement?: (state: BattleState, battlerId: number) => number
+  },
+): BattleSession {
+  const fresh = createSession({
+    data: setup.data,
+    playerParty: setup.party,
+    opponentTrainer: setup.trainer,
+    tier: setup.tier,
+    rng: createRandomSource(options.seed),
+    leadIndex: options.leadIndex,
+    playerReplacement:
+      options.playerReplacement ?? createHeuristicPlayerReplacement(setup.data, setup.fightSpec.inverseBattle),
+    inverseBattle: setup.fightSpec.inverseBattle,
+    battleEvents: setup.fightSpec.battleEvents,
+    startFieldEffects: setup.fightSpec.startFieldEffects,
+    format: setup.fightSpec.format,
+  })
+  const inC = applySnapshot(fresh.state, snap, undefined, options.baseSpecies)
+  // A party-only "snapshot" in fixture order: applySnapshot reorders every
+  // party index to match it and rewrites nothing else.
+  const fixtureOrder: CSnapshot = {
+    sides: [
+      { party: setup.party.map((p) => ({ species: p.speciesId })) },
+      { party: inC.sides[1].party.map((p) => ({ species: p.speciesId })) },
+    ],
+  }
+  const state = applySnapshot(inC, fixtureOrder, undefined, options.baseSpecies)
+  // The TS keeps Flash Fire's boost in volatiles.flashFire; the C keeps it as
+  // RESOURCE_FLAG_FLASH_FIRE in gBattleResources->flags (include/battle.h:68),
+  // which the converter carries only as the raw resourceFlags word.
+  for (const battler of state.battlers) {
+    if (battler) battler.volatiles.flashFire = ((battler.resourceFlags ?? 0) & RESOURCE_FLAG_FLASH_FIRE) !== 0
+  }
+  // cloneSession rebuilds turnDeps / chooseAiDeps from the new state.
+  return cloneSession({ ...fresh, state }, options.seed)
+}
+
+/** A C snapshot leaf the converter does not carry into the TS state. */
+export interface UnmappedField {
+  path: string
+  /** UNMAPPED_C's reason, or null when the leaf is in neither the converter
+   * table nor UNMAPPED_C (a converter gap). */
+  reason: string | null
+}
+
+export function unmappedFields(snap: CSnapshot): UnmappedField[] {
+  const out = new Map<string, string | null>()
+  const listed = UNMAPPED_C.map((e) => ({ key: formatPath(normalizePath(e.path)), reason: e.reason }))
+  const reasonOf = (path: string): string | null => listed.find((l) => l.key === path)?.reason ?? null
+  for (const path of unconvertedSnapshotPaths(snap)) {
+    const key = formatPath(normalizePath(path))
+    out.set(key, null)
+  }
+  // Leaves UNMAPPED_C excuses: they are still C state the TS never sees.
+  const walk = (value: unknown, path: (string | number)[]): void => {
+    if (value !== null && typeof value === 'object') {
+      for (const [k, v] of Array.isArray(value) ? value.entries() : Object.entries(value)) walk(v, [...path, k])
+      return
+    }
+    if (path[0] === 'meta') return
+    const key = formatPath(normalizePath(path))
+    const reason = reasonOf(key)
+    if (reason !== null && !out.has(key)) out.set(key, reason)
+  }
+  walk(snap, [])
+  return [...out.entries()].map(([path, reason]) => ({ path, reason })).sort((a, b) => a.path.localeCompare(b.path))
+}
+
+/** What the harness enters into the C game. `slot` is a move slot (-1 =
+ * Struggle, chosen by the game itself once FIGHT is pressed); `switchTo` is a
+ * C party slot, for a SWITCH or a pivot move's mid-turn replacement. */
+export interface CTurnAnswer {
+  kind: 'move' | 'switch' | 'none'
+  slot?: number
+  move?: string | null
+  switchTo?: number | null
+  trace: string
+}
+
+export interface CBridgeGame {
+  config: CBridgeConfig
+  /** Fixture slot of the lead (the genome's lead for 'ga'). */
+  lead: number
+  /** cOrder[c] = fixture slot of C party slot c. */
+  cOrder: number[]
+  /** Called at each between-turns stop. `tenure` changes whenever our active
+   * mon switched in since the last call; the role layer keys its per-mon memory
+   * on battler object identity, so the same tenure keeps the same object. */
+  turn(snap: CSnapshot, turn: number, tenure: number): CTurnAnswer
+  /** The game asks for a replacement (faint). Returns a C party slot. */
+  replace(snap: CSnapshot): number
+  /** The last session built (for fidelity dumps). */
+  lastSession(): BattleSession | null
+}
+
+export function createCBridgeGame(options: {
+  data: SimDataBundle
+  fight: PolicyComparisonFight
+  config: CBridgeConfig
+  /** Required for 'ga'. */
+  genome?: Genome
+  seed: number
+  baseSpecies?: BaseSpeciesLookup
+}): CBridgeGame {
+  const { data, fight, config, seed } = options
+  const setup = buildFightSetup(data, fight)
+  const baseSpecies = options.baseSpecies ?? baseSpeciesLookup(data)
+  if (config === 'ga' && !options.genome) throw new Error('createCBridgeGame: config ga needs a genome')
+  const decoded = config === 'ga' ? decodeGenome(options.genome!) : null
+  const lead = decoded ? decoded.leadIndex : setup.leadIndex
+  const cOrder = cPartyOrder(setup.party.length, lead)
+  const toC = (fixtureSlot: number): number => {
+    const c = cOrder.indexOf(fixtureSlot)
+    if (c < 0) throw new Error(`createCBridgeGame: fixture slot ${fixtureSlot} not in the party`)
+    return c
+  }
+
+  const layer =
+    config === 'expectimax'
+      ? null
+      : createTeamLayer({
+          roles: decoded ? decoded.roles : setup.roles,
+          roleParams: decoded ? decoded.roleParams : setup.roleParams,
+          genes: decoded ? decoded.genes : DEFAULT_TEAM_GENES,
+        })
+  const heuristic = createHeuristicPlayerReplacement(data, setup.fightSpec.inverseBattle)
+  const replacementFn = layer ? layer.replacement : heuristic
+
+  let live: BattleSession | null = null
+  let owner: BattlerState | null = null
+  let ownerTenure = -1
+  const trace: PolicyTraceEntry[] = []
+
+  const build = (snap: CSnapshot, sessionSeed: number): BattleSession =>
+    sessionFromSnapshot(setup, snap, { seed: sessionSeed, leadIndex: lead, baseSpecies, playerReplacement: replacementFn })
+
+  const turn = (snap: CSnapshot, turnNo: number, tenure: number): CTurnAnswer => {
+    const session = build(snap, (seed + turnNo) >>> 0)
+    beginTurn(session)
+    if (owner && ownerTenure === tenure && session.state.battlers[0]) {
+      const fresh = session.state.battlers[0]
+      for (const k of Object.keys(owner)) delete (owner as unknown as Record<string, unknown>)[k]
+      session.state.battlers[0] = Object.assign(owner, fresh)
+    }
+    owner = session.state.battlers[0]
+    ownerTenure = tenure
+    live = session
+    const t0 = trace.length
+    let choice: PlayerChoice | null
+    if (layer) choice = layer.policy(session, turnNo, trace)
+    else choice = chooseExpectimaxAction(session, DEFAULT_EXPECTIMAX, (seed * 31 + turnNo) >>> 0)
+    const traceText = trace
+      .slice(t0)
+      .map((x) => x.choice)
+      .join(' | ')
+    if (!choice) return { kind: 'none', trace: traceText }
+    if (choice.action.action === 'SWITCH') {
+      if (choice.switchTo === undefined) throw new Error('cEngineBridge: SWITCH without switchTo')
+      return { kind: 'switch', switchTo: toC(choice.switchTo), trace: traceText }
+    }
+    const id = choice.action.chosenMove?.id ?? choice.action.moveToBeUsed?.id ?? null
+    const moves: readonly (string | null)[] = session.state.battlers[0]?.mon.moves ?? []
+    return {
+      kind: 'move',
+      slot: id === null ? -1 : moves.indexOf(id),
+      move: id,
+      switchTo: choice.switchTo === undefined ? null : toC(choice.switchTo),
+      trace: traceText,
+    }
+  }
+
+  const replace = (snap: CSnapshot): number => {
+    const session = build(snap, seed >>> 0)
+    if (layer && live) {
+      // The layer's pending-sacrifice record is read only when the state it is
+      // handed IS the last policy session's state, so update that session in place.
+      Object.assign(live, session)
+      return toC(layer.replacement(live.state, 0))
+    }
+    live = session
+    return toC(replacementFn(session.state, 0))
+  }
+
+  return { config, lead, cOrder, turn, replace, lastSession: () => live }
+}

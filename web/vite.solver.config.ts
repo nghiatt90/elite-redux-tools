@@ -11,6 +11,7 @@ export default defineConfig({
       input: {
         solverCli: 'src/engine/sim/driver/solverCli.ts',
         solverWorker: 'src/engine/sim/driver/solverWorker.ts',
+        cEngineBridgeServer: 'src/engine/sim/driver/cEngineBridgeServer.ts',
       },
       output: { entryFileNames: '[name].mjs', format: 'es' },
     },
