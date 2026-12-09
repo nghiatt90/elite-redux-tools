@@ -70,6 +70,9 @@ Build into a scratch path first; `cmp` against the existing `harness3` is byte-i
   `conf.py` + `compare.py` (turn-1 conformance vs TS), `replay.py` (replay TS expectimax win lines), `t_start.py` (team-build verification),
   `t_sw100.py` (switch stress test), `crit_c.py` (crit probe, unreliable), `t_hang2.py` (task/callback dump of a saved state), `symq.py` (symbol lookup),
   `mapsyms.py` (regenerate `syms_map.json` from an ELF).
+- `fixtures/`: two snap.py snapshots of a fight-0 game (turns 1 and 8) for `web/src/engine/sim/driver/cEngineBridge.test.ts`.
+  The policy bridge itself is `web/src/engine/sim/driver/cEngineBridge{,Server}.ts` (bundled by `npm --prefix web run solver:build`);
+  its harness-side driver (`cbridge.py`, `cbridge_batch.py`) lives in `$ER_C_ENGINE_HOME`, see its README.
 - `ts/`: `turn1.test.ts` (turn-1 outcomes), `capture.test.ts` (expectimax wins), `ai.test.ts`, `order.test.ts`, `probe.test.ts`.
 - `build_rom.sh`, `try_commit.sh`, `rebuild_sync.sh`: rebuild the ROM in a source copy (git worktree of eliteredux-source at bdebcbb, proto = er-config 1b8e2cc,
   tools/poryscript installed). `make` needs `SCRIPT=tools/poryscript/poryscript`. Apply `harness_entry.patch` first.
