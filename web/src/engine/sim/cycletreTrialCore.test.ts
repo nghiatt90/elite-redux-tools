@@ -3,18 +3,23 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { PlayerMonSpec } from './driver/buildParty'
+import { DEFAULT_EXPECTIMAX } from './driver/expectimax'
 import { loadSimData } from './driver/loadSimData'
 import { gameSeed, type PolicyComparisonFixture } from './driver/policyComparison'
+import * as setBuilderModule from './driver/setBuilder'
 import type { BuildUnitSetsResult } from './driver/setBuilder'
 import {
   chooseFinalist,
   roleTagsFor,
+  runHalvingRound,
+  runPooledPhase3,
   runTrial,
   wilson95,
   writeTrialOutput,
+  type Phase3FightPlan,
   type TrialGameJob,
   type TrialGameResult,
   type TrialInputs,
@@ -582,6 +587,262 @@ describe('tre: trial runner core', () => {
       }
     } finally {
       rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('(1) ranks a mid-pass round on the first m completed passes, not who finished last', async () => {
+    const ROUND_END = 30
+    let clock = 0
+    const gamesByCandidate = new Map<number, number>()
+
+    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
+      const results = jobs.map((job) => {
+        const candidate = Number(job.fight.trainer.replace('CANDIDATE_', ''))
+        gamesByCandidate.set(candidate, (gamesByCandidate.get(candidate) ?? 0) + 1)
+        // Candidate 3 wins every game; candidates 0 and 1 lose every game.
+        const won = candidate === 3
+        return { won, remainingFoeHp: won ? 0 : 1, fitness: won ? 2 : 0.5, seconds: 1 }
+      })
+      clock += Math.max(...results.map((r) => r.seconds))
+      // Candidate 1 is the last to finish pass 1; the clock then hits the round
+      // end, so candidate 2 never starts pass 1.
+      if (gamesByCandidate.get(1) === 2) clock = ROUND_END
+      return results
+    }
+
+    const round = await runHalvingRound({
+      candidates: [0, 1, 2, 3, 4, 5],
+      roundEnd: ROUND_END,
+      workers: 1,
+      fights: [
+        {
+          trainer: 'FAKE',
+          meanSeconds: 1,
+          maxSeconds: 1,
+          makeJob: (candidate: number, seed: number): TrialGameJob => ({
+            fight: { trainer: `CANDIDATE_${candidate}`, kind: 'stall', lead: 0, team: [] },
+            player: { kind: 'expectimax', options: DEFAULT_EXPECTIMAX, lead: 0 },
+            seed,
+          }),
+        },
+      ],
+      seedCounts: new Map<number, number[]>(),
+      keepCount: 6,
+      now: () => clock,
+      evaluate,
+    })
+
+    // Candidates 0 and 1 completed two passes, everyone else one, so m = 1.
+    // On pass 0 candidate 3 won and 0-1 lost, so candidate 3 ranks first.
+    expect(round.ranked[0]!.item).toBe(3)
+    expect(round.ranked[0]!.passesCompleted).toBe(1)
+
+    // Negative: the old "most completed passes" rule would have put candidate 0
+    // (two passes, zero wins) or candidate 1 first.
+    const oldLeader = round.ranked.find((r) => r.item === 0)!
+    expect(oldLeader.passesCompleted).toBe(2)
+    expect(round.ranked[0]!.item).not.toBe(0)
+    expect(round.ranked[0]!.item).not.toBe(1)
+  })
+
+  it('(2) pools Phase 3 so depth 2 plays, and never starts a job with too little time left', async () => {
+    const FIGHTS = 5
+    const POOLED_TARGET = 200
+    const DEPTH2_MAX = 60
+    let clock = 0
+    const submissions: { start: number; maxSeconds: number }[] = []
+
+    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
+      const maxSeconds = Math.max(
+        ...jobs.map((job) => (job.player.kind === 'role' ? 1 : DEPTH2_MAX)),
+      )
+      submissions.push({ start: clock, maxSeconds })
+      clock += maxSeconds
+      return jobs.map(() => ({ won: true, remainingFoeHp: 0, fitness: 2, seconds: maxSeconds }))
+    }
+
+    const plans: Phase3FightPlan[] = Array.from({ length: FIGHTS }, (_, f) => ({
+      trainer: `TRAINER_FAKE_${f}`,
+      sets: [],
+      items: [],
+      tags: [],
+      ga: null,
+      depth2: {
+        lead: 0,
+        preserveSlot: null,
+        preserveWeight: 0,
+        options: { ...DEFAULT_EXPECTIMAX, depth: 2 },
+        round2Record: { wins: 0, games: 0 },
+        record: { wins: 0, games: 0 },
+      },
+      roleMaxSeconds: 1,
+      depth2MaxSeconds: DEPTH2_MAX,
+    }))
+
+    // A per-fight share (40s) is below a depth-2 game; the pooled phase (200s)
+    // is above it. This is what the old per-fight split got wrong.
+    expect(POOLED_TARGET / FIGHTS).toBeLessThan(DEPTH2_MAX)
+    expect(POOLED_TARGET).toBeGreaterThan(DEPTH2_MAX)
+
+    const result = await runPooledPhase3({
+      kind: 'stall',
+      fights: plans,
+      workers: 1,
+      phase3EndTarget: POOLED_TARGET,
+      now: () => clock,
+      evaluate,
+    })
+
+    // Games start at 0, 60 and 120. The next would start at 180 with 20s left,
+    // below its 60s max, so it is skipped along with the rest.
+    expect(submissions.length).toBe(3)
+    for (const s of submissions) {
+      expect(POOLED_TARGET - s.start).toBeGreaterThanOrEqual(s.maxSeconds)
+    }
+    expect(submissions.some((s) => s.start === 180)).toBe(false)
+
+    expect(result.records.map((r) => r.depth2.games)).toEqual([1, 1, 1, 0, 0])
+    expect(result.secondsByFight).toEqual([60, 60, 60, 0, 0])
+  })
+
+  it('(3) chooseFinalist gates the 0.20 rate clause on 20 games each', () => {
+    expect(chooseFinalist({ wins: 30, games: 40 }, { wins: 1, games: 1 })).toBe('ga')
+    expect(chooseFinalist({ wins: 30, games: 40 }, { wins: 0, games: 0 })).toBe('ga')
+    expect(chooseFinalist({ wins: 10, games: 20 }, { wins: 14, games: 20 })).toBe('depth2')
+    // Exactly 20 games on both sides clears the sample floor.
+    expect(chooseFinalist({ wins: 30, games: 40 }, { wins: 20, games: 20 })).toBe('depth2')
+    // Same rate lead but only 19 games -> below the floor, so GA wins.
+    expect(chooseFinalist({ wins: 30, games: 40 }, { wins: 19, games: 19 })).toBe('ga')
+
+    // Existing (k) cases still hold.
+    expect(chooseFinalist({ wins: 30, games: 40 }, { wins: 37, games: 40 })).toBe('ga')
+    expect(chooseFinalist({ wins: 20, games: 40 }, { wins: 28, games: 40 })).toBe('depth2')
+    expect(chooseFinalist({ wins: 2, games: 40 }, { wins: 9, games: 40 })).toBe('ga')
+    expect(chooseFinalist(null, { wins: 10, games: 40 })).toBe('depth2')
+    expect(chooseFinalist({ wins: 25, games: 40 }, { wins: 25, games: 40 })).toBe('ga')
+  })
+
+  it('(4) the GA finalist keeps its Phase 2 record separate from the Phase 3 record', async () => {
+    let clock = 0
+    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
+      const results = jobs.map((job) => ({
+        won: (job.seed / 1000) % 2 === 1,
+        remainingFoeHp: 0.2,
+        fitness: 1.6,
+        seconds: 1,
+      }))
+      clock += Math.max(...results.map((r) => r.seconds))
+      return results
+    }
+
+    const result = await runTrial(
+      data,
+      {
+        trainers: ['TRAINER_GLACIA'],
+        species: STALL_SPECIES,
+        kind: 'stall',
+        cap: 1500,
+        cReserve: 0,
+        workers: 8,
+        seed: 1,
+      },
+      {
+        evaluate,
+        now: () => clock,
+        buildSets: makeFakeBuildSets(2),
+      },
+    )
+
+    const ga = result.fights[0]!.ga
+    expect(ga).not.toBeNull()
+    // The selected individual cleared the 16-game finalist floor in Phase 2.
+    expect(ga!.phase2Record.games).toBeGreaterThanOrEqual(16)
+    expect(ga!.phase2Record.wins).toBeLessThanOrEqual(ga!.phase2Record.games)
+    // `record` stays the Phase 3 confirmation record.
+    expect(ga!.record.games).toBe(result.fights[0]!.phase3Timings.gaGames)
+    expect(ga!.record.games).toBeGreaterThan(0)
+    expect(ga!.record.games).not.toBe(ga!.phase2Record.games)
+  })
+
+  it('(5) the lead-choice foe table scores the per-fight item, not a null item', async () => {
+    const itemForFight = (f: number): string =>
+      f % 2 === 0 ? 'ITEM_LEFTOVERS' : 'ITEM_CHOICE_BAND'
+
+    const buildSetsWithFightItems = (
+      _data: typeof data,
+      trainers: readonly string[],
+      speciesIds: readonly string[],
+      requestedK = 3,
+    ): BuildUnitSetsResult => {
+      const count = Math.min(3, requestedK)
+      const sets: PlayerMonSpec[][] = []
+      const itemsPerFight: string[][][] = []
+      const unitScores: number[][] = []
+      for (let s = 0; s < speciesIds.length; s++) {
+        const sp = speciesIds[s]!
+        const tmpl = GLACIA_STALL.team.find((m) => m.species === sp) ?? GLACIA_STALL.team[0]!
+        const sSets: PlayerMonSpec[] = []
+        const sItems: string[][] = []
+        const sScores: number[] = []
+        for (let i = 0; i < count; i++) {
+          sSets.push({
+            species: sp,
+            ability: tmpl.ability,
+            item: null, // the buggy path scored this null item
+            nature: tmpl.nature,
+            evs: tmpl.evs,
+            moves: [...tmpl.moves],
+            ironPill: tmpl.ironPill,
+          })
+          sItems.push(trainers.map((_, f) => itemForFight(f)))
+          sScores.push(100 - i)
+        }
+        sets.push(sSets)
+        itemsPerFight.push(sItems)
+        unitScores.push(sScores)
+      }
+      return { sets, itemsPerFight, unitScores }
+    }
+
+    let clock = 0
+    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
+      clock += 1
+      return jobs.map(() => ({ won: true, remainingFoeHp: 0, fitness: 2, seconds: 1 }))
+    }
+
+    const spy = vi.spyOn(setBuilderModule, 'scoreFoesForSpec')
+    try {
+      await runTrial(
+        data,
+        {
+          trainers: ['TRAINER_SIDNEY', 'TRAINER_PHOEBE'],
+          species: STALL_SPECIES,
+          kind: 'stall',
+          cap: 120,
+          cReserve: 0,
+          workers: 8,
+          seed: 1,
+        },
+        { evaluate, now: () => clock, buildSets: buildSetsWithFightItems },
+      )
+
+      const itemsByTrainer = new Map<string, Set<string | null>>()
+      for (const call of spy.mock.calls) {
+        const trainer = call[1]
+        const spec = call[2]
+        let seen = itemsByTrainer.get(trainer)
+        if (!seen) {
+          seen = new Set()
+          itemsByTrainer.set(trainer, seen)
+        }
+        seen.add(spec.item ?? null)
+      }
+
+      expect(itemsByTrainer.get('TRAINER_SIDNEY')).toEqual(new Set(['ITEM_LEFTOVERS']))
+      expect(itemsByTrainer.get('TRAINER_PHOEBE')).toEqual(new Set(['ITEM_CHOICE_BAND']))
+      for (const items of itemsByTrainer.values()) expect(items.has(null)).toBe(false)
+    } finally {
+      spy.mockRestore()
     }
   })
 })

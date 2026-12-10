@@ -106,6 +106,9 @@ export interface TrialGaFinalist {
   genome: Genome
   generationsRun: number
   gamesPlayed: number
+  /** The selected individual's record from the last complete generation. */
+  phase2Record: TrialRecord
+  /** The Phase 3 confirmation record; overwritten by the pooled Phase 3 run. */
   record: TrialRecord
 }
 
@@ -163,6 +166,7 @@ const PHASE3_MAX_GAMES = 40
 const PHASE3_SEED_OFFSET = 10_000_000
 const WILSON_Z = 1.96
 const WIN_RATE_ADVANTAGE_THRESHOLD = 0.2
+const MIN_FINALIST_GAMES = 20
 
 const DEPTH2_OPTIONS: ExpectimaxOptions = {
   ...DEFAULT_EXPECTIMAX,
@@ -255,7 +259,15 @@ export function chooseFinalist(
 
   const gaRate = ga.wins / ga.games
   const d2Rate = depth2.wins / depth2.games
-  if (d2Rate - gaRate + 1e-12 >= WIN_RATE_ADVANTAGE_THRESHOLD) return 'depth2'
+  // The outright rate advantage needs a real sample on both sides: without the
+  // floor, a 1-1 depth-2 record would beat a 30-40 GA record on rate alone.
+  if (
+    ga.games >= MIN_FINALIST_GAMES &&
+    depth2.games >= MIN_FINALIST_GAMES &&
+    d2Rate - gaRate + 1e-12 >= WIN_RATE_ADVANTAGE_THRESHOLD
+  ) {
+    return 'depth2'
+  }
 
   return 'ga'
 }
@@ -516,32 +528,58 @@ function top2HkoMembersForFight(
   return scored.slice(0, count).map((entry) => entry.slot)
 }
 
-interface RankedRoundCandidate<T> {
+interface PassRecord {
+  wins: number
+  games: number
+  remainingFoeHpSum: number
+}
+
+export interface RankedRoundCandidate<T> {
   item: T
   wins: number
   games: number
   remainingFoeHpSum: number
   passesCompleted: number
   priorRank: number
+  /** Results grouped by the pass that produced them. A partial pass still has
+   * a bucket; it only enters the ranking once every candidate has finished it. */
+  passes: PassRecord[]
+}
+
+function firstPassScore<T>(
+  rec: RankedRoundCandidate<T>,
+  rankedPasses: number,
+): PassRecord {
+  let wins = 0
+  let games = 0
+  let remainingFoeHpSum = 0
+  for (let p = 0; p < rankedPasses; p++) {
+    const entry = rec.passes[p]
+    if (!entry) continue
+    wins += entry.wins
+    games += entry.games
+    remainingFoeHpSum += entry.remainingFoeHpSum
+  }
+  return { wins, games, remainingFoeHpSum }
 }
 
 function compareRoundCandidates<T>(
   a: RankedRoundCandidate<T>,
   b: RankedRoundCandidate<T>,
-  leaderPasses: number,
+  rankedPasses: number,
 ): number {
-  const aFull = a.passesCompleted >= leaderPasses ? 1 : 0
-  const bFull = b.passesCompleted >= leaderPasses ? 1 : 0
-  if (aFull !== bFull) return bFull - aFull
-  if (a.passesCompleted !== b.passesCompleted) return b.passesCompleted - a.passesCompleted
-  if (a.wins !== b.wins) return b.wins - a.wins
-  const aMeanHp = a.games > 0 ? a.remainingFoeHpSum / a.games : Infinity
-  const bMeanHp = b.games > 0 ? b.remainingFoeHpSum / b.games : Infinity
+  // No candidate finished a single pass: nothing is comparable, keep prior order.
+  if (rankedPasses <= 0) return a.priorRank - b.priorRank
+  const aScore = firstPassScore(a, rankedPasses)
+  const bScore = firstPassScore(b, rankedPasses)
+  if (aScore.wins !== bScore.wins) return bScore.wins - aScore.wins
+  const aMeanHp = aScore.games > 0 ? aScore.remainingFoeHpSum / aScore.games : Infinity
+  const bMeanHp = bScore.games > 0 ? bScore.remainingFoeHpSum / bScore.games : Infinity
   if (aMeanHp !== bMeanHp) return aMeanHp - bMeanHp
   return a.priorRank - b.priorRank
 }
 
-async function runHalvingRound<T>(params: {
+export async function runHalvingRound<T>(params: {
   candidates: readonly T[]
   roundEnd: number
   workers: number
@@ -592,11 +630,13 @@ async function runHalvingRound<T>(params: {
     remainingFoeHpSum: 0,
     passesCompleted: 0,
     priorRank: idx,
+    passes: [],
   }))
 
   interface PendingEntry {
     rec: RankedRoundCandidate<T>
     job: TrialGameJob
+    pass: number
   }
   let pending: PendingEntry[] = []
 
@@ -606,8 +646,12 @@ async function runHalvingRound<T>(params: {
     pending = []
     const results = await evaluate(batch.map((e) => e.job))
     for (let i = 0; i < batch.length; i++) {
-      const rec = batch[i]!.rec
+      const { rec, pass } = batch[i]!
       const res = results[i]!
+      const passRecord = (rec.passes[pass] ??= { wins: 0, games: 0, remainingFoeHpSum: 0 })
+      passRecord.games++
+      if (res.won) passRecord.wins++
+      passRecord.remainingFoeHpSum += res.remainingFoeHp
       rec.games++
       if (res.won) rec.wins++
       rec.remainingFoeHpSum += res.remainingFoeHp
@@ -636,6 +680,7 @@ async function runHalvingRound<T>(params: {
         pending.push({
           rec,
           job: fight.makeJob(rec.item, gameSeed(0, nextSeedNum)),
+          pass,
         })
         if (pending.length >= workers) {
           await flush()
@@ -648,10 +693,150 @@ async function runHalvingRound<T>(params: {
   }
   await flush()
 
-  const leaderPasses = records.reduce((max, r) => Math.max(max, r.passesCompleted), 0)
-  const ranked = [...records].sort((a, b) => compareRoundCandidates(a, b, leaderPasses))
+  // Every candidate is ranked on the same passes: the first m passes of the
+  // candidate that completed the fewest. Games from a later, partial pass stay
+  // in the reported aggregate but do not decide the round.
+  const rankedPasses =
+    records.length > 0
+      ? records.reduce((min, r) => Math.min(min, r.passesCompleted), records[0]!.passesCompleted)
+      : 0
+  const ranked = [...records].sort((a, b) => compareRoundCandidates(a, b, rankedPasses))
   const survivors = ranked.slice(0, keepCount)
   return { survivors, passesPlanned: passes, ranked }
+}
+
+export interface Phase3FightPlan {
+  trainer: string
+  sets: readonly PlayerMonSpec[]
+  items: readonly string[]
+  tags: readonly RoleTag[]
+  ga: TrialGaFinalist | null
+  depth2: TrialDepth2Finalist
+  roleMaxSeconds: number
+  depth2MaxSeconds: number
+}
+
+export interface Phase3PoolResult {
+  records: { ga: TrialRecord | null; depth2: TrialRecord }[]
+  /** The pooled phase wall-clock split by each fight's share of summed game
+   * seconds. A fight that played nothing gets 0 when others played. */
+  secondsByFight: number[]
+}
+
+/**
+ * One pooled confirmation phase across every fight. Splitting the budget per
+ * fight never let the expensive depth-2 policy start when a fight's share was
+ * smaller than a depth-2 game; pooling lets the cheap GA games and the costly
+ * depth-2 games share one clock while still checking each job against the
+ * full phase's remaining time.
+ *
+ * Job order is game-major: for n = 1..40, every fight's GA finalist game n
+ * (fights without a GA finalist skip), then for n = 1..40 every fight's
+ * depth-2 finalist game n. Seeds are `gameSeed(10_000_000, n)` for both.
+ */
+export async function runPooledPhase3(params: {
+  kind: TrialKind
+  fights: readonly Phase3FightPlan[]
+  workers: number
+  phase3EndTarget: number
+  now: () => number
+  evaluate: TrialDeps['evaluate']
+}): Promise<Phase3PoolResult> {
+  const { kind, fights, workers, phase3EndTarget, now, evaluate } = params
+  const startedAt = now()
+
+  const records = fights.map((fight) => ({
+    ga: fight.ga ? { wins: 0, games: 0 } : null,
+    depth2: { wins: 0, games: 0 },
+  }))
+  const gameSeconds = fights.map(() => 0)
+
+  interface PooledJob {
+    fightIndex: number
+    playerKind: 'ga' | 'depth2'
+    player: TrialPlayerConfig
+    maxSeconds: number
+    seed: number
+  }
+
+  const jobs: PooledJob[] = []
+  for (let n = 1; n <= PHASE3_MAX_GAMES; n++) {
+    for (let f = 0; f < fights.length; f++) {
+      const fight = fights[f]!
+      if (!fight.ga) continue
+      jobs.push({
+        fightIndex: f,
+        playerKind: 'ga',
+        player: { kind: 'role', genome: fight.ga.genome },
+        maxSeconds: fight.roleMaxSeconds,
+        seed: gameSeed(PHASE3_SEED_OFFSET, n),
+      })
+    }
+  }
+  for (let n = 1; n <= PHASE3_MAX_GAMES; n++) {
+    for (let f = 0; f < fights.length; f++) {
+      const fight = fights[f]!
+      jobs.push({
+        fightIndex: f,
+        playerKind: 'depth2',
+        player: { kind: 'expectimax', options: fight.depth2.options, lead: fight.depth2.lead },
+        maxSeconds: fight.depth2MaxSeconds,
+        seed: gameSeed(PHASE3_SEED_OFFSET, n),
+      })
+    }
+  }
+
+  const fightObjects = new Map<string, PolicyComparisonFight>()
+  const fightObjectFor = (fightIndex: number, playerKind: 'ga' | 'depth2'): PolicyComparisonFight => {
+    const key = `${fightIndex}|${playerKind}`
+    const cached = fightObjects.get(key)
+    if (cached) return cached
+    const fight = fights[fightIndex]!
+    const lead = playerKind === 'ga' ? fight.ga!.genome.lead : fight.depth2.lead
+    const built = buildFightObject(fight.trainer, kind, lead, fight.sets, fight.items, fight.tags)
+    fightObjects.set(key, built)
+    return built
+  }
+
+  let pending: { job: PooledJob; fight: PolicyComparisonFight }[] = []
+  const flush = async (): Promise<void> => {
+    if (pending.length === 0) return
+    const batch = pending
+    pending = []
+    const results = await evaluate(
+      batch.map(({ job, fight }) => ({ fight, player: job.player, seed: job.seed })),
+    )
+    for (let i = 0; i < batch.length; i++) {
+      const job = batch[i]!.job
+      const res = results[i]!
+      const rec =
+        job.playerKind === 'ga' ? records[job.fightIndex]!.ga! : records[job.fightIndex]!.depth2
+      rec.games++
+      if (res.won) rec.wins++
+      gameSeconds[job.fightIndex] += res.seconds
+    }
+  }
+
+  for (const job of jobs) {
+    // Start only when the whole pooled phase still has this player's Phase 0
+    // max s/game left; otherwise skip it and keep scanning (a cheaper job may fit).
+    if (phase3EndTarget - now() < job.maxSeconds) continue
+    pending.push({ job, fight: fightObjectFor(job.fightIndex, job.playerKind) })
+    if (pending.length >= workers) await flush()
+  }
+  await flush()
+
+  const totalSeconds = now() - startedAt
+  const totalGameSeconds = gameSeconds.reduce((sum, seconds) => sum + seconds, 0)
+  const secondsByFight = fights.map((_, f) =>
+    totalGameSeconds > 0
+      ? (totalSeconds * gameSeconds[f]!) / totalGameSeconds
+      : fights.length > 0
+        ? totalSeconds / fights.length
+        : 0,
+  )
+
+  return { records, secondsByFight }
 }
 
 function makeExtraGaSeed(handTagged: Genome): Genome {
@@ -699,7 +884,11 @@ export async function runTrial(
     const key = `${f}|${s}|${setIdx}`
     let cached = foeTableCache.get(key)
     if (!cached) {
-      cached = scoreFoesForSpec(data, inputs.trainers[f]!, built.sets[s]![setIdx]!)
+      const set = built.sets[s]![setIdx]!
+      // `set.item` is always null: the item lives in `itemsPerFight`, and the
+      // same set uses a different item in each fight.
+      const item = built.itemsPerFight[s]![setIdx]![f]!
+      cached = scoreFoesForSpec(data, inputs.trainers[f]!, { ...set, item })
       foeTableCache.set(key, cached)
     }
     return cached
@@ -1050,6 +1239,7 @@ export async function runTrial(
               genome: best.genome,
               generationsRun: gaResult.generations.length,
               gamesPlayed: gaResult.totalGames,
+              phase2Record: { wins: best.wins, games: best.games },
               record: { wins: 0, games: 0 },
             }
           : null,
@@ -1080,93 +1270,52 @@ export async function runTrial(
   const phase2Seconds = phase2End - phase2Start
 
   // -------------------------------------------------------------------------
-  // Phase 3 (10%): confirmation (up to 40 games each, GA first)
+  // Phase 3 (10%): one pooled confirmation round across all fights (up to 40
+  // games each, GA first). Pooling is what lets the expensive depth-2 policy
+  // start at all when a per-fight share would be below its max s/game.
   // -------------------------------------------------------------------------
   const phase3Start = deps.now()
   const phase3EndTarget = phase2EndTarget + phase3Budget
-  const phase3Remaining = Math.max(0, phase3EndTarget - phase3Start)
-  const phase3FightShare = fightCount > 0 ? phase3Remaining / fightCount : 0
+
+  const phase3Plans: Phase3FightPlan[] = fightFinalists.map((ff) => ({
+    trainer: ff.trainer,
+    sets: winningAssembly.sets,
+    items: ff.items,
+    tags: winningAssembly.roles[ff.trainer]!,
+    ga: ff.ga,
+    depth2: ff.depth2,
+    roleMaxSeconds: phase0Costs[ff.trainer]!.role.maxSeconds,
+    depth2MaxSeconds: phase0Costs[ff.trainer]!.depth2.maxSeconds,
+  }))
+
+  const phase3Pool = await runPooledPhase3({
+    kind: inputs.kind,
+    fights: phase3Plans,
+    workers,
+    phase3EndTarget,
+    now: deps.now,
+    evaluate: deps.evaluate,
+  })
 
   const finalFights: TrialFightResult[] = []
-
-  for (let f = 0; f < fightCount; f++) {
+  for (let f = 0; f < fightFinalists.length; f++) {
     const ff = fightFinalists[f]!
-    const trainer = ff.trainer
-    const fight3Start = deps.now()
-    const fight3EndTarget = Math.min(phase3EndTarget, phase3Start + (f + 1) * phase3FightShare)
-    const tags = winningAssembly.roles[trainer]!
-
-    const playConfirmation = async (
-      player: TrialPlayerConfig,
-      maxSeconds: number,
-    ): Promise<TrialRecord> => {
-      const rec: TrialRecord = { wins: 0, games: 0 }
-      let pending: TrialGameJob[] = []
-      const flush = async (): Promise<void> => {
-        if (pending.length === 0) return
-        const batch = pending
-        pending = []
-        const results = await deps.evaluate(batch)
-        for (const r of results) {
-          rec.games++
-          if (r.won) rec.wins++
-        }
-      }
-
-      const lead = player.kind === 'role' ? player.genome.lead : player.lead
-      const fight = buildFightObject(
-        trainer,
-        inputs.kind,
-        lead,
-        winningAssembly.sets,
-        ff.items,
-        tags,
-      )
-
-      for (let n = 1; n <= PHASE3_MAX_GAMES; n++) {
-        if (fight3EndTarget - deps.now() < maxSeconds) break
-        pending.push({
-          fight,
-          player,
-          seed: gameSeed(PHASE3_SEED_OFFSET, n),
-        })
-        if (pending.length >= workers) {
-          await flush()
-        }
-      }
-      await flush()
-      return rec
-    }
-
-    let gaRecord: TrialRecord | null = null
-    if (ff.ga) {
-      gaRecord = await playConfirmation(
-        { kind: 'role', genome: ff.ga.genome },
-        phase0Costs[trainer]!.role.maxSeconds,
-      )
-      ff.ga.record = gaRecord
-    }
-
-    const d2Record = await playConfirmation(
-      { kind: 'expectimax', options: ff.depth2.options, lead: ff.depth2.lead },
-      phase0Costs[trainer]!.depth2.maxSeconds,
-    )
-    ff.depth2.record = d2Record
-
-    const fight3End = deps.now()
-    const tsChoice = chooseFinalist(gaRecord, d2Record)
+    const pooled = phase3Pool.records[f]!
+    if (ff.ga && pooled.ga) ff.ga.record = pooled.ga
+    ff.depth2.record = pooled.depth2
+    const tsChoice = chooseFinalist(pooled.ga, pooled.depth2)
 
     finalFights.push({
-      trainer,
+      trainer: ff.trainer,
       itemPerSpecies: ff.items,
       tsChoice,
       depth2: ff.depth2,
       ga: ff.ga,
       phase2Timings: ff.phase2Timings,
       phase3Timings: {
-        seconds: fight3End - fight3Start,
-        gaGames: gaRecord?.games ?? 0,
-        depth2Games: d2Record.games,
+        seconds: phase3Pool.secondsByFight[f]!,
+        gaGames: pooled.ga?.games ?? 0,
+        depth2Games: pooled.depth2.games,
       },
     })
   }

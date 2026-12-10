@@ -144,7 +144,25 @@ async function main(): Promise<void> {
   const data = loadSimData({ dataDir })
 
   const workerPath = new URL('./trialWorker.mjs', import.meta.url)
-  const workers = Array.from({ length: inputs.workers! }, () => new Worker(workerPath))
+  // A worker that exits without emitting 'error' would otherwise leave every
+  // job posted to it pending forever. Track the reject handler of every job a
+  // worker owns so its 'exit' can fail them all.
+  const pendingByWorker = new Map<Worker, Set<(err: Error) => void>>()
+
+  const workers = Array.from({ length: inputs.workers! }, () => {
+    const worker = new Worker(workerPath)
+    worker.on('exit', (code) => {
+      const pending = pendingByWorker.get(worker)
+      if (!pending || pending.size === 0) return
+      const err = new Error(
+        `Trial worker exited (code ${code}) with ${pending.size} job(s) still pending`,
+      )
+      for (const reject of [...pending]) reject(err)
+      pending.clear()
+      pendingByWorker.delete(worker)
+    })
+    return worker
+  })
   const idle = [...workers]
   const waiting: Array<() => void> = []
   let nextId = 0
@@ -164,19 +182,37 @@ async function main(): Promise<void> {
         const worker = await acquire()
         const id = nextId++
         return new Promise<TrialGameResult>((resolvePromise, reject) => {
+          const onExitReject = (err: Error): void => {
+            removePending()
+            reject(err)
+          }
+          const removePending = (): void => {
+            const pending = pendingByWorker.get(worker)
+            if (!pending) return
+            pending.delete(onExitReject)
+            if (pending.size === 0) pendingByWorker.delete(worker)
+          }
           const onMessage = (msg: { id: number; result: TrialGameResult }): void => {
             if (msg.id !== id) return
             worker.off('message', onMessage)
             worker.off('error', onError)
+            removePending()
             release(worker)
             resolvePromise(msg.result)
           }
           const onError = (err: Error): void => {
             worker.off('message', onMessage)
             worker.off('error', onError)
+            removePending()
             release(worker)
             reject(err)
           }
+          let pending = pendingByWorker.get(worker)
+          if (!pending) {
+            pending = new Set()
+            pendingByWorker.set(worker, pending)
+          }
+          pending.add(onExitReject)
           worker.on('message', onMessage)
           worker.on('error', onError)
           worker.postMessage({ id, job })
