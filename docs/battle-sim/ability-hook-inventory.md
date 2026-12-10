@@ -203,7 +203,7 @@ Static detection of bitfield names across production TypeScript source files und
 | `noDamageHits` | Yes | `web/src/engine/abilities/impl/00-flags.ts`, `web/src/engine/abilities/types.ts`, `web/src/engine/sim/switchInAbility.ts` |
 | `noRecoil` | Yes | `web/src/engine/abilities/dispatchCalc.ts`, `web/src/engine/abilities/impl/00-flags.ts`, `web/src/engine/abilities/impl/10-aliases.ts`, `web/src/engine/abilities/types.ts`, `web/src/engine/sim/ai/aiCheckBadMove.ts`, `web/src/engine/sim/moveEnd.ts`, `web/src/engine/sim/turn.ts` |
 | `omniStab` | Yes | `web/src/engine/abilities/impl/00-flags.ts`, `web/src/engine/abilities/impl/05-ate-abilities.ts`, `web/src/engine/abilities/impl/11-offensive-multiplier-d.ts`, `web/src/engine/abilities/impl/15-ate-family-and-onstab.ts`, `web/src/engine/abilities/types.ts` |
-| `persistent` | Yes | `web/src/engine/abilities/impl/13-defensive-multiplier-c.ts`, `web/src/engine/abilities/impl/14-on-stat-a.ts`, `web/src/engine/abilities/impl/17-crit-swapsplit-misc.ts`, `web/src/engine/abilities/impl/29-ability-activation.ts`, `web/src/engine/abilities/impl/36-avenger-blood-stigma.ts`, `web/src/engine/sim/ai/aiAbilityHelpers.ts`, `web/src/engine/sim/ai/aiPipeline.ts` |
+| `persistent` | Yes | `web/src/engine/abilities/impl/13-defensive-multiplier-c.ts`, `web/src/engine/abilities/impl/14-on-stat-a.ts`, `web/src/engine/abilities/impl/17-crit-swapsplit-misc.ts`, `web/src/engine/abilities/impl/29-ability-activation.ts`, `web/src/engine/abilities/impl/36-avenger-blood-stigma.ts`, `web/src/engine/sim/ai/aiAbilityHelpers.ts`, `web/src/engine/sim/ai/aiPipeline.ts`, `web/src/engine/sim/switchInAbility.ts` |
 | `pollinateImmunities` | Yes | `web/src/engine/sim/attackCanceller.ts`, `web/src/engine/sim/statusEffects.ts` |
 | `powderImmune` | Yes | `web/src/engine/sim/attackCanceller.ts`, `web/src/engine/sim/statusEffects.ts` |
 | `randomizerBanned` | No | *(not read by sim or engine code)* |
@@ -225,7 +225,7 @@ Static detection of bitfield names across production TypeScript source files und
 | `toxicTerrainImmune` | Yes | `web/src/engine/sim/fieldEndTurn.ts` |
 | `unaware` | Yes | `web/src/engine/abilities/dispatchCalc.ts`, `web/src/engine/abilities/impl/00-flags.ts`, `web/src/engine/abilities/impl/10-aliases.ts`, `web/src/engine/abilities/types.ts`, `web/src/engine/battleStat.ts`, `web/src/engine/calculate.ts`, `web/src/engine/sim/accuracy.ts`, `web/src/engine/sim/ai/aiCheckViability.ts`, `web/src/engine/sim/driver/rolePolicy.ts`, `web/src/engine/sim/moveEffects.ts` |
 | `unnerve` | Yes | `web/src/engine/calculate.ts`, `web/src/engine/sim/statBuffs.ts` |
-| `unsuppressable` | Yes | `web/src/engine/sim/ai/aiAbilityHelpers.ts`, `web/src/engine/sim/ai/aiCalcDamage.ts` |
+| `unsuppressable` | Yes | `web/src/engine/sim/ai/aiAbilityHelpers.ts`, `web/src/engine/sim/ai/aiCalcDamage.ts`, `web/src/engine/sim/switchInAbility.ts` |
 
 ### Complete List of 36 Bitfield-Only Abilities
 
