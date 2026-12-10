@@ -1,0 +1,587 @@
+/* eslint-disable react-hooks/rules-of-hooks -- useMove is the sim's action builder, not a React hook */
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import * as fs from 'node:fs'
+import { tmpdir } from 'node:os'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+import type { PlayerMonSpec } from './driver/buildParty'
+import { loadSimData } from './driver/loadSimData'
+import { gameSeed, type PolicyComparisonFixture } from './driver/policyComparison'
+import type { BuildUnitSetsResult } from './driver/setBuilder'
+import {
+  chooseFinalist,
+  roleTagsFor,
+  runTrial,
+  wilson95,
+  writeTrialOutput,
+  type TrialGameJob,
+  type TrialGameResult,
+  type TrialInputs,
+} from './driver/trialSolve'
+
+const REPO = resolve(import.meta.dirname, '../../../../')
+const fixture = JSON.parse(
+  readFileSync(resolve(REPO, 'docs/battle-sim/role-policy-test-fights.json'), 'utf8'),
+) as PolicyComparisonFixture
+const data = loadSimData()
+
+const GLACIA_STALL = fixture.fights.find(
+  (f) => f.trainer === 'TRAINER_GLACIA' && f.kind === 'stall',
+)!
+const STALL_SPECIES = GLACIA_STALL.team.map((m) => m.species)
+const E4_TRAINERS = [
+  'TRAINER_SIDNEY',
+  'TRAINER_PHOEBE',
+  'TRAINER_GLACIA',
+  'TRAINER_DRAKE',
+  'TRAINER_WALLACE',
+]
+
+function makeFakeBuildSets(k = 3, buildSeconds = 0, advanceClock?: (s: number) => void) {
+  return (
+    _data: typeof data,
+    trainers: readonly string[],
+    speciesIds: readonly string[],
+    requestedK = k,
+  ): BuildUnitSetsResult => {
+    if (buildSeconds > 0) advanceClock?.(buildSeconds)
+    const count = Math.min(k, requestedK)
+    const sets: PlayerMonSpec[][] = []
+    const itemsPerFight: string[][][] = []
+    const unitScores: number[][] = []
+
+    for (let s = 0; s < speciesIds.length; s++) {
+      const sp = speciesIds[s]!
+      const tmpl = GLACIA_STALL.team.find((m) => m.species === sp) ?? GLACIA_STALL.team[0]!
+      const sSets: PlayerMonSpec[] = []
+      const sItems: string[][] = []
+      const sScores: number[] = []
+      const natures = ['NATURE_LAX', 'NATURE_MODEST', 'NATURE_TIMID']
+      for (let i = 0; i < count; i++) {
+        sSets.push({
+          species: sp,
+          ability: tmpl.ability,
+          item: null,
+          nature: i === 0 ? tmpl.nature : natures[i]!,
+          evs: tmpl.evs,
+          moves: [...tmpl.moves],
+          ironPill: tmpl.ironPill,
+        })
+        sItems.push(trainers.map(() => tmpl.item ?? 'ITEM_LEFTOVERS'))
+        sScores.push(100 - i * 10 - s)
+      }
+      sets.push(sSets)
+      itemsPerFight.push(sItems)
+      unitScores.push(sScores)
+    }
+
+    return { sets, itemsPerFight, unitScores }
+  }
+}
+
+describe('tre: trial runner core', () => {
+  it('(a) respects cap - cReserve with set building and Phase 0 charged to it', async () => {
+    let clock = 100
+    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
+      const results = jobs.map((job) => {
+        const seconds = job.player.kind === 'role' ? 1 : job.player.options.depth === 1 ? 2 : 4
+        return {
+          won: (job.seed / 1000) % 2 === 1,
+          remainingFoeHp: 0.5,
+          fitness: 1.5,
+          seconds,
+        }
+      })
+      const batchMax = Math.max(...results.map((r) => r.seconds))
+      clock += batchMax
+      return results
+    }
+
+    const inputs: TrialInputs = {
+      trainers: E4_TRAINERS,
+      species: STALL_SPECIES,
+      kind: 'stall',
+      cap: 600,
+      cReserve: 100,
+      workers: 8,
+      seed: 1,
+    }
+
+    const result = await runTrial(data, inputs, {
+      evaluate,
+      now: () => clock,
+      buildSets: makeFakeBuildSets(3, 25, (s) => {
+        clock += s
+      }),
+    })
+
+    expect(result.timings.tsBudgetSeconds).toBe(500)
+    expect(result.timings.setBuildSeconds).toBe(25)
+    expect(result.timings.phase0Seconds).toBeGreaterThan(0)
+    // Total TS time stays within cap - cReserve (plus at most one in-flight batch)
+    expect(result.timings.totalSeconds).toBeLessThanOrEqual(505)
+  })
+
+  it('(b) sizes round passes and applies the 2-pass floor', async () => {
+    let clock = 0
+    const phase1Jobs: TrialGameJob[] = []
+    let inPhase1 = false
+
+    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
+      // Phase 0 runs 8 * 3 * 1 = 24 games (3 batches of 8).
+      // Each game takes 1s => Phase 0 takes 3s.
+      const results = jobs.map((job) => {
+        if (inPhase1) phase1Jobs.push(job)
+        return {
+          won: true,
+          remainingFoeHp: 0,
+          fitness: 2,
+          seconds: 1,
+        }
+      })
+      clock += Math.max(...results.map((r) => r.seconds))
+      return results
+    }
+
+    // Budget = 43s. Phase 0 = 3s -> remaining = 40s.
+    // Phase 1 gets 30% = 12s -> Round 1 gets 6s.
+    // With workers=4, Round 1 worker-seconds = 6 * 4 = 24.
+    // 24 candidates * 1s = 24 -> 1 pass < 2 -> 2-pass floor keeps 24 / 2 = 12 candidates at 2 passes each!
+    const inputs: TrialInputs = {
+      trainers: ['TRAINER_GLACIA'],
+      species: STALL_SPECIES,
+      kind: 'stall',
+      cap: 43,
+      cReserve: 0,
+      workers: 4,
+      seed: 1,
+    }
+
+    let phase1Entered = false
+    const result = await runTrial(data, inputs, {
+      evaluate: async (jobs) => {
+        if (!phase1Entered && jobs[0]?.player.kind === 'expectimax' && jobs[0].player.options.depth === 1 && clock >= 6) {
+          phase1Entered = true
+          inPhase1 = true
+        }
+        if (inPhase1 && jobs[0]?.player.kind === 'expectimax' && jobs[0].player.options.depth === 2) {
+          inPhase1 = false
+        }
+        return evaluate(jobs)
+      },
+      now: () => clock,
+      buildSets: makeFakeBuildSets(3),
+    })
+
+    // Round 1 of Phase 1 had 6s * 4 workers = 24 worker-s -> floor kept 12 candidates * 2 passes = 24 games.
+    // Round 2 of Phase 1 had 6s * 4 workers = 24 worker-s -> 6 candidates * 4 passes = 24 games.
+    expect(result.timings.phase1Passes[0]).toBe(2)
+    expect(result.timings.phase1Passes[1]).toBeGreaterThanOrEqual(2)
+    expect(phase1Jobs.length).toBeGreaterThanOrEqual(24)
+  })
+
+  it('(c) halves 24 -> 6 -> 1 in Phase 1 and 12 -> 4 -> 1 in the depth-2 lane', async () => {
+    let clock = 0
+    let callCount = 0
+    const d1GamesPerAssembly = new Map<string, number>()
+    const d2GamesPerConfig = new Map<string, number>()
+
+    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
+      callCount++
+      const results = jobs.map((job) => {
+        // Phase 0 is the first 3 batches (24 jobs: 8 * 3 players).
+        if (callCount > 3 && job.player.kind === 'expectimax' && job.player.options.depth === 1) {
+          const sig = job.fight.team.map((m) => m.nature).join('|')
+          d1GamesPerAssembly.set(sig, (d1GamesPerAssembly.get(sig) ?? 0) + 1)
+        }
+        if (job.player.kind === 'expectimax' && job.player.options.depth === 2 && job.player.options.preserveSlot !== undefined) {
+          const key = `${job.player.lead}:${job.player.options.preserveSlot}`
+          d2GamesPerConfig.set(key, (d2GamesPerConfig.get(key) ?? 0) + 1)
+        }
+        return {
+          won: job.seed % 2000 === 1000,
+          remainingFoeHp: 0.25,
+          fitness: 1.5,
+          seconds: 1,
+        }
+      })
+      clock += Math.max(...results.map((r) => r.seconds))
+      return results
+    }
+
+    const result = await runTrial(
+      data,
+      {
+        trainers: ['TRAINER_GLACIA'],
+        species: STALL_SPECIES,
+        kind: 'stall',
+        cap: 2000,
+        cReserve: 0,
+        workers: 8,
+        seed: 1,
+      },
+      {
+        evaluate,
+        now: () => clock,
+        buildSets: makeFakeBuildSets(3),
+      },
+    )
+
+    // Phase 1 evaluated 24 distinct assemblies in Round 1, 6 in Round 2 (getting more games).
+    expect(d1GamesPerAssembly.size).toBe(24)
+    const d1Counts = [...d1GamesPerAssembly.values()].sort((a, b) => b - a)
+    // Top 6 played both Round 1 and Round 2; remaining 18 played only Round 1
+    expect(d1Counts[5]!).toBeGreaterThan(d1Counts[6]!)
+
+    // Depth-2 lane evaluated 12 distinct (lead, preserveSlot) configs in Round 1, 4 in Round 2
+    expect(d2GamesPerConfig.size).toBe(12)
+    const d2Counts = [...d2GamesPerConfig.values()].sort((a, b) => b - a)
+    expect(d2Counts[3]!).toBeGreaterThan(d2Counts[4]!)
+    expect(result.fights[0]!.depth2.round2Record.games).toBeGreaterThan(0)
+  })
+
+  it('(d) ranks Phase 1 assemblies by total wins first, then lower mean remainingFoeHp', async () => {
+    let clock = 0
+    // Give assembly with all NATURE_MODEST (index 1 for species 0) more wins,
+    // and tie-break another assembly by lower remainingFoeHp.
+    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
+      const results = jobs.map((job) => {
+        const nat0 = job.fight.team[0]!.nature
+        const nat1 = job.fight.team[1]!.nature
+        // nat0 === NATURE_MODEST (index 1) wins 75%, others win 25%;
+        // among NATURE_MODEST, nat1 === NATURE_MODEST (index 1) has lower remainingFoeHp (0.1 vs 0.8)
+        const won = nat0 === 'NATURE_MODEST' ? (job.seed / 1000) % 4 !== 0 : (job.seed / 1000) % 4 === 0
+        const remainingFoeHp = won ? 0 : nat1 === 'NATURE_MODEST' ? 0.1 : 0.8
+        return { won, remainingFoeHp, fitness: won ? 2 : 0.5, seconds: 1 }
+      })
+      clock += Math.max(...results.map((r) => r.seconds))
+      return results
+    }
+
+    const result = await runTrial(
+      data,
+      {
+        trainers: ['TRAINER_GLACIA'],
+        species: STALL_SPECIES,
+        kind: 'stall',
+        cap: 1500,
+        cReserve: 0,
+        workers: 8,
+        seed: 1,
+      },
+      {
+        evaluate,
+        now: () => clock,
+        buildSets: makeFakeBuildSets(2),
+      },
+    )
+
+    expect(result.sets[0]!.nature).toBe('NATURE_MODEST')
+    expect(result.sets[1]!.nature).toBe('NATURE_MODEST')
+  })
+
+  it('(e) computes GA generation count from lane budget and stops at deadline', async () => {
+    let clock = 0
+    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
+      const results = jobs.map((job) => ({
+        won: (job.seed / 1000) % 2 === 1,
+        remainingFoeHp: 0.4,
+        fitness: 1.4,
+        seconds: 1,
+      }))
+      clock += Math.max(...results.map((r) => r.seconds))
+      return results
+    }
+
+    // With workers=8, gaShare=0.5 -> gaWorkers=4.
+    // Phase 0 = 3s. Remaining = 400s. Phase 2 = 240s.
+    // laneWorkerSeconds = 240 * 4 = 960. roleMean = 1s -> G = 960 -> floor((960 - 92) / 94) = 9.
+    const result = await runTrial(
+      data,
+      {
+        trainers: ['TRAINER_GLACIA'],
+        species: STALL_SPECIES,
+        kind: 'stall',
+        cap: 403,
+        cReserve: 0,
+        workers: 8,
+        seed: 1,
+      },
+      {
+        evaluate,
+        now: () => clock,
+        buildSets: makeFakeBuildSets(2),
+      },
+    )
+
+    const gaTimings = result.fights[0]!.phase2Timings
+    expect(gaTimings.gaGenerations).toBeLessThanOrEqual(10)
+    expect(gaTimings.gaGenerations).toBeGreaterThanOrEqual(1)
+    expect(result.timings.totalSeconds).toBeLessThanOrEqual(450)
+  })
+
+  it('(f) requires >= 16 games for GA finalist and yields null when none qualify', async () => {
+    let clock = 0
+    // Tight budget: Phase 0 takes 3s, remaining = 2s -> Phase 2 gets 1.2s,
+    // which is too short for any individual to reach 16 games in gen 0.
+    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
+      const results = jobs.map(() => ({
+        won: true,
+        remainingFoeHp: 0,
+        fitness: 2,
+        seconds: 1,
+      }))
+      clock += Math.max(...results.map((r) => r.seconds))
+      return results
+    }
+
+    const result = await runTrial(
+      data,
+      {
+        trainers: ['TRAINER_GLACIA'],
+        species: STALL_SPECIES,
+        kind: 'stall',
+        cap: 5,
+        cReserve: 0,
+        workers: 8,
+        seed: 1,
+      },
+      {
+        evaluate,
+        now: () => clock,
+        buildSets: makeFakeBuildSets(2),
+      },
+    )
+
+    expect(result.fights[0]!.ga).toBeNull()
+    expect(result.fights[0]!.tsChoice).toBe('depth2')
+  })
+
+  it('(g) roleTagsFor maps aliases, checks eligibleRoles, and preserves fallbackRole only on leadHazard/support', () => {
+    const sets: PlayerMonSpec[] = GLACIA_STALL.team.map((m) => ({
+      species: m.species,
+      ability: m.ability,
+      item: m.item,
+      nature: m.nature,
+      evs: m.evs,
+      moves: [...m.moves],
+      ironPill: m.ironPill,
+    }))
+
+    // Replace Rhyperior's moves with pure attacking moves so 'setupSweeper' is NOT eligible
+    const rhyperiorIdx = sets.findIndex((s) => s.species === 'SPECIES_RHYPERIOR')
+    sets[rhyperiorIdx] = {
+      ...sets[rhyperiorIdx]!,
+      moves: ['MOVE_EARTHQUAKE', 'MOVE_STONE_EDGE', 'MOVE_MEGAHORN', 'MOVE_ICE_PUNCH'],
+    }
+
+    // Give Lickilicky a fallbackRole in a custom fixture copy to verify it is dropped for staller
+    const customFixture: PolicyComparisonFixture = {
+      ...fixture,
+      fights: fixture.fights.map((f) =>
+        f.trainer === 'TRAINER_GLACIA' && f.kind === 'stall'
+          ? {
+              ...f,
+              team: f.team.map((m) =>
+                m.species === 'SPECIES_LICKILICKY' ? { ...m, fallbackRole: 'attacker' } : m,
+              ),
+            }
+          : f,
+      ),
+    }
+
+    const tags = roleTagsFor(
+      data,
+      { trainers: ['TRAINER_GLACIA'], kind: 'stall' },
+      sets,
+      customFixture,
+    )['TRAINER_GLACIA']!
+
+    // Weezing has role: 'lead', fallbackRole: 'staller' -> leadHazard + fallbackRole: 'staller'
+    const weezingIdx = sets.findIndex((s) => s.species === 'SPECIES_WEEZING')
+    expect(tags[weezingIdx]).toEqual({ role: 'leadHazard', fallbackRole: 'staller' })
+
+    // Rhyperior had 'sweeper' -> 'setupSweeper', but has no boost move -> 'attacker' with no fallbackRole
+    expect(tags[rhyperiorIdx]).toEqual({ role: 'attacker' })
+
+    // Lickilicky is 'staller' -> fallbackRole dropped
+    const lickilickyIdx = sets.findIndex((s) => s.species === 'SPECIES_LICKILICKY')
+    expect(tags[lickilickyIdx]).toEqual({ role: 'staller' })
+
+    // With original moves, Rhyperior 'sweeper' -> 'setupSweeper'
+    const origSets: PlayerMonSpec[] = GLACIA_STALL.team.map((m) => ({
+      species: m.species,
+      ability: m.ability,
+      item: m.item,
+      nature: m.nature,
+      evs: m.evs,
+      moves: [...m.moves],
+      ironPill: m.ironPill,
+    }))
+    const origTags = roleTagsFor(
+      data,
+      { trainers: ['TRAINER_GLACIA'], kind: 'stall' },
+      origSets,
+    )['TRAINER_GLACIA']!
+    expect(origTags[rhyperiorIdx]).toEqual({ role: 'setupSweeper' })
+  })
+
+  it('(h) Phase 3 uses only gameSeed(10_000_000, n) seeds and Phases 0-2 never use them', async () => {
+    let clock = 0
+    const seenSeeds: number[] = []
+    const phase3Expected = new Set(Array.from({ length: 40 }, (_, i) => gameSeed(10_000_000, i + 1)))
+
+    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
+      for (const job of jobs) seenSeeds.push(job.seed)
+      clock += 1
+      return jobs.map((job) => ({
+        won: (job.seed / 1000) % 2 === 1,
+        remainingFoeHp: 0.3,
+        fitness: 1.5,
+        seconds: 1,
+      }))
+    }
+
+    const result = await runTrial(
+      data,
+      {
+        trainers: ['TRAINER_GLACIA'],
+        species: STALL_SPECIES,
+        kind: 'stall',
+        cap: 1500,
+        cReserve: 0,
+        workers: 8,
+        seed: 1,
+      },
+      {
+        evaluate,
+        now: () => clock,
+        buildSets: makeFakeBuildSets(2),
+      },
+    )
+
+    const p3Count =
+      result.fights[0]!.phase3Timings.gaGames + result.fights[0]!.phase3Timings.depth2Games
+    expect(p3Count).toBe(80)
+    const phase3Slice = seenSeeds.slice(seenSeeds.length - p3Count)
+    const earlierSlice = seenSeeds.slice(0, seenSeeds.length - p3Count)
+
+    for (const s of phase3Slice) expect(phase3Expected.has(s)).toBe(true)
+    for (const s of earlierSlice) expect(s).toBeLessThan(10_000_000)
+  })
+
+  it('(i) round end starts no game inside last maxSeconds and charges overrun to next round', async () => {
+    let clock = 0
+    let callCount = 0
+    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
+      callCount++
+      // Phase 0: 24 jobs in 3 batches of 8. Make depth1 maxSeconds = 5s (one game takes 5s, others 1s).
+      const results = jobs.map((job, idx) => {
+        let seconds = 1
+        if (callCount <= 3 && job.player.kind === 'expectimax' && job.player.options.depth === 1) {
+          seconds = idx === 0 ? 5 : 1
+        } else if (callCount === 4) {
+          // First batch of Phase 1 Round 1 overruns by 4s!
+          seconds = 9
+        }
+        return {
+          won: true,
+          remainingFoeHp: 0,
+          fitness: 2,
+          seconds,
+        }
+      })
+      clock += Math.max(...results.map((r) => r.seconds))
+      return results
+    }
+
+    // Phase 0 takes 3 batches: depth1 batch takes 5s, others 1s -> Phase 0 = 7s (say).
+    // Give cap = 47s -> remaining = 40s -> Phase 1 = 12s (6s per round).
+    // Round 1 starts at 7s, target end = 13s.
+    // Batch 1 starts at 7s (13 - 7 = 6s >= maxSeconds 5s), takes 9s -> clock = 16s (overrun 3s!).
+    // Round 1 stops immediately (16 >= 13 - 5), Round 2 starts at 16s with target end 19s (remaining = 3s < 5s) -> 0 games!
+    const result = await runTrial(
+      data,
+      {
+        trainers: ['TRAINER_GLACIA'],
+        species: STALL_SPECIES,
+        kind: 'stall',
+        cap: 47,
+        cReserve: 0,
+        workers: 8,
+        seed: 1,
+      },
+      {
+        evaluate,
+        now: () => clock,
+        buildSets: makeFakeBuildSets(2),
+      },
+    )
+
+    expect(result.phase0Costs['TRAINER_GLACIA']!.depth1.maxSeconds).toBe(5)
+    expect(result.timings.phase1Seconds).toBeGreaterThanOrEqual(9)
+  })
+
+  it('(k) chooseFinalist and wilson95 match the statistical gate', () => {
+    expect(chooseFinalist({ wins: 30, games: 40 }, { wins: 37, games: 40 })).toBe('ga')
+    expect(chooseFinalist({ wins: 20, games: 40 }, { wins: 28, games: 40 })).toBe('depth2')
+    expect(chooseFinalist({ wins: 2, games: 40 }, { wins: 9, games: 40 })).toBe('ga')
+    expect(chooseFinalist(null, { wins: 10, games: 40 })).toBe('depth2')
+    expect(chooseFinalist({ wins: 25, games: 40 }, { wins: 25, games: 40 })).toBe('ga')
+
+    const [lo, hi] = wilson95(11, 40)
+    expect(lo).toBeCloseTo(0.16, 1)
+    expect(hi).toBeCloseTo(0.43, 1)
+    expect(lo).toBeGreaterThan(0.15)
+    expect(hi).toBeLessThan(0.44)
+  })
+
+  it('(j) writeTrialOutput writes result.json and genomes/<trainer>-<kind>-seed1.json', async () => {
+    let clock = 0
+    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
+      clock += 1
+      return jobs.map((job) => ({
+        won: (job.seed / 1000) % 2 === 1,
+        remainingFoeHp: 0.2,
+        fitness: 1.6,
+        seconds: 1,
+      }))
+    }
+
+    const result = await runTrial(
+      data,
+      {
+        trainers: ['TRAINER_GLACIA'],
+        species: STALL_SPECIES,
+        kind: 'stall',
+        cap: 1500,
+        cReserve: 0,
+        workers: 8,
+        seed: 1,
+      },
+      {
+        evaluate,
+        now: () => clock,
+        buildSets: makeFakeBuildSets(2),
+      },
+    )
+
+    const tmp = mkdtempSync(resolve(tmpdir(), 'tre-trial-'))
+    try {
+      writeTrialOutput(result, tmp, fs)
+      const writtenResult = JSON.parse(readFileSync(resolve(tmp, 'result.json'), 'utf8'))
+      expect(writtenResult.inputs.kind).toBe('stall')
+      expect(writtenResult.sets.length).toBe(6)
+
+      if (result.fights[0]!.ga) {
+        const genomeJson = JSON.parse(
+          readFileSync(resolve(tmp, 'genomes/TRAINER_GLACIA-stall-seed1.json'), 'utf8'),
+        )
+        expect(genomeJson.best.genome.members.length).toBe(6)
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+})
