@@ -507,6 +507,19 @@ export interface RunRoleGaOptions {
   gaSeed: number
   evaluate: GaEvaluate
   generations?: number
+  extraSeeds?: readonly Genome[]
+}
+
+export interface GaEvalJob {
+  genome: Genome
+  seed: number
+}
+
+export type GaEvaluateBatch = (jobs: GaEvalJob[]) => Promise<GaEvalResult[]>
+
+export interface RunRoleGaAsyncOptions extends Omit<RunRoleGaOptions, 'evaluate'> {
+  evaluateBatch: GaEvaluateBatch
+  deadline?: () => boolean
 }
 
 export interface RunRoleGaResult {
@@ -581,78 +594,25 @@ function breedOrigin(didCrossover: boolean, didMutate: boolean): GaOrigin {
   return 'copy'
 }
 
-export function runRoleGa(options: RunRoleGaOptions): RunRoleGaResult {
-  const { space, handTagged, gaSeed, evaluate, generations = 10 } = options
-  const rng = createGaRng(gaSeed)
-  const records = new Map<string, GaRecord>()
+/** Picks the highest-fitness individual with at least `minGames` games, or null if none qualify. */
+export function selectFinalBest(
+  individuals: readonly GaIndividual[],
+  minGames = MIN_ELITE_GAMES,
+): GaIndividual | null {
+  const eligible = individuals.filter((ind) => ind.games >= minGames)
+  if (eligible.length === 0) return null
+  eligible.sort(compareIndividuals)
+  return eligible[0]!
+}
 
-  const ensureGames = (key: string, genome: Genome, targetGames: number): number => {
-    let rec = records.get(key)
-    if (!rec) {
-      rec = { games: 0, wins: 0, fitnessSum: 0 }
-      records.set(key, rec)
-    }
-    let played = 0
-    while (rec.games < targetGames) {
-      const gameNumber = rec.games + 1
-      const result = evaluate(genome, gameSeed(0, gameNumber))
-      rec.games = gameNumber
-      if (result.won) rec.wins++
-      rec.fitnessSum += result.fitness
-      played++
-    }
-    return played
-  }
+const POPULATION_SIZE = 20
 
-  const runHalving = (candidates: readonly Candidate[]): number => {
-    let played = 0
-    const tiers: [number, number][] = [
-      [candidates.length, 2],
-      [Math.ceil(candidates.length / 2), 4],
-      [4, 8],
-      [2, 16],
-    ]
-    let survivors = [...candidates]
-    for (const [keepCount, targetGames] of tiers) {
-      if (keepCount < survivors.length) {
-        survivors.sort((a, b) =>
-          compareRecords(a.key, records.get(a.key)!, b.key, records.get(b.key)!),
-        )
-        survivors = survivors.slice(0, keepCount)
-      }
-      for (const entry of survivors) {
-        played += ensureGames(entry.key, entry.genome, targetGames)
-      }
-    }
-    return played
-  }
-
-  const snapshot = (candidates: readonly Candidate[]): GaIndividual[] =>
-    candidates.map((entry) => {
-      const rec = records.get(entry.key)!
-      return {
-        key: entry.key,
-        genome: entry.genome,
-        origin: entry.origin,
-        parents: [...entry.parents],
-        elite: entry.elite,
-        games: rec.games,
-        wins: rec.wins,
-        meanFitness: rec.fitnessSum / rec.games,
-      }
-    })
-
-  const bestOf = (individuals: readonly GaIndividual[]): GaIndividual => {
-    let best = individuals[0]!
-    for (let i = 1; i < individuals.length; i++) {
-      if (compareIndividuals(individuals[i]!, best) < 0) best = individuals[i]!
-    }
-    return best
-  }
-
-  const output: GaGeneration[] = []
-  let totalGames = 0
-
+function buildGen0Candidates(
+  space: readonly GaSlotSpace[],
+  handTagged: Genome,
+  extraSeeds: readonly Genome[] | undefined,
+  rng: () => number,
+): Candidate[] {
   const gen0Base = cloneGenome(handTagged)
   const gen0BaseKey = genomeKey(gen0Base)
   const gen0Taken = new Set<string>([gen0BaseKey])
@@ -665,7 +625,23 @@ export function runRoleGa(options: RunRoleGaOptions): RunRoleGaResult {
       elite: false,
     },
   ]
-  for (let i = 1; i < 20; i++) {
+
+  for (const seed of extraSeeds ?? []) {
+    if (gen0Candidates.length >= POPULATION_SIZE) break
+    const cloned = cloneGenome(seed)
+    const key = genomeKey(cloned)
+    if (gen0Taken.has(key)) continue
+    gen0Taken.add(key)
+    gen0Candidates.push({
+      key,
+      genome: cloned,
+      origin: 'handTagged',
+      parents: [],
+      elite: false,
+    })
+  }
+
+  while (gen0Candidates.length < POPULATION_SIZE) {
     const genome = breedUnique(
       () => randomGenome(space, rng),
       (g) => mutateGenome(g, space, rng),
@@ -680,9 +656,165 @@ export function runRoleGa(options: RunRoleGaOptions): RunRoleGaResult {
     })
   }
 
+  return gen0Candidates
+}
+
+function halvingTiersFor(candidateCount: number): [number, number][] {
+  return [
+    [candidateCount, 2],
+    [Math.ceil(candidateCount / 2), 4],
+    [4, 8],
+    [2, 16],
+  ]
+}
+
+function selectTierSurvivors(
+  survivors: readonly Candidate[],
+  keepCount: number,
+  records: ReadonlyMap<string, GaRecord>,
+): Candidate[] {
+  if (keepCount >= survivors.length) return [...survivors]
+  const sorted = [...survivors].sort((a, b) =>
+    compareRecords(a.key, records.get(a.key)!, b.key, records.get(b.key)!),
+  )
+  return sorted.slice(0, keepCount)
+}
+
+function selectElites(prevIndividuals: readonly GaIndividual[]): GaIndividual[] {
+  const rankedPrev = [...prevIndividuals].sort(compareIndividuals)
+  return rankedPrev.filter((ind) => ind.games >= MIN_ELITE_GAMES).slice(0, 2)
+}
+
+function toEliteCandidates(elites: readonly GaIndividual[]): Candidate[] {
+  return elites.map((elite) => ({
+    key: elite.key,
+    genome: elite.genome,
+    origin: elite.origin,
+    parents: elite.parents,
+    elite: true,
+  }))
+}
+
+function breedGenerationChildren(
+  prevIndividuals: readonly GaIndividual[],
+  eliteCandidates: readonly Candidate[],
+  space: readonly GaSlotSpace[],
+  rng: () => number,
+): Candidate[] {
+  const taken = new Set<string>(eliteCandidates.map((e) => e.key))
+  const childCandidates: Candidate[] = []
+  for (let i = 0; i < 18; i++) {
+    let didCrossover = false
+    let didMutate = false
+    let parents: string[] = []
+    const child = breedUnique(
+      () => {
+        const parentA = tournamentSelect(prevIndividuals, rng)
+        didCrossover = rng() < 0.9
+        let candidate: Genome
+        if (didCrossover) {
+          const parentB = tournamentSelect(prevIndividuals, rng)
+          candidate = crossoverGenomes(parentA.genome, parentB.genome, rng)
+          parents = [parentA.key, parentB.key]
+        } else {
+          candidate = cloneGenome(parentA.genome)
+          parents = [parentA.key]
+        }
+        didMutate = rng() < 0.3
+        if (didMutate) candidate = mutateGenome(candidate, space, rng)
+        return candidate
+      },
+      (g) => {
+        didMutate = true
+        return mutateGenome(g, space, rng)
+      },
+      taken,
+    )
+    childCandidates.push({
+      key: genomeKey(child),
+      genome: child,
+      origin: breedOrigin(didCrossover, didMutate),
+      parents,
+      elite: false,
+    })
+  }
+  return childCandidates
+}
+
+function snapshotCandidates(
+  candidates: readonly Candidate[],
+  records: ReadonlyMap<string, GaRecord>,
+): GaIndividual[] {
+  return candidates.map((entry) => {
+    const rec = records.get(entry.key)!
+    return {
+      key: entry.key,
+      genome: entry.genome,
+      origin: entry.origin,
+      parents: [...entry.parents],
+      elite: entry.elite,
+      games: rec.games,
+      wins: rec.wins,
+      meanFitness: rec.fitnessSum / rec.games,
+    }
+  })
+}
+
+function bestOf(individuals: readonly GaIndividual[]): GaIndividual {
+  let best = individuals[0]!
+  for (let i = 1; i < individuals.length; i++) {
+    if (compareIndividuals(individuals[i]!, best) < 0) best = individuals[i]!
+  }
+  return best
+}
+
+function getOrCreateRecord(records: Map<string, GaRecord>, key: string): GaRecord {
+  let rec = records.get(key)
+  if (!rec) {
+    rec = { games: 0, wins: 0, fitnessSum: 0 }
+    records.set(key, rec)
+  }
+  return rec
+}
+
+export function runRoleGa(options: RunRoleGaOptions): RunRoleGaResult {
+  const { space, handTagged, gaSeed, evaluate, generations = 10, extraSeeds } = options
+  const rng = createGaRng(gaSeed)
+  const records = new Map<string, GaRecord>()
+
+  const ensureGames = (key: string, genome: Genome, targetGames: number): number => {
+    const rec = getOrCreateRecord(records, key)
+    let played = 0
+    while (rec.games < targetGames) {
+      const gameNumber = rec.games + 1
+      const result = evaluate(genome, gameSeed(0, gameNumber))
+      rec.games = gameNumber
+      if (result.won) rec.wins++
+      rec.fitnessSum += result.fitness
+      played++
+    }
+    return played
+  }
+
+  const runHalving = (candidates: readonly Candidate[]): number => {
+    let played = 0
+    let survivors = [...candidates]
+    for (const [keepCount, targetGames] of halvingTiersFor(candidates.length)) {
+      survivors = selectTierSurvivors(survivors, keepCount, records)
+      for (const entry of survivors) {
+        played += ensureGames(entry.key, entry.genome, targetGames)
+      }
+    }
+    return played
+  }
+
+  const output: GaGeneration[] = []
+  let totalGames = 0
+
+  const gen0Candidates = buildGen0Candidates(space, handTagged, extraSeeds, rng)
   const gen0Played = runHalving(gen0Candidates)
   totalGames += gen0Played
-  const gen0Individuals = snapshot(gen0Candidates)
+  const gen0Individuals = snapshotCandidates(gen0Candidates, records)
   output.push({
     generation: 0,
     individuals: gen0Individuals,
@@ -692,69 +824,144 @@ export function runRoleGa(options: RunRoleGaOptions): RunRoleGaResult {
 
   for (let gen = 1; gen <= generations; gen++) {
     const prevIndividuals = output[gen - 1]!.individuals
-    const rankedPrev = [...prevIndividuals].sort(compareIndividuals)
-    const elites = rankedPrev.filter((ind) => ind.games >= MIN_ELITE_GAMES).slice(0, 2)
+    const elites = selectElites(prevIndividuals)
 
     let played = 0
-    const eliteCandidates: Candidate[] = elites.map((elite) => {
+    for (const elite of elites) {
       const currentGames = records.get(elite.key)!.games
       played += ensureGames(elite.key, elite.genome, currentGames + 4)
-      return {
-        key: elite.key,
-        genome: elite.genome,
-        origin: elite.origin,
-        parents: elite.parents,
-        elite: true,
-      }
-    })
-
-    const taken = new Set<string>(eliteCandidates.map((e) => e.key))
-    const childCandidates: Candidate[] = []
-    for (let i = 0; i < 18; i++) {
-      let didCrossover = false
-      let didMutate = false
-      let parents: string[] = []
-      const child = breedUnique(
-        () => {
-          const parentA = tournamentSelect(prevIndividuals, rng)
-          didCrossover = rng() < 0.9
-          let candidate: Genome
-          if (didCrossover) {
-            const parentB = tournamentSelect(prevIndividuals, rng)
-            candidate = crossoverGenomes(parentA.genome, parentB.genome, rng)
-            parents = [parentA.key, parentB.key]
-          } else {
-            candidate = cloneGenome(parentA.genome)
-            parents = [parentA.key]
-          }
-          didMutate = rng() < 0.3
-          if (didMutate) candidate = mutateGenome(candidate, space, rng)
-          return candidate
-        },
-        (g) => {
-          didMutate = true
-          return mutateGenome(g, space, rng)
-        },
-        taken,
-      )
-      childCandidates.push({
-        key: genomeKey(child),
-        genome: child,
-        origin: breedOrigin(didCrossover, didMutate),
-        parents,
-        elite: false,
-      })
     }
+    const eliteCandidates = toEliteCandidates(elites)
+    const childCandidates = breedGenerationChildren(prevIndividuals, eliteCandidates, space, rng)
 
     played += runHalving(childCandidates)
     totalGames += played
     const allCandidates = [...eliteCandidates, ...childCandidates]
-    const individuals = snapshot(allCandidates)
+    const individuals = snapshotCandidates(allCandidates, records)
     output.push({
       generation: gen,
       individuals,
       best: bestOf(individuals),
       gamesPlayed: played,
+    })
+  }
+
+  return { generations: output, totalGames }
+}
+
+interface PlannedGame {
+  rec: GaRecord
+  gameNumber: number
+  job: GaEvalJob
+}
+
+/**
+ * Runs the role-policy GA asynchronously by batching each halving tier's games
+ * (and each generation's elite games) into a single `evaluateBatch` call,
+ * stopping before any tier where `deadline()` returns true and dropping any
+ * incomplete generation.
+ */
+export async function runRoleGaAsync(options: RunRoleGaAsyncOptions): Promise<RunRoleGaResult> {
+  const { space, handTagged, gaSeed, evaluateBatch, deadline, generations = 10, extraSeeds } =
+    options
+  const rng = createGaRng(gaSeed)
+  const records = new Map<string, GaRecord>()
+
+  const planGames = (
+    planned: PlannedGame[],
+    key: string,
+    genome: Genome,
+    targetGames: number,
+    plannedCounts: Map<string, number>,
+  ): void => {
+    const rec = getOrCreateRecord(records, key)
+    let count = plannedCounts.get(key) ?? rec.games
+    while (count < targetGames) {
+      count++
+      planned.push({
+        rec,
+        gameNumber: count,
+        job: { genome, seed: gameSeed(0, count) },
+      })
+    }
+    plannedCounts.set(key, count)
+  }
+
+  const runPlannedBatch = async (planned: PlannedGame[]): Promise<number> => {
+    if (planned.length === 0) return 0
+    const results = await evaluateBatch(planned.map((entry) => entry.job))
+    for (let i = 0; i < planned.length; i++) {
+      const { rec, gameNumber } = planned[i]!
+      const result = results[i]!
+      rec.games = gameNumber
+      if (result.won) rec.wins++
+      rec.fitnessSum += result.fitness
+    }
+    return planned.length
+  }
+
+  const output: GaGeneration[] = []
+  let totalGames = 0
+
+  const runHalvingAsync = async (candidates: readonly Candidate[]): Promise<number | null> => {
+    let played = 0
+    let survivors = [...candidates]
+    for (const [keepCount, targetGames] of halvingTiersFor(candidates.length)) {
+      if (deadline?.()) return null
+      survivors = selectTierSurvivors(survivors, keepCount, records)
+      const planned: PlannedGame[] = []
+      const plannedCounts = new Map<string, number>()
+      for (const entry of survivors) {
+        planGames(planned, entry.key, entry.genome, targetGames, plannedCounts)
+      }
+      const batchPlayed = await runPlannedBatch(planned)
+      played += batchPlayed
+      totalGames += batchPlayed
+    }
+    return played
+  }
+
+  const gen0Candidates = buildGen0Candidates(space, handTagged, extraSeeds, rng)
+  const gen0Played = await runHalvingAsync(gen0Candidates)
+  if (gen0Played === null) {
+    return { generations: output, totalGames }
+  }
+  const gen0Individuals = snapshotCandidates(gen0Candidates, records)
+  output.push({
+    generation: 0,
+    individuals: gen0Individuals,
+    best: bestOf(gen0Individuals),
+    gamesPlayed: gen0Played,
+  })
+
+  for (let gen = 1; gen <= generations; gen++) {
+    if (deadline?.()) break
+
+    const prevIndividuals = output[gen - 1]!.individuals
+    const elites = selectElites(prevIndividuals)
+
+    const elitePlanned: PlannedGame[] = []
+    const elitePlannedCounts = new Map<string, number>()
+    for (const elite of elites) {
+      const currentGames = records.get(elite.key)!.games
+      planGames(elitePlanned, elite.key, elite.genome, currentGames + 4, elitePlannedCounts)
+    }
+    const elitePlayed = await runPlannedBatch(elitePlanned)
+    totalGames += elitePlayed
+
+    const eliteCandidates = toEliteCandidates(elites)
+    const childCandidates = breedGenerationChildren(prevIndividuals, eliteCandidates, space, rng)
+
+    const childPlayed = await runHalvingAsync(childCandidates)
+    if (childPlayed === null) break
+
+    const allCandidates = [...eliteCandidates, ...childCandidates]
+    const individuals = snapshotCandidates(allCandidates, records)
+    output.push({
+      generation: gen,
+      individuals,
+      best: bestOf(individuals),
+      gamesPlayed: elitePlayed + childPlayed,
     })
   }
 

@@ -22,6 +22,7 @@ import {
   genomeKey,
   handTaggedGenome,
   runRoleGa,
+  selectFinalBest,
   type GaGeneration,
   type GaIndividual,
   type GaOrigin,
@@ -88,23 +89,6 @@ function writeAtomic(path: string, contents: string): void {
   const temp = `${path}.${process.pid}.tmp`
   writeFileSync(temp, contents)
   renameSync(temp, path)
-}
-
-function selectFinalBest(generation: GaGeneration): GaIndividual {
-  const eligible = generation.individuals.filter((ind) => ind.games >= MIN_BEST_GAMES)
-  if (eligible.length === 0) {
-    throw new Error(`No individual with >= ${MIN_BEST_GAMES} games in generation ${generation.generation}`)
-  }
-  eligible.sort((a, b) => {
-    if (a.meanFitness !== b.meanFitness) return b.meanFitness - a.meanFitness
-    const aRate = a.wins / a.games
-    const bRate = b.wins / b.games
-    if (aRate !== bRate) return bRate - aRate
-    if (a.key < b.key) return -1
-    if (a.key > b.key) return 1
-    return 0
-  })
-  return eligible[0]!
 }
 
 function buildLineage(generations: readonly GaGeneration[], bestKey: string): LineageEntry[] {
@@ -238,7 +222,10 @@ describe.skipIf(process.env.SIM_GA !== '1')('GA experiment 1', () => {
 
     const lastGen = gaResult.generations[GENERATIONS]
     if (!lastGen) throw new Error(`Missing generation ${GENERATIONS} for ${key}`)
-    const best = selectFinalBest(lastGen)
+    const best = selectFinalBest(lastGen.individuals, MIN_BEST_GAMES)
+    if (!best) {
+      throw new Error(`No individual with >= ${MIN_BEST_GAMES} games in generation ${lastGen.generation}`)
+    }
     const bestDecoded = decodeGenome(best.genome)
 
     const gaBestRecords: ComparisonGameRecord[] = []
