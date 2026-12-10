@@ -224,6 +224,7 @@ import {
   undoMegaEvolution,
 } from './formChange'
 import { isHailImmune, weatherHasEffect } from './fieldEndTurn'
+import { tryEndNeutralizingGas } from './switchInAbility'
 import { computeBattleOutcome, syncPartyHp } from './outcome'
 import { battlerHasAbility } from '../abilities/dispatch'
 import { hasFlag as abilitySlotsHaveFlag } from '../abilities/dispatchCalc'
@@ -528,6 +529,9 @@ function applyEndTurnHp(
   syncPartyHp(state, battlerId)
   if (next === 0) {
     state.sides[battlerId & 1].faintedCount++
+    if (dataContext) {
+      tryEndNeutralizingGas(state, battlerId, { dataContext })
+    }
     // FaintClearSetData, battle_main.c:2957-2962 (wrap) and :3009-3017 (Sky Drop).
     // This is one of several non-applyDamage faint sites (fieldEndTurn.ts's weather
     // and Toxic Terrain ticks and moveEffects.ts's Flame Burst splash are the others);

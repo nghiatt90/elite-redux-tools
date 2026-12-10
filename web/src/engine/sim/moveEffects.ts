@@ -329,7 +329,7 @@ import {
   testSheerForceFlag,
   type StatusDeps,
 } from './statusEffects'
-import { applySwitchInAbilities, getIllusionMonPtr } from './switchInAbility'
+import { applySwitchInAbilities, getIllusionMonPtr, tryEndNeutralizingGas } from './switchInAbility'
 import { applyThroatSpray } from './moveEnd'
 import {
   isEntrainmentBannedAbilityAttacker,
@@ -7640,7 +7640,7 @@ export function doesBattlerHaveAbilityShield(battler: BattlerState, deps: { data
 }
 
 /** The four ability slots in C order, with an empty slot spelled ABILITY_NONE as in gBattleMons. */
-function abilitySlotIds(battler: BattlerState): string[] {
+export function abilitySlotIds(battler: BattlerState): string[] {
   return [battler.mon.abilities.ability, ...battler.mon.abilities.innates].map((a) => a ?? 'ABILITY_NONE')
 }
 
@@ -7657,7 +7657,7 @@ export function hasAbilityIgnoringSuppression(battler: BattlerState, abilityId: 
  * new slot takes switchInAbilityDone, turnAbilityTriggers and abilityState from the first old slot
  * holding the same ability, else zero. Called before ReplaceAbility, so the old slot 0 is still in place.
  */
-function updateAbilityStateForNewAbilities(battler: BattlerState, newAbilities: string[]): void {
+export function updateAbilityStateForNewAbilities(battler: BattlerState, newAbilities: string[]): void {
   const oldAbilities = abilitySlotIds(battler)
   const switchInAbilityDone = newAbilities.map(() => false)
   const turnAbilityTriggers = newAbilities.map(() => 0)
@@ -13193,6 +13193,7 @@ export function applySecondaryMoveEffects(
           syncPartyHp(state, partnerId)
           if (partner.mon.hp === 0) {
             state.sides[partnerId & 1].faintedCount++
+            tryEndNeutralizingGas(state, partnerId, { dataContext: deps.dataContext, grounding: deps.grounding })
             // FaintClearSetData, battle_main.c:2957-2962 (wrap) and :3009-3017 (Sky Drop).
             clearFaintedBattlerCrossLinks(state, partnerId, deps.dataContext)
             undoFormChange(state, partnerId & 1, partner.partyIndex, false, deps.dataContext)

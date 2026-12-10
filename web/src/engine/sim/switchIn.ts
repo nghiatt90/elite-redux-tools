@@ -81,6 +81,7 @@ import { tryPrimalReversion } from './formChange'
 import {
   applyBattleStartPass,
   applySwitchInAbilities,
+  tryActivateNeutralizingGasForBattler,
   tryChangeBattleWeather,
   type BattleStartDeps,
   SWITCH_IN_ABILITY_IDS,
@@ -283,6 +284,9 @@ export function switchIn(
   state.queuedExtraAttacks = state.queuedExtraAttacks.filter((a) => a.attacker !== battlerId)
   if (beforeEffects) beforeEffects(newBattler)
   syncPartyHp(state, battlerId)
+
+  // Neutralizing Gas announces itself before hazards (src/battle_script_commands.c:5490-5510)
+  tryActivateNeutralizingGasForBattler(state, battlerId, deps.dataContext)
 
   applySwitchInHazards(state, battlerId, deps, unmodelled)
   if (state.battlers[battlerId]!.mon.hp === 0) return

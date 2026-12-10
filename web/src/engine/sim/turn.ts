@@ -174,7 +174,7 @@ import {
 import { applyAbsorbEffect } from './absorb'
 import { tryPreemptiveActions } from './preempt'
 import { checkMegaEvolutionBeforeTurn, undoFormChange, undoMegaEvolution } from './formChange'
-import { setSingleUseAbilityCounter } from './switchInAbility'
+import { setSingleUseAbilityCounter, tryEndNeutralizingGas } from './switchInAbility'
 import {
   BATTLE_TYPE_ARENA,
   BATTLE_TYPE_DOUBLE,
@@ -1863,6 +1863,10 @@ export function applyDamage(
   battler.mon.hp = Math.max(0, battler.mon.hp - damage)
   if (battler.mon.hp === 0) {
     fainted.push(battlerId)
+    // tryendneutralizinggas runs before cleareffectsonfaint (BattleScript_FaintAttacker/FaintTarget, data/battle_scripts_1.s:6890,6909)
+    if (deps?.dataContext) {
+      tryEndNeutralizingGas(state, battlerId, { dataContext: deps.dataContext, grounding: deps.grounding })
+    }
     // FaintClearSetData, battle_main.c:2948-3018:
     // reached from cleareffectsonfaint in BattleScript_FaintAttacker/FaintTarget.
     // Callers that still read target status2/statuses3/statStages (Destiny Bond,
@@ -2263,6 +2267,7 @@ export function performSwitchAction(
 
   // Cmd_switchoutabilities (battle_scripts_1.s:7211, battle_script_commands.c:12102)
   dispatchSwitchOutAbilities(state, battlerId, outgoingSlot, deps, unmodelled)
+  tryEndNeutralizingGas(state, battlerId, deps, unmodelled)
 
   if (outgoingSlot) {
     outgoingSlot.hp = battler.mon.hp

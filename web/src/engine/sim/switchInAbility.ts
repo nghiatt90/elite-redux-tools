@@ -141,7 +141,7 @@ import type { GroundingContext } from './grounding'
 import { isBattlerGrounded } from './grounding'
 import { weatherHasEffect } from './fieldEndTurn'
 import { canBattlerHeal } from './endTurn'
-import { isTerrainActive } from './statusEffects'
+import { findAbilitySlot, isTerrainActive } from './statusEffects'
 import {
   dispatchOnTerrainChange,
   dispatchOnWeatherChange,
@@ -160,6 +160,7 @@ import {
   getHighestAttackingStatId,
   getHighestDefendingStatId,
   getHighestStatId,
+  hasAbilityShieldItem,
   isBattlerWeatherAffected,
   isSimAbilitySuppressed,
   MOVE_EFFECT_AFFECTS_USER,
@@ -173,14 +174,16 @@ import {
   tryResetBattlerStatChanges,
 } from './statBuffs'
 import type { ChosenAction, TurnOrder, TurnOrderContext } from './turnOrder'
-import { NEUTRAL_TURN_ORDER_CONTEXT, recalculateMoveOrder } from './turnOrder'
+import { getFastestBattler, NEUTRAL_TURN_ORDER_CONTEXT, recalculateMoveOrder } from './turnOrder'
 import type { HazardDeps } from './hazards'
 import { TYPE_ROCK_ID } from './hazards'
 import { isBattlerAlive } from './turn'
-import { applyTransformCopy, hasAbilityIgnoringSuppression, runOnTailwindStart } from './moveEffects'
+import { abilitySlotIds, applyTransformCopy, hasAbilityIgnoringSuppression, runOnTailwindStart, updateAbilityStateForNewAbilities } from './moveEffects'
 // IsRolePlayBannedAbility (battle_util.c:8428-8436) lives with the other role-play/resuppression
 // predicates already extracted for the AI; reuse it rather than duplicating the four-entry table.
-import { isRolePlayBannedAbility } from './ai/aiAbilityHelpers'
+import { isRolePlayBannedAbility, PERSISTENT_OR_UNSUPPRESSABLE_ABILITIES } from './ai/aiAbilityHelpers'
+
+const PERSISTENT_OR_UNSUPPRESSABLE_SET = new Set(PERSISTENT_OR_UNSUPPRESSABLE_ABILITIES)
 import {
   apeShiftHandler,
   disguiseReformHandler,
@@ -2551,6 +2554,147 @@ export interface BattleStartDeps {
 }
 
 /**
+ * Shared Neutralizing Gas activation body: sets `gFieldTimers.neutralizingGas = TRUE`
+ * and clears `switchInAbilityDone`, `turnAbilityTriggers`, and `abilityState` via
+ * `UpdateAbilityStateIndices` for every non-persistent/non-unsuppressable slot on
+ * every battler without Ability Shield.
+ *
+ * C sources:
+ * - ABILITYEFFECT_NEUTRALIZINGGAS (src/battle_util.c:4695-4721)
+ * - Cmd_switchineffects (src/battle_script_commands.c:5491-5510)
+ */
+function activateNeutralizingGas(state: BattleState, dataContext: SimDataContext): void {
+  state.field.timers.neutralizingGas = true
+  for (let i = 0; i < state.battlersCount; i++) {
+    const target = state.battlers[i]
+    if (!target) continue
+    if (hasAbilityShieldItem(target, dataContext)) continue
+    const abilities = abilitySlotIds(target).map((id) =>
+      PERSISTENT_OR_UNSUPPRESSABLE_SET.has(id) ? id : 'ABILITY_NONE',
+    )
+    updateAbilityStateForNewAbilities(target, abilities)
+  }
+}
+
+/**
+ * ABILITYEFFECT_NEUTRALIZINGGAS at battle start (src/battle_main.c:3354,
+ * src/battle_util.c:4695-4721). Scans battlers in index order; the first live
+ * holder of ABILITY_NEUTRALIZING_GAS activates the field flag before reactive
+ * and per-battler switch-in abilities run.
+ */
+export function tryActivateNeutralizingGasOnBattleStart(
+  state: BattleState,
+  dataContext: SimDataContext,
+): void {
+  if (state.field.timers.neutralizingGas) return
+  for (let i = 0; i < state.battlersCount; i++) {
+    const battler = state.battlers[i]
+    if (!battler || battler.mon.hp === 0) continue
+    if (battlerHasSimAbility(state, battler, 'ABILITY_NEUTRALIZING_GAS', false, i, false, dataContext)) {
+      activateNeutralizingGas(state, dataContext)
+      break
+    }
+  }
+}
+
+/**
+ * Neutralizing Gas activation on mid-battle switch-in (src/battle_script_commands.c:5490-5510).
+ * Runs before entry hazards and switch-in abilities.
+ */
+export function tryActivateNeutralizingGasForBattler(
+  state: BattleState,
+  battlerId: number,
+  dataContext: SimDataContext,
+): void {
+  if (state.field.timers.neutralizingGas) return
+  const battler = state.battlers[battlerId]
+  if (!battler || battler.mon.hp === 0) return
+  if (battlerHasSimAbility(state, battler, 'ABILITY_NEUTRALIZING_GAS', false, battlerId, false, dataContext)) {
+    activateNeutralizingGas(state, dataContext)
+  }
+}
+
+/**
+ * VARIOUS_TRY_END_NEUTRALIZING_GAS (src/battle_script_commands.c:7982-7997),
+ * called on faint (BattleScript_FaintAttacker/FaintTarget, data/battle_scripts_1.s:6890,6909)
+ * and on switch-out when the last Neutralizing Gas holder leaves the field.
+ *
+ * Clears `state.field.timers.neutralizingGas`, writes `'ABILITY_NONE'` into the
+ * outgoing battler's Neutralizing Gas slot (cloning `mon.abilities` so the party
+ * record is untouched), and re-runs `applySwitchInAbilities` on the remaining live
+ * battlers in speed order (SortBattlersExcept + BattleScript_DoSingleSwitchIn).
+ */
+export function tryEndNeutralizingGas(
+  state: BattleState,
+  battlerId: number,
+  deps: { dataContext: SimDataContext; grounding?: GroundingContext; statStageRatios?: [number, number][] },
+  unmodelled: string[] = [],
+): void {
+  if (!state.field.timers.neutralizingGas) return
+  const battler = state.battlers[battlerId]
+  if (!battler) return
+  if (!battlerHasSimAbility(state, battler, 'ABILITY_NEUTRALIZING_GAS', false, battlerId, false, deps.dataContext)) {
+    return
+  }
+  // IsAbilityOnFieldExcept(gActiveBattler, ABILITY_NEUTRALIZING_GAS), battle_util.c:4814-4824
+  for (let i = 0; i < state.battlersCount; i++) {
+    if (i === battlerId) continue
+    const other = state.battlers[i]
+    if (!other || other.mon.hp === 0) continue
+    if (battlerHasSimAbility(state, other, 'ABILITY_NEUTRALIZING_GAS', true, battlerId, false, deps.dataContext)) {
+      return
+    }
+  }
+
+  state.field.timers.neutralizingGas = false
+
+  // gBattleMons[gActiveBattler].abilities[GetAbilityIndex(...)] = ABILITY_NONE (battle_script_commands.c:7987)
+  const ngSlot = findAbilitySlot(battler.mon.abilities, 'ABILITY_NEUTRALIZING_GAS')
+  if (ngSlot !== -1) {
+    battler.mon.abilities = {
+      ability: battler.mon.abilities.ability,
+      innates: [...battler.mon.abilities.innates],
+    }
+    if (ngSlot === 0) {
+      battler.mon.abilities.ability = 'ABILITY_NONE'
+    } else {
+      battler.mon.abilities.innates[ngSlot - 1] = 'ABILITY_NONE'
+    }
+  }
+
+  if (!deps.grounding) return
+
+  const statStageRatios = deps.statStageRatios ?? DEFAULT_STAT_STAGE_RATIOS
+  const turnOrderCtx: TurnOrderContext = {
+    ...NEUTRAL_TURN_ORDER_CONTEXT,
+    isBattlerGrounded: (id) => isBattlerGrounded(state, id, deps.grounding!),
+  }
+
+  let exclude = 1 << battlerId
+  let liveCount = 0
+  for (let i = 0; i < state.battlersCount; i++) {
+    if (i === battlerId) continue
+    const b = state.battlers[i]
+    if (!b || b.mon.hp === 0) {
+      exclude |= 1 << i
+    } else {
+      liveCount++
+    }
+  }
+  const switchDeps: SwitchInAbilityDeps = {
+    dataContext: deps.dataContext,
+    grounding: deps.grounding,
+    statStageRatios,
+  }
+  for (let k = 0; k < liveCount; k++) {
+    const fastest = getFastestBattler(state, [], true, exclude, turnOrderCtx, statStageRatios)
+    if (exclude & (1 << fastest)) break
+    exclude |= 1 << fastest
+    applySwitchInAbilities(state, fastest, switchDeps, unmodelled)
+  }
+}
+
+/**
  * TryDoEventsBeforeFirstTurn switch-in abilities pass (battle_main.c:3354-3382).
  * Resolves switch-in abilities for all live leads in speed order (gBattlerByTurnOrder)
  * before the first turn actions begin. When a lead queues an entry move (UseEntryMove)
@@ -2588,6 +2732,10 @@ export function applyBattleStartPass(
       runReactiveAbilityEffects(state, deps, unmodelled)
     }
   }
+
+  // battle_main.c:3354 -- ABILITYEFFECT_NEUTRALIZINGGAS runs before ABILITYEFFECT_REACTIVE
+  // and before the per-battler switch-in ability loop.
+  tryActivateNeutralizingGasOnBattleStart(state, deps.dataContext)
 
   // battle_main.c:3356 -- ABILITYEFFECT_REACTIVE at the top of the function body,
   // so it runs on the first entry and on every empty-queue re-entry (before the
