@@ -1863,8 +1863,15 @@ export function applyDamage(
   battler.mon.hp = Math.max(0, battler.mon.hp - damage)
   if (battler.mon.hp === 0) {
     fainted.push(battlerId)
-    // tryendneutralizinggas runs before cleareffectsonfaint (BattleScript_FaintAttacker/FaintTarget, data/battle_scripts_1.s:6890,6909)
-    if (deps?.dataContext) {
+    // tryendneutralizinggas runs inside the faint script (BattleScript_FaintAttacker/
+    // FaintTarget, data/battle_scripts_1.s:6890,6909), just before cleareffectsonfaint.
+    // The C runs tryfaintmon -- and therefore this faint script -- AFTER the move's
+    // secondary effect (seteffectwithchance, :2880-2882) and after Cmd_tryfaintmon's
+    // onRevive scan / Destiny Bond / Grudge handling (:3184-3263). A deferred-faint
+    // caller (deferFaintClear) is one that still has secondary-effect work to do, so
+    // it ends Neutralizing Gas itself at its own faint-processing point; ending it here
+    // would let the holder's death un-suppress abilities before that work runs.
+    if (!deferFaintClear && deps?.dataContext) {
       tryEndNeutralizingGas(state, battlerId, { dataContext: deps.dataContext, grounding: deps.grounding })
     }
     // FaintClearSetData, battle_main.c:2948-3018:
@@ -2267,7 +2274,11 @@ export function performSwitchAction(
 
   // Cmd_switchoutabilities (battle_scripts_1.s:7211, battle_script_commands.c:12102)
   dispatchSwitchOutAbilities(state, battlerId, outgoingSlot, deps, unmodelled)
-  tryEndNeutralizingGas(state, battlerId, deps, unmodelled)
+  // Neutralizing Gas is NOT ended here: VARIOUS_TRY_END_NEUTRALIZING_GAS's only callers
+  // are the faint scripts (data/battle_scripts_1.s:6890,6909), and no other code writes
+  // gFieldTimers.neutralizingGas = FALSE (battle_script_commands.c:7986 is the only
+  // write of FALSE). Switching the holder out leaves the flag TRUE for the rest of the
+  // battle -- a C quirk, ported as-is.
 
   if (outgoingSlot) {
     outgoingSlot.hp = battler.mon.hp
@@ -2785,6 +2796,11 @@ function runPursuitPreSwitchHit(
     applyDamage(state, attackerId, bondHp, fainted, deps)
   }
   if (switcherHpBefore > 0 && switcher?.mon.hp === 0) {
+    // tryendneutralizinggas runs before cleareffectsonfaint in BattleScript_FaintTarget
+    // (data/battle_scripts_1.s:6909-6910). applyDamage deferred it (deferFaintClear) so
+    // the Destiny Bond block above could read the fainted switcher's status2 first; end
+    // it now, after that handling, as Cmd_tryfaintmon does.
+    tryEndNeutralizingGas(state, switcherId, deps, unmodelled)
     clearFaintedBattlerCrossLinks(state, switcherId, deps.dataContext)
     undoFormChange(state, switcherId & 1, switcher.partyIndex, false, deps.dataContext)
     if ((switcherId & 1) === B_SIDE_PLAYER) {
@@ -3572,6 +3588,11 @@ export function executeAction(
   const flushDeferredPreFaintClear = (): void => {
     if (!deferredPreFaintClear) return
     deferredPreFaintClear = false
+    // tryfaintmon BS_ATTACKER runs here, after the target loop / on a miss. Its faint
+    // script ends Neutralizing Gas before cleareffectsonfaint (data/battle_scripts_1.s:
+    // 6890-6891); applyDamage deferred that so the pre-accuracy self-KO kept the field
+    // flag set through damagecalc and seteffectwithchance.
+    tryEndNeutralizingGas(state, battlerId, deps, unmodelled)
     clearFaintedBattlerCrossLinks(state, battlerId, deps.dataContext)
     const atk = state.battlers[battlerId]
     if (atk) {
@@ -5562,6 +5583,11 @@ export function executeAction(
     // Grudge, and seteffectwithchance (BattleScript_EffectHit, data/battle_scripts_1.s:2880-2882),
     // before BattleScript_MoveEnd / post-hit scripts (e.g. Eerie Spell, :4815-4816).
     if (targetHpBefore > 0 && targetBattler?.mon.hp === 0) {
+      // tryendneutralizinggas precedes cleareffectsonfaint inside BattleScript_FaintTarget
+      // (data/battle_scripts_1.s:6909-6910). applyDamage deferred it (deferFaintClear) so the
+      // move's secondary effect above ran with the field flag still set, and both Cmd_tryfaintmon's
+      // onRevive scan and the Destiny Bond/Grudge blocks already ran. End it here, at the faint.
+      tryEndNeutralizingGas(state, currentTargetId, deps, unmodelled)
       clearFaintedBattlerCrossLinks(state, currentTargetId, deps.dataContext)
       undoFormChange(state, currentTargetId & 1, targetBattler.partyIndex, false, deps.dataContext)
       if ((currentTargetId & 1) === B_SIDE_PLAYER) {

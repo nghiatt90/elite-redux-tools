@@ -523,6 +523,8 @@ function applyEndTurnHp(
   battler: BattlerState,
   hpChange: number,
   dataContext?: SimDataContext,
+  grounding?: GroundingContext,
+  unmodelled?: string[],
 ): boolean {
   const next = Math.max(0, Math.min(battler.mon.maxHp, battler.mon.hp + hpChange))
   battler.mon.hp = next
@@ -530,7 +532,16 @@ function applyEndTurnHp(
   if (next === 0) {
     state.sides[battlerId & 1].faintedCount++
     if (dataContext) {
-      tryEndNeutralizingGas(state, battlerId, { dataContext })
+      // tryendneutralizinggas runs inside the faint script (BattleScript_FaintAttacker/
+      // FaintTarget, data/battle_scripts_1.s:6890,6909). `grounding` feeds the switch-in
+      // re-trigger (SortBattlersExcept + BattleScript_DoSingleSwitchIn,
+      // battle_script_commands.c:7989-7994); without it the shared helper records a note.
+      tryEndNeutralizingGas(
+        state,
+        battlerId,
+        { dataContext, grounding },
+        unmodelled,
+      )
     }
     // FaintClearSetData, battle_main.c:2957-2962 (wrap) and :3009-3017 (Sky Drop).
     // This is one of several non-applyDamage faint sites (fieldEndTurn.ts's weather
@@ -573,6 +584,7 @@ function runPoison(
   battler: BattlerState,
   unmodelled: string[],
   dataContext: SimDataContext,
+  grounding?: GroundingContext,
 ): EndTurnEffectResult | null {
   if (!hasFlag(battler.mon.status1, STATUS1_POISON)) return null // REQUIRE, :2494
   if (battler.mon.hp === 0) return null // REQUIRE(IsBattlerAlive), :2495
@@ -588,7 +600,7 @@ function runPoison(
     hpChange = -Math.max(1, Math.trunc(battler.mon.maxHp / 8)) // :2510-2511
   }
 
-  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext)
+  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext, grounding, unmodelled)
   return { battlerId, effect: 'POISON', hpChange, fainted }
 }
 
@@ -602,6 +614,7 @@ function runBadPoison(
   battler: BattlerState,
   unmodelled: string[],
   dataContext: SimDataContext,
+  grounding?: GroundingContext,
 ): EndTurnEffectResult | null {
   if (!hasFlag(battler.mon.status1, STATUS1_TOXIC_POISON)) return null // REQUIRE, :2519
   if (battler.mon.hp === 0) return null // REQUIRE(IsBattlerAlive), :2520
@@ -631,7 +644,7 @@ function runBadPoison(
     hpChange = -(newCounter * dmgPerTurn)
   }
 
-  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext)
+  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext, grounding, unmodelled)
   return { battlerId, effect: 'TOXIC', hpChange, fainted }
 }
 
@@ -639,25 +652,25 @@ function runBadPoison(
  * this C (include/constants/battle_config.h:36), so the ternary always takes
  * the /16 branch -- there is no separate Elite Redux burn-fraction override to
  * port; transcribed as the one live branch rather than as a dead ternary. */
-function runBurn(state: BattleState, battlerId: number, battler: BattlerState, dataContext: SimDataContext): EndTurnEffectResult | null {
+function runBurn(state: BattleState, battlerId: number, battler: BattlerState, dataContext: SimDataContext, grounding?: GroundingContext, unmodelled?: string[]): EndTurnEffectResult | null {
   if (!hasFlag(battler.mon.status1, STATUS1_BURN)) return null
   if (battler.mon.hp === 0) return null
   if (takesNoBurnDamage(battler)) return null
   if (isMagicGuardProtected(state, battler, dataContext)) return null // MAGIC_GUARD_CHECK, :2575
 
   const hpChange = -Math.max(1, Math.trunc(battler.mon.maxHp / 16)) // :2577-2578
-  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext)
+  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext, grounding, unmodelled)
   return { battlerId, effect: 'BURN', hpChange, fainted }
 }
 
 /** ENDTURN_FROSTBITE, battle_util.c:2584-2596 (B_BURN_DAMAGE >= GEN_7: maxHP / 16). */
-function runFrostbite(state: BattleState, battlerId: number, battler: BattlerState, dataContext: SimDataContext): EndTurnEffectResult | null {
+function runFrostbite(state: BattleState, battlerId: number, battler: BattlerState, dataContext: SimDataContext, grounding?: GroundingContext, unmodelled?: string[]): EndTurnEffectResult | null {
   if (!hasFlag(battler.mon.status1, STATUS1_FROSTBITE)) return null
   if (battler.mon.hp === 0) return null
   if (isMagicGuardProtected(state, battler, dataContext)) return null // MAGIC_GUARD_CHECK
 
   const hpChange = -Math.max(1, Math.trunc(battler.mon.maxHp / 16))
-  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext)
+  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext, grounding, unmodelled)
   return { battlerId, effect: 'FROSTBITE', hpChange, fainted }
 }
 
@@ -675,13 +688,13 @@ function wasUnableToUseMove(battler: BattlerState): boolean {
 const GRAPPLER_ABILITIES = ['ABILITY_GRAPPLER', 'ABILITY_TANGLED_TAILS', 'ABILITY_TENTALOCK']
 
 /** ENDTURN_CURSE, battle_util.c:2624-2633: maxHP / 4. The IsBattlerCursed alternative (Ghost monotype champion) has no port. */
-function runCurse(state: BattleState, battlerId: number, battler: BattlerState, dataContext: SimDataContext): EndTurnEffectResult | null {
+function runCurse(state: BattleState, battlerId: number, battler: BattlerState, dataContext: SimDataContext, grounding?: GroundingContext, unmodelled?: string[]): EndTurnEffectResult | null {
   if (!hasFlag(battler.mon.status2, STATUS2_CURSED)) return null
   if (battler.mon.hp === 0) return null
   if (isMagicGuardProtected(state, battler, dataContext)) return null // MAGIC_GUARD_CHECK
 
   const hpChange = -Math.max(1, Math.trunc(battler.mon.maxHp / 4))
-  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext)
+  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext, grounding, unmodelled)
   return { battlerId, effect: 'CURSE', hpChange, fainted }
 }
 
@@ -690,7 +703,7 @@ function runCurse(state: BattleState, battlerId: number, battler: BattlerState, 
  * --wrapTurns; while it is nonzero the battler takes maxHP / 6 (the wrapper has a grappler ability or Binding Band)
  * or maxHP / 8, otherwise the status ends.
  */
-function runWrap(state: BattleState, battlerId: number, battler: BattlerState, dataContext: SimDataContext, grounding: GroundingContext | undefined): EndTurnEffectResult | null {
+function runWrap(state: BattleState, battlerId: number, battler: BattlerState, dataContext: SimDataContext, grounding: GroundingContext | undefined, unmodelled?: string[]): EndTurnEffectResult | null {
   if (!hasFlag(battler.mon.status2, STATUS2_WRAPPED)) return null
   if (battler.mon.hp === 0) return null
 
@@ -709,22 +722,22 @@ function runWrap(state: BattleState, battlerId: number, battler: BattlerState, d
   const hasBindingBand = grounding?.holdEffectOf(state.wrappedBy[battlerId]) === 'HOLD_EFFECT_BINDING_BAND'
   const divisor = hasGrappler || hasBindingBand ? 6 : 8
   const hpChange = -Math.max(1, Math.trunc(battler.mon.maxHp / divisor))
-  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext)
+  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext, grounding, unmodelled)
   return { battlerId, effect: 'WRAP', hpChange, fainted }
 }
 
-function runBleed(state: BattleState, battlerId: number, battler: BattlerState, dataContext: SimDataContext): EndTurnEffectResult | null {
+function runBleed(state: BattleState, battlerId: number, battler: BattlerState, dataContext: SimDataContext, grounding?: GroundingContext, unmodelled?: string[]): EndTurnEffectResult | null {
   if (!hasFlag(battler.mon.status1, STATUS1_BLEED) && !isBloodStainAffected(battler)) return null
   if (battler.mon.hp === 0) return null
   if (isMagicGuardProtected(state, battler, dataContext)) return null // MAGIC_GUARD_CHECK
 
   const hpChange = -Math.max(1, Math.trunc(battler.mon.maxHp / 16))
-  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext)
+  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext, grounding, unmodelled)
   return { battlerId, effect: 'BLEED', hpChange, fainted }
 }
 
 /** ENDTURN_NIGHTMARES, battle_util.c:2608-2622: maxHP / 4 while asleep, otherwise the flag is silently cleared. */
-function runNightmare(state: BattleState, battlerId: number, battler: BattlerState, dataContext: SimDataContext): EndTurnEffectResult | null {
+function runNightmare(state: BattleState, battlerId: number, battler: BattlerState, dataContext: SimDataContext, grounding?: GroundingContext, unmodelled?: string[]): EndTurnEffectResult | null {
   if (!hasFlag(battler.mon.status2, STATUS2_NIGHTMARE)) return null
   if (battler.mon.hp === 0) return null
   if (isMagicGuardProtected(state, battler, dataContext)) return null // MAGIC_GUARD_CHECK precedes the sleep check
@@ -734,7 +747,7 @@ function runNightmare(state: BattleState, battlerId: number, battler: BattlerSta
   }
 
   const hpChange = -Math.max(1, Math.trunc(battler.mon.maxHp / 4))
-  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext)
+  const fainted = applyEndTurnHp(state, battlerId, battler, hpChange, dataContext, grounding, unmodelled)
   return { battlerId, effect: 'NIGHTMARE', hpChange, fainted }
 }
 
@@ -748,6 +761,7 @@ export function runLeechSeed(
   battler: BattlerState,
   dataContext: SimDataContext,
   unmodelled: string[],
+  grounding?: GroundingContext,
 ): EndTurnEffectResult[] {
   if (!hasFlag(battler.statuses3, STATUS3_LEECHSEED)) return []
   if (battler.mon.hp === 0) return []
@@ -760,7 +774,7 @@ export function runLeechSeed(
   const dmg = rawDmg === 0 ? 1 : rawDmg // :2481
   const hpDealt = Math.min(battler.mon.hp, dmg) // datahpupdate BS_ATTACKER, :7486-7487
 
-  const seededFainted = applyEndTurnHp(state, battlerId, battler, -hpDealt, dataContext)
+  const seededFainted = applyEndTurnHp(state, battlerId, battler, -hpDealt, dataContext, grounding, unmodelled)
   const results: EndTurnEffectResult[] = [
     {
       battlerId,
@@ -773,7 +787,7 @@ export function runLeechSeed(
   // BattleScript_LeechSeedTurnDrain:7488: jumpifability BS_ATTACKER, ABILITY_LIQUID_OOZE
   const hasLiquidOoze = battlerHasAbility(battler.mon.abilities, 'ABILITY_LIQUID_OOZE', NO_SUPPRESSION)
   if (hasLiquidOoze) {
-    const oozeFainted = applyEndTurnHp(state, seederId, seeder, -hpDealt, dataContext)
+    const oozeFainted = applyEndTurnHp(state, seederId, seeder, -hpDealt, dataContext, grounding, unmodelled)
     results.push({
       battlerId: seederId,
       effect: 'LEECH_SEED',
@@ -997,6 +1011,7 @@ function abilityDrainsHp(
   unmodelled: string[],
   results: EndTurnEffectResult[],
   dataContext: SimDataContext,
+  grounding?: GroundingContext,
 ): void {
   for (let targetId = (holderId & 1) ^ 1; targetId < state.battlersCount; targetId += 2) {
     const target = state.battlers[targetId]
@@ -1004,13 +1019,13 @@ function abilityDrainsHp(
     if (isMagicGuardProtected(state, target, dataContext)) continue // FILTER_NOT(IsMagicGuardProtected(target))
 
     const damage = hpFractionToDamage(target, 10) // hpfractiontodamage BS_STACK_2, 10
-    const targetFainted = applyEndTurnHp(state, targetId, target, -damage, dataContext) // datahpupdate BS_TARGET
+    const targetFainted = applyEndTurnHp(state, targetId, target, -damage, dataContext, grounding, unmodelled) // datahpupdate BS_TARGET
     results.push({ battlerId: targetId, effect: 'ABILITY', hpChange: -damage, fainted: targetFainted })
 
     // BattleScript_AbsorbLeech_Test (:3298-3308), BattleScript_AbsorbLiquidOoze (:3318-3323), BattleScript_AbsorbUpdateHp (:3324-3329)
     if (battlerHasAbility(target.mon.abilities, 'ABILITY_LIQUID_OOZE', NO_SUPPRESSION)) {
       const prevHp = holder.mon.hp
-      const holderFainted = applyEndTurnHp(state, holderId, holder, -damage, dataContext)
+      const holderFainted = applyEndTurnHp(state, holderId, holder, -damage, dataContext, grounding, unmodelled)
       results.push({ battlerId: holderId, effect: 'ABILITY', hpChange: holder.mon.hp - prevHp, fainted: holderFainted })
       continue
     }
@@ -1168,7 +1183,7 @@ function runEndTurnAbilities(
         ) {
           const dmg = Math.max(1, Math.trunc(battler.mon.maxHp / 8))
           const prevHp = battler.mon.hp
-          const fainted = applyEndTurnHp(state, battlerId, battler, -dmg, dataContext)
+          const fainted = applyEndTurnHp(state, battlerId, battler, -dmg, dataContext, deps?.grounding, unmodelled)
           results.push({ battlerId, effect: 'ABILITY', hpChange: battler.mon.hp - prevHp, fainted })
         } else if (
           battler.mon.hp !== battler.mon.maxHp &&
@@ -1360,7 +1375,7 @@ function runEndTurnAbilities(
           }
           if (isMagicGuardProtected(state, target, dataContext)) continue
           const dmg = Math.max(1, Math.trunc(target.mon.maxHp / 4))
-          const fainted = applyEndTurnHp(state, target.id, target, -dmg, dataContext)
+          const fainted = applyEndTurnHp(state, target.id, target, -dmg, dataContext, deps?.grounding, unmodelled)
           results.push({ battlerId: target.id, effect: 'ABILITY', hpChange: -dmg, fainted })
         }
         break
@@ -1389,7 +1404,7 @@ function runEndTurnAbilities(
         if (isMagicGuardProtected(state, battler, dataContext)) break
         const dmg = Math.max(1, Math.trunc(battler.mon.maxHp / 10)) // :6790-6791
         const prevHp = battler.mon.hp
-        const fainted = applyEndTurnHp(state, battlerId, battler, -dmg, dataContext)
+        const fainted = applyEndTurnHp(state, battlerId, battler, -dmg, dataContext, deps?.grounding, unmodelled)
         results.push({ battlerId, effect: 'ABILITY', hpChange: battler.mon.hp - prevHp, fainted })
         break
       }
@@ -1499,7 +1514,7 @@ function runEndTurnAbilities(
           if (isMagicGuardProtected(state, target, dataContext)) continue
           if (flameCoat && battlerHasSimAbility(state, target, 'ABILITY_FLARE_BOOST', true, targetId, false, dataContext)) continue
           const dmg = hpFractionToDamage(target, flameCoat ? 8 : 4)
-          const fainted = applyEndTurnHp(state, targetId, target, -dmg, dataContext)
+          const fainted = applyEndTurnHp(state, targetId, target, -dmg, dataContext, deps?.grounding, unmodelled)
           results.push({ battlerId: targetId, effect: 'ABILITY', hpChange: -dmg, fainted })
         }
         break
@@ -1538,7 +1553,7 @@ function runEndTurnAbilities(
           // The C tests Toxic Boost on the hook's HOLDER (`battler`), not on the target (:5229).
           if (battlerHasSimAbility(state, battler, 'ABILITY_TOXIC_BOOST', true, battlerId, false, dataContext)) continue
           const dmg = hpFractionToDamage(target, 8)
-          const fainted = applyEndTurnHp(state, targetId, target, -dmg, dataContext)
+          const fainted = applyEndTurnHp(state, targetId, target, -dmg, dataContext, deps?.grounding, unmodelled)
           results.push({ battlerId: targetId, effect: 'ABILITY', hpChange: -dmg, fainted })
         }
         break
@@ -1601,14 +1616,14 @@ function runEndTurnAbilities(
 
       case 'ABILITY_LIFE_STEAL': {
         // src/abilities.cc:9101-9114
-        abilityDrainsHp(state, battlerId, battler, unmodelled, results, dataContext)
+        abilityDrainsHp(state, battlerId, battler, unmodelled, results, dataContext, deps?.grounding)
         break
       }
 
       case 'ABILITY_SOUL_TAP': {
         // src/abilities.cc:9959-9973: Life Steal's drain, but only in fog
         if (isBattlerWeatherAffected(state, battlerId, WEATHER_FOG_ANY, { dataContext, grounding: deps?.grounding })) {
-          abilityDrainsHp(state, battlerId, battler, unmodelled, results, dataContext)
+          abilityDrainsHp(state, battlerId, battler, unmodelled, results, dataContext, deps?.grounding)
         }
         break
       }
@@ -1799,7 +1814,7 @@ function runEndTurnAbilities(
           if (!target.mon.types.includes('ICE')) {
             if (isMagicGuardProtected(state, target, dataContext)) continue
             const dmg = hpFractionToDamage(target, 8)
-            const fainted = applyEndTurnHp(state, targetId, target, -dmg, dataContext)
+            const fainted = applyEndTurnHp(state, targetId, target, -dmg, dataContext, deps?.grounding, unmodelled)
             results.push({ battlerId: targetId, effect: 'ABILITY', hpChange: -dmg, fainted })
           } else {
             if (target.mon.hp === target.mon.maxHp) continue
@@ -1827,7 +1842,7 @@ function runEndTurnAbilities(
           if (!target || target.mon.hp === 0) continue
           if (isHailImmune(state, target, dataContext)) continue
           const dmg = hpFractionToDamage(target, 8) // BattleScript_WinterThroneDamage
-          const fainted = applyEndTurnHp(state, targetId, target, -dmg, dataContext)
+          const fainted = applyEndTurnHp(state, targetId, target, -dmg, dataContext, deps?.grounding, unmodelled)
           results.push({ battlerId: targetId, effect: 'ABILITY', hpChange: -dmg, fainted })
         }
         break
@@ -2034,7 +2049,7 @@ export function runEndTurnEffects(
           }
         } else if (!isMagicGuardProtected(state, battler, dataContext)) {
           const dmg = Math.max(1, Math.floor(battler.mon.maxHp / 8))
-          const fainted = applyEndTurnHp(state, battlerId, battler, -dmg, dataContext)
+          const fainted = applyEndTurnHp(state, battlerId, battler, -dmg, dataContext, deps?.grounding, unmodelled)
           results.push({ battlerId, effect: 'ITEM', hpChange: -dmg, fainted })
         }
       }
@@ -2085,19 +2100,19 @@ export function runEndTurnEffects(
       } else if (holdEffect === 'HOLD_EFFECT_STICKY_BARB') {
         if (!isMagicGuardProtected(state, battler, dataContext)) {
           const dmg = Math.max(1, Math.floor(battler.mon.maxHp / 8))
-          const fainted = applyEndTurnHp(state, battlerId, battler, -dmg, dataContext)
+          const fainted = applyEndTurnHp(state, battlerId, battler, -dmg, dataContext, deps?.grounding, unmodelled)
           results.push({ battlerId, effect: 'ITEM', hpChange: -dmg, fainted })
         }
       }
     }
 
     // ENDTURN_LEECH_SEED, :2472-2486.
-    const leechResults = runLeechSeed(state, battlerId, battler, dataContext, unmodelled)
+    const leechResults = runLeechSeed(state, battlerId, battler, dataContext, unmodelled, deps?.grounding)
     results.push(...leechResults)
 
-    const poison = runPoison(state, battlerId, battler, unmodelled, dataContext)
+    const poison = runPoison(state, battlerId, battler, unmodelled, dataContext, deps?.grounding)
     if (poison) results.push(poison)
-    const badPoison = poison ? null : runBadPoison(state, battlerId, battler, unmodelled, dataContext)
+    const badPoison = poison ? null : runBadPoison(state, battlerId, battler, unmodelled, dataContext, deps?.grounding)
     if (badPoison) results.push(badPoison)
 
     // ENDTURN_SEA_OF_FIRE_DAMAGE, battle_util.c:2545-2562.
@@ -2111,7 +2126,7 @@ export function runEndTurnEffects(
       !battlerHasAbility(battler.mon.abilities, 'ABILITY_FLARE_BOOST', NO_SUPPRESSION)
     ) {
       const dmg = Math.max(1, Math.floor(battler.mon.maxHp / 8))
-      const fainted = applyEndTurnHp(state, battlerId, battler, -dmg, dataContext)
+      const fainted = applyEndTurnHp(state, battlerId, battler, -dmg, dataContext, deps?.grounding, unmodelled)
       results.push({ battlerId, effect: 'SEA_OF_FIRE', hpChange: -dmg, fainted })
     }
 
@@ -2125,20 +2140,20 @@ export function runEndTurnEffects(
       !isMagicGuardProtected(state, battler, dataContext)
     ) {
       const dmg = Math.max(1, Math.floor(battler.mon.maxHp / 8))
-      const fainted = applyEndTurnHp(state, battlerId, battler, -dmg, dataContext)
+      const fainted = applyEndTurnHp(state, battlerId, battler, -dmg, dataContext, deps?.grounding, unmodelled)
       results.push({ battlerId, effect: 'PARASITIC_SPORES', hpChange: -dmg, fainted })
     }
 
-    const frostbite = runFrostbite(state, battlerId, battler, dataContext)
+    const frostbite = runFrostbite(state, battlerId, battler, dataContext, deps?.grounding, unmodelled)
     if (frostbite) results.push(frostbite)
 
-    const bleed = runBleed(state, battlerId, battler, dataContext)
+    const bleed = runBleed(state, battlerId, battler, dataContext, deps?.grounding, unmodelled)
     if (bleed) results.push(bleed)
 
-    const nightmare = runNightmare(state, battlerId, battler, dataContext)
+    const nightmare = runNightmare(state, battlerId, battler, dataContext, deps?.grounding, unmodelled)
     if (nightmare) results.push(nightmare)
 
-    const curse = runCurse(state, battlerId, battler, dataContext)
+    const curse = runCurse(state, battlerId, battler, dataContext, deps?.grounding, unmodelled)
     if (curse) results.push(curse)
 
     // ENDTURN_SALT_CURE, battle_util.c:2634-2648.
@@ -2149,12 +2164,12 @@ export function runEndTurnEffects(
         const isWaterOrSteel = battler.mon.types.includes('WATER') || battler.mon.types.includes('STEEL')
         const fraction = isWaterOrSteel ? 4 : 8
         const dmg = Math.max(1, Math.floor(battler.mon.maxHp / fraction))
-        const fainted = applyEndTurnHp(state, battlerId, battler, -dmg, dataContext)
+        const fainted = applyEndTurnHp(state, battlerId, battler, -dmg, dataContext, deps?.grounding, unmodelled)
         results.push({ battlerId, effect: 'SALT_CURE', hpChange: -dmg, fainted })
       }
     }
 
-    const wrap = runWrap(state, battlerId, battler, dataContext, deps?.grounding)
+    const wrap = runWrap(state, battlerId, battler, dataContext, deps?.grounding, unmodelled)
     if (wrap) results.push(wrap)
 
     // ENDTURN_OCTOLOCK, battle_util.c:2708-2716, BattleScript_OctolockEndTurn (data/battle_scripts_1.s:282-305).

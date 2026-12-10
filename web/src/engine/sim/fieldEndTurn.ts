@@ -492,6 +492,7 @@ function applyWeatherDamage(
   results: EndTurnEffectResult[],
   dataContext: SimDataContext,
   grounding: GroundingContext,
+  unmodelled: string[],
 ): void {
   const dmg = Math.max(1, Math.trunc(battler.mon.maxHp / 16))
   const next = Math.max(0, battler.mon.hp - dmg)
@@ -500,7 +501,7 @@ function applyWeatherDamage(
   const fainted = next === 0
   if (fainted) {
     state.sides[battlerId & 1].faintedCount++
-    tryEndNeutralizingGas(state, battlerId, { dataContext, grounding })
+    tryEndNeutralizingGas(state, battlerId, { dataContext, grounding }, unmodelled)
     // FaintClearSetData, battle_main.c:2957-2962 (wrap) and :3009-3017 (Sky Drop).
     clearFaintedBattlerCrossLinks(state, battlerId, dataContext)
     undoFormChange(state, battlerId & 1, battler.partyIndex, false, dataContext)
@@ -676,7 +677,7 @@ export function runFieldEndTurnEffects(
         if (!weatherOk) continue
         if (isMagicGuardProtected(state, battler, dataContext)) continue
         if (isSandImmune(state, battler, dataContext)) continue
-        applyWeatherDamage(state, battlerId, battler, 'SANDSTORM', results, dataContext, grounding)
+        applyWeatherDamage(state, battlerId, battler, 'SANDSTORM', results, dataContext, grounding, unmodelled)
         if (outcomeStopsLoop(state)) break
       }
     }
@@ -714,7 +715,7 @@ export function runFieldEndTurnEffects(
         if (!weatherOk) continue
         if (isMagicGuardProtected(state, battler, dataContext)) continue
         if (isHailImmune(state, battler, dataContext)) continue
-        applyWeatherDamage(state, battlerId, battler, 'HAIL', results, dataContext, grounding)
+        applyWeatherDamage(state, battlerId, battler, 'HAIL', results, dataContext, grounding, unmodelled)
         if (outcomeStopsLoop(state)) break
       }
     }

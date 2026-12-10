@@ -7,7 +7,7 @@ import { buildMoveAction, createSession, stepTurn } from './driver/session'
 import { battlerHasSimAbility } from './statBuffs'
 import type { RandomSource } from './state'
 import type { ChosenAction } from './turnOrder'
-import { WEATHER_RAIN_TEMPORARY } from './constants'
+import { WEATHER_RAIN_TEMPORARY, STATUS1_POISON, STAT_SPEED } from './constants'
 
 const data = loadSimData()
 
@@ -152,7 +152,7 @@ describe('cycleNeutralizingGas - Neutralizing Gas entry activation, suppression,
     ).toBe(false)
   })
 
-  it('(c1) Weezing switching out clears the flag, restores suppressed abilities, and re-triggers suppressed switch-in abilities', () => {
+  it('(c1) Weezing switching out does NOT clear the flag: no switch-out path ends Neutralizing Gas (a C quirk)', () => {
     const party = buildPlayerParty(
       [
         { species: 'SPECIES_WEEZING', level: 50, ability: 'ABILITY_NEUTRALIZING_GAS', item: 'ITEM_ABILITY_SHIELD', moves: ['MOVE_SPLASH'] },
@@ -183,15 +183,18 @@ describe('cycleNeutralizingGas - Neutralizing Gas entry activation, suppression,
     const fMove = buildMoveAction(s.state, data, 1, 'MOVE_SPLASH', undefined, 0)
     stepTurn(s, pSwitch, fMove)
 
-    expect(s.state.field.timers.neutralizingGas).toBe(false)
+    // VARIOUS_TRY_END_NEUTRALIZING_GAS's only callers are the faint scripts
+    // (data/battle_scripts_1.s:6890,6909); nothing in the switch-out path writes
+    // gFieldTimers.neutralizingGas = FALSE, so the flag stays TRUE.
+    expect(s.state.field.timers.neutralizingGas).toBe(true)
     expect(s.state.battlers[0]!.mon.speciesId).toBe('SPECIES_SNORLAX')
     // Party Weezing still retains Neutralizing Gas for future switch-ins
     expect(s.state.sides[0].party[0]!.abilities.ability).toBe('ABILITY_NEUTRALIZING_GAS')
-    // Kyogre's Drizzle is unsuppressed and re-triggered on NG exit
+    // Kyogre's Drizzle remains suppressed, and no switch-in ability re-fired.
     expect(
       battlerHasSimAbility(s.state, s.state.battlers[1]!, 'ABILITY_DRIZZLE', false, 1, false, data.dataContext),
-    ).toBe(true)
-    expect(s.state.field.weather & WEATHER_RAIN_TEMPORARY).toBe(WEATHER_RAIN_TEMPORARY)
+    ).toBe(false)
+    expect(s.state.field.weather & WEATHER_RAIN_TEMPORARY).toBe(0)
   })
 
   it('(c2) Weezing fainting clears the flag, writes ABILITY_NONE on field mon, and re-triggers suppressed switch-in abilities', () => {
@@ -252,5 +255,113 @@ describe('cycleNeutralizingGas - Neutralizing Gas entry activation, suppression,
     expect(
       battlerHasSimAbility(s.state, foe, 'ABILITY_COMATOSE', false, 1, false, data.dataContext),
     ).toBe(true)
+  })
+
+  it('(e) a holder that faints to poison at end of turn ends NG and re-fires the opposing Drizzle', () => {
+    const party = buildPlayerParty(
+      [
+        { species: 'SPECIES_WEEZING', level: 50, ability: 'ABILITY_NEUTRALIZING_GAS', moves: ['MOVE_SPLASH'] },
+        { species: 'SPECIES_SNORLAX', level: 50, ability: 'ABILITY_THICK_FAT', moves: ['MOVE_SPLASH'] },
+      ],
+      50,
+      data,
+    )
+    // Poison (maxHP / 8) finishes off the 1 HP holder at end of turn.
+    party[0]!.hp = 1
+    party[0]!.status1 = STATUS1_POISON
+
+    const s = createSession({
+      data,
+      playerParty: party,
+      opponentTrainer: trainer([
+        foeMon('SPECIES_KYOGRE', ['MOVE_SPLASH'], 'ABILITY_DRIZZLE'),
+      ]),
+      rng: onesRng(),
+    })
+
+    expect(s.state.field.timers.neutralizingGas).toBe(true)
+    expect(s.state.field.weather & WEATHER_RAIN_TEMPORARY).toBe(0)
+
+    const pSplash = buildMoveAction(s.state, data, 0, 'MOVE_SPLASH', undefined, 1)
+    const fSplash = buildMoveAction(s.state, data, 1, 'MOVE_SPLASH', undefined, 0)
+    stepTurn(s, pSplash, fSplash)
+
+    expect(s.state.sides[0].party[0]!.hp).toBe(0)
+    // ENDTURN_POISON's faint is one of the faint paths that must end NG (the only C
+    // writers of gFieldTimers.neutralizingGas = FALSE are the faint scripts).
+    expect(s.state.field.timers.neutralizingGas).toBe(false)
+    // The end-of-turn faint path re-triggered the opposing lead's switch-in ability
+    // (SortBattlersExcept + BattleScript_DoSingleSwitchIn, battle_script_commands.c:7989-7994).
+    expect(
+      battlerHasSimAbility(s.state, s.state.battlers[1]!, 'ABILITY_DRIZZLE', false, 1, false, data.dataContext),
+    ).toBe(true)
+    expect(s.state.field.weather & WEATHER_RAIN_TEMPORARY).toBe(WEATHER_RAIN_TEMPORARY)
+  })
+
+  it('(f) a move that KOs the holder resolves its secondary effect while NG is still active', () => {
+    // The user's Contrary is suppressed by Neutralizing Gas. Flame Charge
+    // (EFFECT_SPEED_UP_HIT, data/v2.65beta/moves.json) sets MOVE_EFFECT_SPD_PLUS_1 |
+    // MOVE_EFFECT_AFFECTS_USER, which Contrary (src/battle_script_commands.c:9749) would
+    // reverse into a Speed DROP. In the C the secondary effect (seteffectwithchance,
+    // data/battle_scripts_1.s:2880) runs BEFORE tryfaintmon, so NG must still be active
+    // when it resolves: the Speed rises. Ending NG at the HP write instead would let
+    // Contrary run and lower Speed.
+    const party = buildPlayerParty(
+      [
+        { species: 'SPECIES_WEEZING', level: 50, ability: 'ABILITY_NEUTRALIZING_GAS', moves: ['MOVE_SPLASH'] },
+      ],
+      50,
+      data,
+    )
+    party[0]!.hp = 1
+    party[0]!.rawStats.spe = 1
+
+    const s = createSession({
+      data,
+      playerParty: party,
+      opponentTrainer: trainer([
+        foeMon('SPECIES_SNORLAX', ['MOVE_FLAME_CHARGE'], 'ABILITY_CONTRARY'),
+      ]),
+      rng: onesRng(),
+    })
+
+    expect(s.state.field.timers.neutralizingGas).toBe(true)
+    expect(
+      battlerHasSimAbility(s.state, s.state.battlers[1]!, 'ABILITY_CONTRARY', false, 1, false, data.dataContext),
+    ).toBe(false)
+
+    const pSplash = buildMoveAction(s.state, data, 0, 'MOVE_SPLASH', undefined, 1)
+    const fCharge = buildMoveAction(s.state, data, 1, 'MOVE_FLAME_CHARGE', undefined, 0)
+    stepTurn(s, pSplash, fCharge)
+
+    // The hit KO'd the holder, so the faint script ends NG.
+    expect(s.state.battlers[0]!.mon.hp).toBe(0)
+    expect(s.state.field.timers.neutralizingGas).toBe(false)
+    // Secondary resolved while NG suppressed Contrary: Speed +1 (DEFAULT_STAT_STAGE + 1).
+    // Had NG ended at the HP write, Contrary would have reversed this to 5.
+    expect(s.state.battlers[1]!.mon.statStages[STAT_SPEED]).toBe(7)
+
+    // Negative control: the same hit with no Neutralizing Gas on the field leaves
+    // Contrary live, so its reverse of MOVE_EFFECT_SPD_PLUS_1 lowers Speed instead.
+    const controlParty = buildPlayerParty(
+      [{ species: 'SPECIES_SNORLAX', level: 50, ability: 'ABILITY_THICK_FAT', moves: ['MOVE_SPLASH'] }],
+      50,
+      data,
+    )
+    controlParty[0]!.hp = 1
+    controlParty[0]!.rawStats.spe = 1
+    const control = createSession({
+      data,
+      playerParty: controlParty,
+      opponentTrainer: trainer([
+        foeMon('SPECIES_SNORLAX', ['MOVE_FLAME_CHARGE'], 'ABILITY_CONTRARY'),
+      ]),
+      rng: onesRng(),
+    })
+    expect(control.state.field.timers.neutralizingGas).toBe(false)
+    const controlSplash = buildMoveAction(control.state, data, 0, 'MOVE_SPLASH', undefined, 1)
+    const controlCharge = buildMoveAction(control.state, data, 1, 'MOVE_FLAME_CHARGE', undefined, 0)
+    stepTurn(control, controlSplash, controlCharge)
+    expect(control.state.battlers[1]!.mon.statStages[STAT_SPEED]).toBe(5)
   })
 })

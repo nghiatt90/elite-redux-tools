@@ -2615,14 +2615,25 @@ export function tryActivateNeutralizingGasForBattler(
 }
 
 /**
- * VARIOUS_TRY_END_NEUTRALIZING_GAS (src/battle_script_commands.c:7982-7997),
- * called on faint (BattleScript_FaintAttacker/FaintTarget, data/battle_scripts_1.s:6890,6909)
- * and on switch-out when the last Neutralizing Gas holder leaves the field.
+ * VARIOUS_TRY_END_NEUTRALIZING_GAS (src/battle_script_commands.c:7982-7996).
+ *
+ * Its ONLY callers are the faint scripts: `tryendneutralizinggas BS_ATTACKER` in
+ * BattleScript_FaintAttacker (data/battle_scripts_1.s:6890) and `tryendneutralizinggas
+ * BS_TARGET` in BattleScript_FaintTarget (:6909). No other code writes
+ * `gFieldTimers.neutralizingGas = FALSE`, so switching the holder out never ends it
+ * (the flag stays TRUE for the rest of the battle unless a holder later faints with
+ * no other holder on the field -- a C quirk, ported as-is; the only writes are
+ * battle_util.c:4699 and battle_script_commands.c:5505 setting TRUE, and :7986 here).
  *
  * Clears `state.field.timers.neutralizingGas`, writes `'ABILITY_NONE'` into the
- * outgoing battler's Neutralizing Gas slot (cloning `mon.abilities` so the party
+ * fainted battler's Neutralizing Gas slot (cloning `mon.abilities` so the party
  * record is untouched), and re-runs `applySwitchInAbilities` on the remaining live
  * battlers in speed order (SortBattlersExcept + BattleScript_DoSingleSwitchIn).
+ *
+ * `deps.grounding` is required for that re-trigger (it feeds applySwitchInAbilities'
+ * weather/terrain/grounded lookups). A caller that cannot supply it still clears the
+ * flag as the C does but records an unmodelled note instead of silently skipping the
+ * re-trigger.
  */
 export function tryEndNeutralizingGas(
   state: BattleState,
@@ -2662,7 +2673,14 @@ export function tryEndNeutralizingGas(
     }
   }
 
-  if (!deps.grounding) return
+  if (!deps.grounding) {
+    // The flag is already cleared exactly as the C does; only the re-trigger cannot
+    // run. Never skip that silently -- acceptance criterion 2 requires a note.
+    unmodelled.push(
+      `battler ${battlerId}: Neutralizing Gas ended (battle_script_commands.c:7986) but the switch-in re-trigger (SortBattlersExcept + BattleScript_DoSingleSwitchIn, :7989-7994) was skipped -- no grounding context was supplied`,
+    )
+    return
+  }
 
   const statStageRatios = deps.statStageRatios ?? DEFAULT_STAT_STAGE_RATIOS
   const turnOrderCtx: TurnOrderContext = {

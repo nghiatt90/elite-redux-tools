@@ -13193,7 +13193,7 @@ export function applySecondaryMoveEffects(
           syncPartyHp(state, partnerId)
           if (partner.mon.hp === 0) {
             state.sides[partnerId & 1].faintedCount++
-            tryEndNeutralizingGas(state, partnerId, { dataContext: deps.dataContext, grounding: deps.grounding })
+            tryEndNeutralizingGas(state, partnerId, { dataContext: deps.dataContext, grounding: deps.grounding }, unmodelled)
             // FaintClearSetData, battle_main.c:2957-2962 (wrap) and :3009-3017 (Sky Drop).
             clearFaintedBattlerCrossLinks(state, partnerId, deps.dataContext)
             undoFormChange(state, partnerId & 1, partner.partyIndex, false, deps.dataContext)
