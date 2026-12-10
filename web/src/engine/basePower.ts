@@ -183,15 +183,35 @@ export interface BasePowerResult {
  * or custom modifier per behavior (the C `switch` has exactly one `case` per
  * behavior, so behaviors are mutually exclusive here too).
  */
-export function applyMoveBehaviorDamage(baseDamage: number, behaviorId: string | null, behaviors: MoveBehaviors, ctx: DamageContext): BasePowerResult {
-  if (!behaviorId) return { power: baseDamage, unmodelled: [] }
-  const behavior = behaviors[behaviorId]
+export function applyMoveBehaviorDamage(
+  baseDamage: number,
+  behaviorId: string | null,
+  behaviors: MoveBehaviors,
+  ctx: DamageContext,
+  /** The move's inline `customBehavior`, when it carries one. The C's generated
+   * behaviour table merges CUSTOM_BEHAVIORS into MOVE_BEHAVIORS under an
+   * `EFFECT_<MOVE>` key (GeneratorUtils.kt:78-88) and BattleMovesGenerator.kt:44
+   * assigns that key to the move's `.effect`, so UpdateBaseDamage's switch
+   * (MoveDamageGenerator.kt:16-21) reaches the same arm for an inline behaviour
+   * as for a named one -- and CalcMoveBasePower passes that effect for every
+   * damaging move (battle_util.c:6888). moves.json leaves `effect: null` on these
+   * moves, so resolve the inline object first, exactly like calculate.ts's own
+   * `superEffectiveVs` read and moveInventory.ts's `behaviorInForce`. */
+  inlineBehavior?: MoveBehaviorEntry | null,
+): BasePowerResult {
+  const behavior = inlineBehavior ?? (behaviorId ? behaviors[behaviorId] : undefined)
   const damage = behavior?.attack?.damage
   if (!damage) return { power: baseDamage, unmodelled: [] }
 
   const hasCustomCondition = damage.conditions.some((c) => c.kind === 'custom')
+  // Custom conditions are dispatched by behavior id (hand-written
+  // CustomMoveCondition<> specializations in script_conditions.cc:141-157). An
+  // inline behavior would need its generated CUSTOM_BEHAVIORS id; no inline
+  // behavior in the snapshot has a `custom` condition (every one uses `status`
+  // or `weather`), so a null id here is a real data change, not a case to guess.
+  if (hasCustomCondition && !behaviorId) throw new Error('applyMoveBehaviorDamage: inline behavior has a custom condition, which has no behavior id to dispatch')
   const conditionsMet = hasCustomCondition
-    ? damage.conditions.every((c) => (c.kind === 'custom' ? evaluateCustomCondition(behaviorId, ctx) : evaluateAllConditions([c], ctx)))
+    ? damage.conditions.every((c) => (c.kind === 'custom' ? evaluateCustomCondition(behaviorId as string, ctx) : evaluateAllConditions([c], ctx)))
     : evaluateAllConditions(damage.conditions, ctx)
 
   if (!conditionsMet) return { power: baseDamage, unmodelled: [] }
@@ -210,16 +230,17 @@ export function applyMoveBehaviorDamage(baseDamage: number, behaviorId: string |
     // `baseDamage + set`, not `set` -- "set" behaves exactly like "add".
     return { power: baseDamage + modifier.value, unmodelled: [] }
   }
+  const label = behaviorId ?? 'inline customBehavior'
   if (modifier.kind === 'customFrom') {
-    return { power: baseDamage, unmodelled: [`${behaviorId}: customFrom(${modifier.behavior}) not ported`] }
+    return { power: baseDamage, unmodelled: [`${label}: customFrom(${modifier.behavior}) not ported`] }
   }
   // modifier.kind === 'custom' -- note Round/Fusion Combo/Acrobatics (custom
   // CONDITIONS) all pair with a plain declarative `multiply` modifier in the actual
   // data, so they're fully handled by the branch above and never reach here; this
   // branch is for the moves whose *damage value itself* needs bespoke code.
-  const customDamageFn = CUSTOM_MOVE_DAMAGE[behaviorId]
+  const customDamageFn = behaviorId ? CUSTOM_MOVE_DAMAGE[behaviorId] : undefined
   if (!customDamageFn) {
-    return { power: baseDamage, unmodelled: [`${behaviorId}: no CustomMoveDamage ported`] }
+    return { power: baseDamage, unmodelled: [`${label}: no CustomMoveDamage ported`] }
   }
   return { power: customDamageFn(baseDamage, ctx), unmodelled: [] }
 }

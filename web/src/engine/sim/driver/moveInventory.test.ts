@@ -123,8 +123,13 @@ const DISTINCT_SCRIPTS = 322
  * Cycle gsc: 222 -> 220. `cycleInlineCustomBehavior.test.ts` runs MOVE_EXCALIBUR (and the
  * other newly covered effect-less move) through the damage calculator and asserts the
  * numbers, so the two effect-less pairs leave unported and registered-but-untested.
+ *
+ * Cycle tfd: 220 -> 218. `cycleInlineAttackDamage.test.ts` runs MOVE_TERROR_LOCKS and
+ * MOVE_OMINOUS_WIND through `calculateMoveDamage` and asserts their inline x1.5/x2
+ * damage, so those two effect-less pairs leave unported and registered-but-untested.
+ * (MOVE_TERROR_CHARGE was already test-backed.)
  */
-export const UNPORTED_PAIR_COUNT = 220
+export const UNPORTED_PAIR_COUNT = 218
 
 /**
  * Pinned today -- this number should only go DOWN. Cycle 151b rework 2: 124 -> 1315. The
@@ -175,8 +180,12 @@ export const UNPORTED_PAIR_COUNT = 220
  * `cycleInlineCustomBehavior.test.ts` runs MOVE_EXCALIBUR (and the other newly covered
  * effect-less move) through the damage calculator and asserts the numbers, so the two
  * effect-less pairs leave unported and registered-but-untested.
+ *
+ * Cycle tfd: 100 -> 98 (the same two pairs also leave unported, 220 -> 218).
+ * `cycleInlineAttackDamage.test.ts` names MOVE_TERROR_LOCKS and MOVE_OMINOUS_WIND in
+ * qualifying `calculateMoveDamage` blocks, so those effect-less pairs are now ported.
  */
-export const REGISTERED_UNTESTED_PAIR_COUNT = 100
+export const REGISTERED_UNTESTED_PAIR_COUNT = 98
 
 /** Pinned today at 0 -- this number should only go DOWN. */
 export const UNCLASSIFIED_PAIR_COUNT = 0

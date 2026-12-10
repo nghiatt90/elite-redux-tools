@@ -1388,7 +1388,20 @@ function calcInternal(
     moveArgumentStatus: move.argumentStatus ?? null,
   }
 
-  const behaviorResult = applyMoveBehaviorDamage(move.power, move.effect, moveBehaviors, toDamageContext(scenario))
+  // UpdateBaseDamage is called with `gBattleMoves[move].effect` for every damaging
+  // move (battle_util.c:6888), and that generated effect is EFFECT_<MOVE> even for a
+  // move whose behaviours.json entry is inline (BattleMovesGenerator.kt:44 ->
+  // GeneratorUtils.kt CUSTOM_BEHAVIORS/MOVE_BEHAVIORS :78-88). moves.json keeps
+  // `effect: null` on those moves, so the inline object must be handed to the
+  // UpdateBaseDamage port directly -- same `customBehavior ?? moveBehaviors[effect]`
+  // resolution as the superEffectiveVs read above.
+  const behaviorResult = applyMoveBehaviorDamage(
+    move.power,
+    move.effect,
+    moveBehaviors,
+    toDamageContext(scenario),
+    move.customBehavior as MoveBehaviorEntry | null | undefined,
+  )
   unmodelled.push(...behaviorResult.unmodelled)
   // "not modelled" alone, matching the MISC_EFFECT notes' own message shape
   // (basePower.ts) -- an earlier "(needs turn history)" suffix here was accurate

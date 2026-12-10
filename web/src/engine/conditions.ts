@@ -13,7 +13,7 @@
 // `item` condition, multiple listed species/items/hold-effects are OR'd
 // (`.joinToString(" || ")` in the generator).
 
-import type { ConditionBattlerContext, DamageContext } from './types'
+import type { ConditionBattlerContext, DamageContext, WeatherKind } from './types'
 
 // A ScriptCondition entry as emitted by erdata.move_behavior.script_condition_to_dict
 // -- see pipeline/src/erdata/move_behavior.py for the full shape per `kind`.
@@ -49,6 +49,53 @@ function evalStatus(status: string, battler: ConditionBattlerContext): boolean {
   if (status === 'STATUS1_SLEEP') return battler.status1.has('STATUS1_SLEEP') || battler.hasComatose
   if (status === 'STATUS1_BLEED') return battler.status1.has('STATUS1_BLEED') || battler.hasBloodStainEffect
   return battler.status1.has(status)
+}
+
+/** WeatherCondition, src/script_conditions.cc:31-39. The damage generator passes
+ * `forMove = true` (MoveDamageGenerator.kt:27) for every `attack.damage` condition.
+ * `BATTLER_NONE` is IsWeatherActive (battle_util.c:8639-8642); every other battler is
+ * IsBattlerWeatherAffected (:8644-8656), which differs only for a held Utility
+ * Umbrella -- it blocks the effect of the ACTIVE sun/rain weather, not of the
+ * requested flag. The proto's Weather enum (ScriptConditions.proto:45-53) has no
+ * per-intensity values, only the WEATHER_*_ANY aggregates, so matching is by kind.
+ * `forMove`'s ability tail (Chloroplast for sun, Aurora Borealis for hail, :36-38)
+ * needs ability data this flat ConditionBattlerContext does not carry; the only
+ * weather condition in the snapshot's inline damage blocks is WEATHER_FOG_ANY
+ * (verified against moves.json), which that tail cannot affect. */
+function evalWeather(
+  condition: { weather: string; battler: 'BATTLER_NONE' | 'BATTLER_ATTACKER' | 'BATTLER_TARGET' },
+  ctx: DamageContext,
+): boolean {
+  const active: WeatherKind = ctx.field.weather
+  const matches = ((): boolean => {
+    switch (condition.weather) {
+      // IsWeatherActive(WEATHER_NONE) is `gBattleWeather & 0`, i.e. always false.
+      case 'WEATHER_NONE':
+        return false
+      case 'WEATHER_ANY':
+        return active !== 'NONE'
+      case 'WEATHER_SUN_ANY':
+        return active === 'SUN_PERMANENT' || active === 'SUN_TEMPORARY' || active === 'SUN_PRIMAL'
+      case 'WEATHER_RAIN_ANY':
+        return active === 'RAIN_PERMANENT' || active === 'RAIN_TEMPORARY' || active === 'RAIN_PRIMAL'
+      case 'WEATHER_HAIL_ANY':
+        return active === 'HAIL'
+      case 'WEATHER_SANDSTORM_ANY':
+        return active === 'SANDSTORM'
+      case 'WEATHER_FOG_ANY':
+        return active === 'FOG'
+      default:
+        throw new Error(`WeatherCondition: unknown weather flag ${condition.weather}`)
+    }
+  })()
+  if (!matches) return false
+  if (condition.battler === 'BATTLER_NONE') return true
+  const battler = battlerOf(ctx, condition.battler)
+  // `gBattleWeather & (WEATHER_SUN_ANY | WEATHER_RAIN_ANY)` tests the weather that
+  // is actually up, then GetBattlerHoldEffect(battler, TRUE) (item negation included).
+  const activeIsSunOrRain = active === 'SUN_PERMANENT' || active === 'SUN_TEMPORARY' || active === 'SUN_PRIMAL' || active === 'RAIN_PERMANENT' || active === 'RAIN_TEMPORARY' || active === 'RAIN_PRIMAL'
+  if (activeIsSunOrRain && !battler.itemNegated && battler.resolvedHoldEffect === 'HOLD_EFFECT_UTILITY_UMBRELLA') return false
+  return true
 }
 
 /** Damaged, src/script_conditions.cc:43-47 -- NOTE the `by === 'BATTLER_NONE'` guard
@@ -125,12 +172,7 @@ function evalItem(battler: ConditionBattlerContext, item: string[], holdEffect: 
 export function evaluateCondition(condition: ScriptCondition, ctx: DamageContext): boolean {
   switch (condition.kind) {
     case 'weather':
-      // No damage-modifier config in the current data uses a weather condition
-      // (re-verified 2026-09-03, all 69 structured/non-legacy moveBehaviors.json
-      // configs); the three-tier weather model (FieldState) needed to implement
-      // this properly belongs in finalDamage.ts's own weather block, not
-      // duplicated here.
-      throw new Error('ScriptCondition kind "weather" is not modelled by evaluateCondition')
+      return evalWeather(condition, ctx)
     case 'damaged':
       return evalDamaged(battlerOf(ctx, condition.battler), condition.by)
     case 'status':
