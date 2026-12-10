@@ -220,7 +220,11 @@ export function createCBridgeGame(options: {
           roleParams: decoded ? decoded.roleParams : setup.roleParams,
           genes: decoded ? decoded.genes : DEFAULT_TEAM_GENES,
         })
-  const heuristic = createHeuristicPlayerReplacement(data, setup.fightSpec.inverseBattle)
+  const heuristic = createHeuristicPlayerReplacement(
+    data,
+    setup.fightSpec.inverseBattle,
+    overrides.expectimax.preserveSlot,
+  )
   const replacementFn = layer ? layer.replacement : heuristic
 
   let live: BattleSession | null = null

@@ -121,6 +121,13 @@ export interface ExpectimaxOptions {
    * Acid / Neutralizing Gas / Ability Shield). Supplied automatically by the
    * driver; when omitted, Magic Guard falls back to unsuppressed flag + Magic Room. */
   dataContext?: SimDataContext
+  /** Optional party slot (in session/fixture order) to keep alive. When set
+   * alongside a positive `preserveWeight`, `evaluateState` adds
+   * `preserveWeight * (HP fraction + 1 if alive)` for that member, and forced
+   * replacements avoid sending it in while another live mon exists. MODEL CHOICE. */
+  preserveSlot?: number | null
+  /** Weight of the `preserveSlot` term in `evaluateState`. MODEL CHOICE. */
+  preserveWeight?: number
 }
 
 export const DEFAULT_EXPECTIMAX: ExpectimaxOptions = { depth: 1, samples: 6, innerSamples: 2, switchMargin: 0.05, statusTerms: true }
@@ -135,6 +142,22 @@ function hpFraction(hp: number, maxHp: number): number {
   return maxHp > 0 ? hp / maxHp : 0
 }
 
+function liveSlotHp(state: BattleState, side: 0 | 1, slot: number): { hp: number; maxHp: number } | null {
+  const mon = state.sides[side].party[slot]
+  if (!mon || mon.speciesId === null) return null
+  const active1 = state.battlers[side]
+  const active2 = state.battlersCount === 4 ? state.battlers[side + 2] : null
+  const activeBattler =
+    active1 !== null && active1 !== undefined && active1.partyIndex === slot
+      ? active1
+      : active2 !== null && active2 !== undefined && active2.partyIndex === slot
+        ? active2
+        : null
+  return activeBattler
+    ? { hp: activeBattler.mon.hp, maxHp: activeBattler.mon.maxHp }
+    : { hp: mon.hp, maxHp: mon.maxHp }
+}
+
 function sideScore(state: BattleState, side: 0 | 1): { hp: number; alive: number; stages: number } {
   const active1 = state.battlers[side]
   const active2 = state.battlersCount === 4 ? state.battlers[side + 2] : null
@@ -142,19 +165,10 @@ function sideScore(state: BattleState, side: 0 | 1): { hp: number; alive: number
   let hp = 0
   let alive = 0
   for (let i = 0; i < party.length; i++) {
-    const mon = party[i]
-    if (!mon || mon.speciesId === null) continue
-    const activeBattler =
-      active1 !== null && active1 !== undefined && active1.partyIndex === i
-        ? active1
-        : active2 !== null && active2 !== undefined && active2.partyIndex === i
-          ? active2
-          : null
-    const isActive = activeBattler !== null
-    const curHp = isActive ? activeBattler.mon.hp : mon.hp
-    const maxHp = isActive ? activeBattler.mon.maxHp : mon.maxHp
-    hp += hpFraction(curHp, maxHp)
-    if (curHp > 0) alive++
+    const slotHp = liveSlotHp(state, side, i)
+    if (!slotHp) continue
+    hp += hpFraction(slotHp.hp, slotHp.maxHp)
+    if (slotHp.hp > 0) alive++
   }
   let stages = 0
   if (active1 && active1.mon.hp > 0) {
@@ -167,6 +181,16 @@ function sideScore(state: BattleState, side: 0 | 1): { hp: number; alive: number
   return { hp, alive, stages }
 }
 
+/** MODEL CHOICE: extra leaf value for keeping `options.preserveSlot` alive and healthy. */
+function preserveScore(state: BattleState, options?: Partial<ExpectimaxOptions>): number {
+  const slot = options?.preserveSlot
+  const weight = options?.preserveWeight
+  if (typeof slot !== 'number' || weight === undefined || !(weight > 0)) return 0
+  const slotHp = liveSlotHp(state, 0, slot)
+  if (!slotHp) return 0
+  return weight * hpFraction(slotHp.hp, slotHp.maxHp) + (slotHp.hp > 0 ? weight : 0)
+}
+
 /** Static score of a position from the player's side: higher is better for the player.
  * By default adds the status1 residual/tempo, volatile and per-side field terms
  * (`statusScore`); set `options.statusTerms: false` to score `positionScore` alone
@@ -174,7 +198,9 @@ function sideScore(state: BattleState, side: 0 | 1): { hp: number; alive: number
 export function evaluateState(state: BattleState, options?: Partial<ExpectimaxOptions>): number {
   if (state.battleOutcome === 'WON') return 100
   if (state.battleOutcome === 'LOST') return -100
-  return positionScore(state) + ((options?.statusTerms ?? true) ? statusScore(state, options?.moveData, options?.dataContext) : 0)
+  const base = positionScore(state) + ((options?.statusTerms ?? true) ? statusScore(state, options?.moveData, options?.dataContext) : 0)
+  const preserve = preserveScore(state, options)
+  return preserve === 0 ? base : base + preserve
 }
 
 // ---------------------------------------------------------------------------
@@ -1549,16 +1575,47 @@ export function chooseExpectimaxAction(
 export function createHeuristicPlayerReplacement(
   data: SimDataBundle,
   inverseBattle = false,
+  preserveSlot?: number | null,
 ): (state: BattleState, battlerId?: number) => number {
   return (state, battlerId = 0) => {
     const deps = aiDamageDepsFor(data, state, inverseBattle)
-    const battler = state.battlers[battlerId]
-    if (!battler) return PARTY_SIZE
-    const saved = battler.monToSwitchIntoId
-    battler.monToSwitchIntoId = PARTY_SIZE
-    const result = getMostSuitableMonToSwitchInto(state, battlerId, deps)
-    battler.monToSwitchIntoId = saved
-    return result.partyIndex === PARTY_SIZE ? firstLiveReplacement(state, battlerId) : result.partyIndex
+    const run = (): number => {
+      const battler = state.battlers[battlerId]
+      const saved = battler?.monToSwitchIntoId
+      if (battler) battler.monToSwitchIntoId = PARTY_SIZE
+      try {
+        const result = getMostSuitableMonToSwitchInto(state, battlerId, deps)
+        return result.partyIndex === PARTY_SIZE ? firstLiveReplacement(state, battlerId) : result.partyIndex
+      } finally {
+        if (battler && saved !== undefined) battler.monToSwitchIntoId = saved
+      }
+    }
+
+    const side = (battlerId & 1) as 0 | 1
+    const preserveMon = typeof preserveSlot === 'number' ? state.sides[side].party[preserveSlot] : undefined
+    const isActivePreserve =
+      typeof preserveSlot === 'number' &&
+      state.battlers.some((b) => b !== null && b !== undefined && (b.id & 1) === side && b.partyIndex === preserveSlot)
+
+    if (
+      typeof preserveSlot === 'number' &&
+      !isActivePreserve &&
+      preserveMon &&
+      preserveMon.speciesId !== null &&
+      preserveMon.hp > 0
+    ) {
+      const savedHp = preserveMon.hp
+      let pick: number
+      preserveMon.hp = 0
+      try {
+        pick = run()
+      } finally {
+        preserveMon.hp = savedHp
+      }
+      if (pick !== PARTY_SIZE) return pick
+    }
+
+    return run()
   }
 }
 
@@ -1641,7 +1698,11 @@ export function playExpectimaxBattle(options: ExpectimaxBattleOptions): Expectim
     tier: options.tier,
     rng: createRandomSource(options.seed),
     leadIndex: options.leadIndex,
-    playerReplacement: createHeuristicPlayerReplacement(options.data, options.inverseBattle),
+    playerReplacement: createHeuristicPlayerReplacement(
+      options.data,
+      options.inverseBattle,
+      options.expectimax?.preserveSlot,
+    ),
     inverseBattle: options.inverseBattle,
     battleEvents: options.battleEvents,
     format: options.format,
