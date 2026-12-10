@@ -5,19 +5,22 @@
 
 import rolePolicyFixture from '../../../../../docs/battle-sim/role-policy-test-fights.json'
 import type { PlayerMonSpec } from './buildParty'
-import { DEFAULT_EXPECTIMAX, type ExpectimaxOptions } from './expectimax'
+import { DEFAULT_EXPECTIMAX, playExpectimaxBattle, type ExpectimaxOptions } from './expectimax'
 import type { SimDataBundle } from './loadSimData'
 import {
   buildFightSetup,
   eligibleRoles,
   fightKey,
   gameSeed,
+  gradedFitness,
+  playComparisonGame,
   roleNameFor,
   type PolicyComparisonFight,
   type PolicyComparisonFixture,
   type PolicyFightSetup,
 } from './policyComparison'
 import {
+  decodeGenome,
   gaSpaceFor,
   handTaggedGenome,
   runRoleGaAsync,
@@ -269,6 +272,89 @@ export function writeTrialOutput(result: TrialResult, outdir: string, fs: TrialF
     const key = fightKey({ trainer: fight.trainer, kind: result.inputs.kind })
     const path = `${genomesDir}/${key}-seed1.json`
     fs.writeFileSync(path, JSON.stringify({ best: { genome: fight.ga.genome } }, null, 2), 'utf8')
+  }
+}
+
+function sumRemainingHpFraction(
+  hpList: readonly number[],
+  maxHpList: readonly number[],
+): number {
+  let remaining = 0
+  for (let i = 0; i < maxHpList.length; i++) {
+    const maxHp = maxHpList[i] ?? 0
+    if (maxHp <= 0) continue
+    const hp = hpList[i] ?? 0
+    remaining += hp / maxHp
+  }
+  return remaining
+}
+
+export function playTrialGame(
+  data: SimDataBundle,
+  job: TrialGameJob,
+  setupCache?: Map<string, PolicyFightSetup>,
+): TrialGameResult {
+  let setup: PolicyFightSetup | undefined
+  if (setupCache) {
+    const key = JSON.stringify(job.fight)
+    setup = setupCache.get(key)
+    if (!setup) {
+      setup = buildFightSetup(data, job.fight)
+      setupCache.set(key, setup)
+    }
+  } else {
+    setup = buildFightSetup(data, job.fight)
+  }
+
+  const started = performance.now()
+
+  if (job.player.kind === 'role') {
+    const record = playComparisonGame(setup, 'role', job.seed, {
+      ...decodeGenome(job.player.genome),
+      maxTurns: 200,
+    })
+    const seconds = (performance.now() - started) / 1000
+    return {
+      won: record.won,
+      remainingFoeHp: sumRemainingHpFraction(record.opponentPartyHp, record.opponentPartyMaxHp),
+      fitness: gradedFitness(record),
+      seconds,
+    }
+  }
+
+  const res = playExpectimaxBattle({
+    data,
+    playerParty: setup.party,
+    opponentTrainer: setup.trainer,
+    tier: setup.tier,
+    seed: job.seed,
+    maxTurns: 200,
+    expectimax: job.player.options,
+    leadIndex: job.player.lead,
+    inverseBattle: setup.fightSpec.inverseBattle,
+    battleEvents: setup.fightSpec.battleEvents,
+    format: setup.fightSpec.format,
+    startFieldEffects: setup.fightSpec.startFieldEffects,
+  })
+  const seconds = (performance.now() - started) / 1000
+
+  const oppParty = res.finalOpponentParty ?? []
+  const active = res.finalOpponentActive
+  const opponentPartyHp = oppParty.map((mon, slot) => {
+    if (!mon || mon.speciesId === null) return 0
+    return active && active.partyIndex === slot ? active.mon.hp : mon.hp
+  })
+  const opponentPartyMaxHp = oppParty.map((mon, slot) => {
+    if (!mon || mon.speciesId === null) return 0
+    return active && active.partyIndex === slot ? active.mon.maxHp : mon.maxHp
+  })
+
+  const won = res.outcome === 'WON'
+  return {
+    won,
+    remainingFoeHp: sumRemainingHpFraction(opponentPartyHp, opponentPartyMaxHp),
+    fitness: gradedFitness({ won, opponentPartyHp, opponentPartyMaxHp }),
+    seconds,
   }
 }
 
