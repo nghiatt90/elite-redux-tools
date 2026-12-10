@@ -119,8 +119,12 @@ const DISTINCT_SCRIPTS = 322
  * Cycle 150ibckb: 226 -> 222. `cycle150ibckbFizzleAbsorbType.test.ts` runs
  * `MOVE_MUDDY_WATER` and asserts its accuracy drop, so its `MOVE_EFFECT_ACC_MINUS_1`
  * secondary pairs become test-backed.
+ *
+ * Cycle gsc: 222 -> 220. `cycleInlineCustomBehavior.test.ts` runs MOVE_EXCALIBUR (and the
+ * other newly covered effect-less move) through the damage calculator and asserts the
+ * numbers, so the two effect-less pairs leave unported and registered-but-untested.
  */
-export const UNPORTED_PAIR_COUNT = 222
+export const UNPORTED_PAIR_COUNT = 220
 
 /**
  * Pinned today -- this number should only go DOWN. Cycle 151b rework 2: 124 -> 1315. The
@@ -166,8 +170,13 @@ export const UNPORTED_PAIR_COUNT = 222
  * Cycle 150ibckb: 106 -> 102 (the same four pairs also leave unported, 226 -> 222).
  * `cycle150ibckbFizzleAbsorbType.test.ts` runs `MOVE_MUDDY_WATER` and asserts its accuracy
  * drop, so the `MOVE_EFFECT_ACC_MINUS_1` secondary pairs become test-backed.
+ *
+ * Cycle gsc: 102 -> 100 (the same two pairs also leave unported, 222 -> 220).
+ * `cycleInlineCustomBehavior.test.ts` runs MOVE_EXCALIBUR (and the other newly covered
+ * effect-less move) through the damage calculator and asserts the numbers, so the two
+ * effect-less pairs leave unported and registered-but-untested.
  */
-export const REGISTERED_UNTESTED_PAIR_COUNT = 102
+export const REGISTERED_UNTESTED_PAIR_COUNT = 100
 
 /** Pinned today at 0 -- this number should only go DOWN. */
 export const UNCLASSIFIED_PAIR_COUNT = 0
