@@ -1571,11 +1571,14 @@ export function chooseExpectimaxAction(
  * `inverseBattle` is FlagGet(B_FLAG_INVERSE_BATTLE) (battle_util.c:8028), forwarded to the AI deps
  * that score the candidate switch-ins.
  * In doubles, battlerId specifies which active battler is fainting (0 or 2); getMostSuitableMonToSwitchInto
- * automatically excludes the partner's current slot and planned switch-in. */
+ * automatically excludes the partner's current slot and planned switch-in.
+ * `preserveSlot` is only held back when `preserveWeight` is positive: weight 0 means no preserve,
+ * matching `preserveScore` (expectimax.ts:188). */
 export function createHeuristicPlayerReplacement(
   data: SimDataBundle,
   inverseBattle = false,
   preserveSlot?: number | null,
+  preserveWeight = 1,
 ): (state: BattleState, battlerId?: number) => number {
   return (state, battlerId = 0) => {
     const deps = aiDamageDepsFor(data, state, inverseBattle)
@@ -1592,13 +1595,14 @@ export function createHeuristicPlayerReplacement(
     }
 
     const side = (battlerId & 1) as 0 | 1
-    const preserveMon = typeof preserveSlot === 'number' ? state.sides[side].party[preserveSlot] : undefined
+    const preserveEnabled = typeof preserveSlot === 'number' && preserveWeight > 0
+    const preserveMon = preserveEnabled ? state.sides[side].party[preserveSlot] : undefined
     const isActivePreserve =
-      typeof preserveSlot === 'number' &&
+      preserveEnabled &&
       state.battlers.some((b) => b !== null && b !== undefined && (b.id & 1) === side && b.partyIndex === preserveSlot)
 
     if (
-      typeof preserveSlot === 'number' &&
+      preserveEnabled &&
       !isActivePreserve &&
       preserveMon &&
       preserveMon.speciesId !== null &&
@@ -1702,6 +1706,7 @@ export function playExpectimaxBattle(options: ExpectimaxBattleOptions): Expectim
       options.data,
       options.inverseBattle,
       options.expectimax?.preserveSlot,
+      options.expectimax?.preserveWeight,
     ),
     inverseBattle: options.inverseBattle,
     battleEvents: options.battleEvents,

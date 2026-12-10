@@ -4,9 +4,11 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { baseSpeciesLookup, bridgeOverridesFromEnv, cPartyOrder, createCBridgeGame } from './driver/cEngineBridge'
-import { DEFAULT_EXPECTIMAX } from './driver/expectimax'
+import { DEFAULT_EXPECTIMAX, createHeuristicPlayerReplacement } from './driver/expectimax'
 import { loadSimData } from './driver/loadSimData'
-import type { PolicyComparisonFixture } from './driver/policyComparison'
+import { buildFightSetup, type PolicyComparisonFixture } from './driver/policyComparison'
+import { createSession } from './driver/session'
+import { createRandomSource } from './rng'
 
 const REPO = resolve(import.meta.dirname, '../../../../')
 const fixture = JSON.parse(readFileSync(resolve(REPO, 'docs/battle-sim/role-policy-test-fights.json'), 'utf8')) as PolicyComparisonFixture
@@ -44,7 +46,7 @@ describe('bridgeOverridesFromEnv', () => {
     })
   })
 
-  it('(d) preserves unknown keys in CBRIDGE_EXPECTIMAX', () => {
+  it('(d) keeps known override keys', () => {
     const out = bridgeOverridesFromEnv({
       CBRIDGE_EXPECTIMAX: '{"preserveSlot":4,"preserveWeight":1}',
     })
@@ -79,5 +81,97 @@ describe('bridgeOverridesFromEnv', () => {
       if (prevExp === undefined) delete process.env.CBRIDGE_EXPECTIMAX
       else process.env.CBRIDGE_EXPECTIMAX = prevExp
     }
+  })
+
+  it('(g) rejects an unknown key, naming it', () => {
+    expect(() => bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"preserveslot":4}' })).toThrow(/preserveslot/)
+  })
+
+  it('(h) rejects a string preserveSlot', () => {
+    expect(() => bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"preserveSlot":"4"}' })).toThrow(/preserveSlot/)
+    expect(() => bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"preserveSlot":4.5}' })).toThrow(/preserveSlot/)
+  })
+
+  it('(i) rejects an out-of-range preserveSlot', () => {
+    expect(() => bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"preserveSlot":6}' })).toThrow(/preserveSlot/)
+    expect(() => bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"preserveSlot":-1}' })).toThrow(/preserveSlot/)
+  })
+
+  it('(j) rejects a string switchMargin instead of concatenating', () => {
+    expect(() => bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"switchMargin":"0.05"}' })).toThrow(/switchMargin/)
+  })
+
+  it('(k) rejects non-integer counts and non-boolean statusTerms', () => {
+    expect(() => bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"depth":0}' })).toThrow(/depth/)
+    expect(() => bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"samples":1.5}' })).toThrow(/samples/)
+    expect(() => bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"innerSamples":"2"}' })).toThrow(/innerSamples/)
+    expect(() => bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"statusTerms":"yes"}' })).toThrow(/statusTerms/)
+    expect(() => bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"moveData":{}}' })).toThrow(/moveData/)
+  })
+
+  it('(l) accepts preserveSlot null as no preserve', () => {
+    const out = bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"preserveSlot":null}' })
+    expect(out.expectimax).toEqual({ ...DEFAULT_EXPECTIMAX, preserveSlot: null })
+  })
+
+  it('(m) a valid override is echoed in the bridge start reply', () => {
+    const prevExp = process.env.CBRIDGE_EXPECTIMAX
+    try {
+      const expectimax = {
+        depth: 2,
+        samples: 3,
+        innerSamples: 1,
+        switchMargin: 0.1,
+        statusTerms: false,
+        preserveSlot: 4,
+        preserveWeight: 0.5,
+      }
+      process.env.CBRIDGE_EXPECTIMAX = JSON.stringify(expectimax)
+      const game = createCBridgeGame({ data, fight: fight4, config: 'expectimax', seed: 1, baseSpecies })
+      // cEngineBridgeServer's start reply emits `expectimax: game.expectimax`.
+      expect(game.expectimax).toEqual(expectimax)
+      expect(JSON.parse(JSON.stringify(game.expectimax))).toEqual(expectimax)
+    } finally {
+      if (prevExp === undefined) delete process.env.CBRIDGE_EXPECTIMAX
+      else process.env.CBRIDGE_EXPECTIMAX = prevExp
+    }
+  })
+
+  it('(n) preserveWeight 0 means no preserve: replacement matches the no-preserve result', () => {
+    const setup = buildFightSetup(data, fight4)
+    // A fresh session per call: getMostSuitableMonToSwitchInto rolls state.rng
+    // (getBestMonBatonPass, aiSwitching.ts:156), so sharing a state would make
+    // the comparison depend on call order.
+    const newSession = (): ReturnType<typeof createSession> => {
+      const session = createSession({
+        data,
+        playerParty: setup.party,
+        opponentTrainer: setup.trainer,
+        tier: setup.tier,
+        rng: createRandomSource(1),
+        leadIndex: setup.leadIndex,
+        inverseBattle: setup.fightSpec.inverseBattle,
+        battleEvents: setup.fightSpec.battleEvents,
+        startFieldEffects: setup.fightSpec.startFieldEffects,
+        format: setup.fightSpec.format,
+      })
+      // Faint the active mon so a forced replacement is needed.
+      const active = session.state.battlers[0]!
+      active.mon.hp = 0
+      session.state.sides[0].party[active.partyIndex]!.hp = 0
+      return session
+    }
+
+    const noPreserve = createHeuristicPlayerReplacement(data, setup.fightSpec.inverseBattle)
+    const baselineSlot = noPreserve(newSession().state, 0)
+    expect(baselineSlot).toBeGreaterThanOrEqual(0)
+    expect(baselineSlot).toBeLessThan(setup.party.length)
+
+    // A real weight holds the slot back; weight 0 must not.
+    const withWeight = createHeuristicPlayerReplacement(data, setup.fightSpec.inverseBattle, baselineSlot, 1)
+    expect(withWeight(newSession().state, 0)).not.toBe(baselineSlot)
+
+    const zeroWeight = createHeuristicPlayerReplacement(data, setup.fightSpec.inverseBattle, baselineSlot, 0)
+    expect(zeroWeight(newSession().state, 0)).toBe(noPreserve(newSession().state, 0))
   })
 })

@@ -20,6 +20,7 @@ import {
   type CSnapshot,
 } from '../../../../../tools/c-engine/ts/bridge'
 import { createRandomSource } from '../rng'
+import { PARTY_SIZE } from '../constants'
 import type { BattleState, BattlerState } from '../state'
 import { DEFAULT_EXPECTIMAX, chooseExpectimaxAction, createHeuristicPlayerReplacement, type ExpectimaxOptions, type PlayerChoice } from './expectimax'
 import type { SimDataBundle } from './loadSimData'
@@ -144,6 +145,9 @@ export interface CTurnAnswer {
 
 export interface CBridgeGame {
   config: CBridgeConfig
+  /** The effective expectimax options this run plays (defaults + CBRIDGE_EXPECTIMAX).
+   * The server echoes them in its start reply so the run log shows them. */
+  expectimax: ExpectimaxOptions
   /** Fixture slot of the lead (the genome's lead for 'ga'). */
   lead: number
   /** cOrder[c] = fixture slot of C party slot c. */
@@ -176,14 +180,63 @@ export function bridgeOverridesFromEnv(env: Record<string, string | undefined>):
   let expectimax: ExpectimaxOptions = { ...DEFAULT_EXPECTIMAX }
   const expRaw = env.CBRIDGE_EXPECTIMAX
   if (expRaw !== undefined && expRaw !== '') {
-    const parsed: unknown = JSON.parse(expRaw)
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(expRaw)
+    } catch (err) {
+      throw new Error(`bridgeOverridesFromEnv: CBRIDGE_EXPECTIMAX is not valid JSON: ${err instanceof Error ? err.message : String(err)}`)
+    }
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error(`bridgeOverridesFromEnv: CBRIDGE_EXPECTIMAX must be a JSON object`)
     }
+    validateExpectimaxOverrides(parsed as Record<string, unknown>)
     expectimax = { ...DEFAULT_EXPECTIMAX, ...(parsed as Partial<ExpectimaxOptions>) }
   }
 
   return { lead, expectimax }
+}
+
+function invalidExpectimaxOverride(key: string, value: unknown, expected: string): never {
+  throw new Error(
+    `bridgeOverridesFromEnv: invalid CBRIDGE_EXPECTIMAX key ${JSON.stringify(key)} = ${JSON.stringify(value)} (expected ${expected})`,
+  )
+}
+
+/** Reject keys and values CBRIDGE_EXPECTIMAX cannot mean. A mistyped run config
+ * used to merge silently and play a different config than the one written. */
+function validateExpectimaxOverrides(parsed: Record<string, unknown>): void {
+  for (const [key, value] of Object.entries(parsed)) {
+    switch (key) {
+      case 'depth':
+      case 'samples':
+      case 'innerSamples':
+        if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+          invalidExpectimaxOverride(key, value, 'an integer >= 1')
+        }
+        break
+      case 'switchMargin':
+      case 'preserveWeight':
+        if (typeof value !== 'number' || !Number.isFinite(value)) {
+          invalidExpectimaxOverride(key, value, 'a finite number')
+        }
+        break
+      case 'statusTerms':
+        if (typeof value !== 'boolean') invalidExpectimaxOverride(key, value, 'a boolean')
+        break
+      case 'preserveSlot':
+        if (value !== null && (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value >= PARTY_SIZE)) {
+          invalidExpectimaxOverride(key, value, `null or an integer 0-${PARTY_SIZE - 1}`)
+        }
+        break
+      // These carry live functions/objects, not JSON: there is no env spelling.
+      case 'moveData':
+      case 'dataContext':
+        invalidExpectimaxOverride(key, value, 'not settable from CBRIDGE_EXPECTIMAX')
+        break
+      default:
+        invalidExpectimaxOverride(key, value, 'a known ExpectimaxOptions key')
+    }
+  }
 }
 
 export function createCBridgeGame(options: {
@@ -205,6 +258,10 @@ export function createCBridgeGame(options: {
   if (lead < 0 || lead >= setup.party.length) {
     throw new Error(`createCBridgeGame: lead ${lead} outside party of size ${setup.party.length}`)
   }
+  const preserveSlot = overrides.expectimax.preserveSlot
+  if (preserveSlot != null && (preserveSlot < 0 || preserveSlot >= setup.party.length)) {
+    throw new Error(`createCBridgeGame: preserveSlot ${preserveSlot} outside party of size ${setup.party.length}`)
+  }
   const cOrder = cPartyOrder(setup.party.length, lead)
   const toC = (fixtureSlot: number): number => {
     const c = cOrder.indexOf(fixtureSlot)
@@ -224,6 +281,7 @@ export function createCBridgeGame(options: {
     data,
     setup.fightSpec.inverseBattle,
     overrides.expectimax.preserveSlot,
+    overrides.expectimax.preserveWeight,
   )
   const replacementFn = layer ? layer.replacement : heuristic
 
@@ -282,5 +340,5 @@ export function createCBridgeGame(options: {
     return toC(replacementFn(session.state, 0))
   }
 
-  return { config, lead, cOrder, turn, replace, lastSession: () => live }
+  return { config, expectimax: overrides.expectimax, lead, cOrder, turn, replace, lastSession: () => live }
 }

@@ -7,7 +7,7 @@
 //
 // Requests:
 //   {"type":"start","fight":0,"config":"ga"|"role"|"expectimax","seed":N}
-//       -> {"lead":L,"cOrder":[...],"team":[species in C order]}
+//       -> {"lead":L,"cOrder":[...],"team":[species in C order],"expectimax":{effective options}}
 //   {"type":"turn","turn":T,"tenure":K,"snap":{...}}
 //       -> CTurnAnswer + "unmapped":[fields first seen this game]
 //   {"type":"replace","snap":{...}} -> {"slot":S,"unmapped":[...]}
@@ -65,7 +65,12 @@ function handle(q: Record<string, unknown>): unknown {
           : undefined
       game = createCBridgeGame({ data, fight, config, genome, seed: Number(q.seed) >>> 0, baseSpecies })
       seen = new Map()
-      return { lead: game.lead, cOrder: game.cOrder, team: game.cOrder.map((i) => fight.team[i]!.species) }
+      return {
+        lead: game.lead,
+        cOrder: game.cOrder,
+        team: game.cOrder.map((i) => fight.team[i]!.species),
+        expectimax: game.expectimax,
+      }
     }
     case 'turn': {
       if (!game) throw new Error('turn before start')
