@@ -551,12 +551,14 @@ describe('cycle 130 - Ion Deluge (EFFECT_ION_DELUGE)', () => {
     expect(hasFlag(state.field.statuses, STATUS_FIELD_ION_DELUGE)).toBe(false)
   })
 
-  it('leaves a non-Normal move alone: Brine stays Water and deals its halved 16', () => {
-    // Brine: 22*70/50 + 2 = 32; Water vs Water is 0.5x -> 16. If the field converted it to
-    // Electric it would be 32*2 = 64.
+  it('leaves a non-Normal move alone: Brine stays Water and deals its doubled 64', () => {
+    // Brine: 22*70/50 + 2 = 32; Water vs Ground is 2x -> 64. If the field converted it to
+    // Electric it would be 32*0 (Ground is immune) = 0. (Brine's own inline
+    // superEffectiveVs TYPE_WATER does not apply to a Ground target.)
     const rng = scriptedRng([0, 0, 1, 0])
     const state = battle(
       monFor('SPECIES_MUDKIP', {
+        types: ['GROUND', 'MYSTERY', 'MYSTERY'],
         rawStats: FAST_STATS,
         moves: ['MOVE_ION_DELUGE', null, null, null],
         pp: [20, 0, 0, 0],
@@ -571,7 +573,7 @@ describe('cycle 130 - Ion Deluge (EFFECT_ION_DELUGE)', () => {
       loopDeps(state, bridgeDamage(state, rng)),
     )
 
-    expect(actionOf(out, 1)?.targetDamage).toBe(16)
+    expect(actionOf(out, 1)?.targetDamage).toBe(64)
     expect(rng.calls).toBe(4)
   })
 
