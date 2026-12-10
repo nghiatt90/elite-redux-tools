@@ -70,6 +70,12 @@ export interface SessionOptions {
    * the bonus-3 PP maximum (battle_main.c:844, pokemon.c:1019), so this session must
    * not lower it. */
   partyCarried?: boolean
+  /** Skip TryDoEventsBeforeFirstTurn's battle-start pass and its consequences
+   * (battle_main.c:3320-3414): no lead entry abilities run, so the field is the
+   * fight's own `startFieldEffects`/`battleEvents` only. The set builder uses this so
+   * a foe lead's weather or terrain does not leak into every matchup table. Everything
+   * after the pass (the flinch clear and `battleEvents`) still runs. */
+  skipBattleStartPass?: boolean
 }
 
 export interface BattleSession {
@@ -528,98 +534,100 @@ export function createSession(options: SessionOptions): BattleSession {
       }
     }
   }
-  // createBattleState pre-applies the :3406 decrement; the battle-start pass runs before it in C (isFirstTurn is still 2 there, Stakeout abilities.cc:2726).
-  for (const battler of state.battlers) {
-    if (battler) battler.volatiles.isFirstTurn = 2
-  }
-  // The battle-start pass drains a lead's queued entry move before the next lead's
-  // abilities (battle_main.c:3380, :3320-3322). gCurrentTurnActionNumber is 0 there
-  // only on the first battle since power-on; the steady-state value is gBattlersCount,
-  // which is not modelled. Either way nothing has acted in *this* battle yet, so the
-  // drain index is 0. See docs/battle-sim/battle-start-turn-action-number.md.
-  const startOrder = applyBattleStartPass(
-    state,
-    {
-      grounding: groundingFor(data, state),
-      dataContext: data.dataContext,
-      turnOrder: turnOrderFor(data, state, turnDeps.damage),
-      statStageRatios: data.statStageRatios,
-      drainQueuedExtraAttacks: (order) => drainQueuedExtraAttacks(state, 0, order, turnDeps, startOutcomes),
-    },
-    startUnmodelled,
-  )
-  // battle_main.c:3392-3397 -- only after the lead loop is canProcessSwitches set,
-  // and the re-entry that drains gQueuedSwitchData comes BEFORE the :3406 cleanup.
-  // applyBattleStartPass cannot do this itself: inside the lead loop the switch half
-  // is still filtered out (battle_util.c:785).
-  drainQueuedSwitches(state, turnDeps, startUnmodelled, { index: 0, order: startOrder, outcomes: startOutcomes })
-  // battle_main.c:3325-3328 then :3356 -- each re-entry drained by a queued switch first
-  // dispatches B_ACTION_TRY_FINISH (drain gQueuedAttackCount) and then repeats
-  // ABILITYEFFECT_REACTIVE. That check can queue another attack itself (Acid Reflux), so the
-  // two queues are drained in that order until both are empty; only then does the function
-  // fall through to TurnValuesCleanUp (:3406). Leaving a queued attack behind would run it at
-  // turn 1's start, after the roundStructsClear that the C never crosses.
-  const startReactiveDeps = { dataContext: data.dataContext, grounding: groundingFor(data, state) }
-  const drainAttacksAndReact = () => {
-    runReactiveAbilityEffects(state, startReactiveDeps, startUnmodelled)
-    while (state.queuedExtraAttacks.length > 0) {
-      drainQueuedExtraAttacks(state, 0, startOrder, turnDeps, startOutcomes)
+  if (!options.skipBattleStartPass) {
+    // createBattleState pre-applies the :3406 decrement; the battle-start pass runs before it in C (isFirstTurn is still 2 there, Stakeout abilities.cc:2726).
+    for (const battler of state.battlers) {
+      if (battler) battler.volatiles.isFirstTurn = 2
+    }
+    // The battle-start pass drains a lead's queued entry move before the next lead's
+    // abilities (battle_main.c:3380, :3320-3322). gCurrentTurnActionNumber is 0 there
+    // only on the first battle since power-on; the steady-state value is gBattlersCount,
+    // which is not modelled. Either way nothing has acted in *this* battle yet, so the
+    // drain index is 0. See docs/battle-sim/battle-start-turn-action-number.md.
+    const startOrder = applyBattleStartPass(
+      state,
+      {
+        grounding: groundingFor(data, state),
+        dataContext: data.dataContext,
+        turnOrder: turnOrderFor(data, state, turnDeps.damage),
+        statStageRatios: data.statStageRatios,
+        drainQueuedExtraAttacks: (order) => drainQueuedExtraAttacks(state, 0, order, turnDeps, startOutcomes),
+      },
+      startUnmodelled,
+    )
+    // battle_main.c:3392-3397 -- only after the lead loop is canProcessSwitches set,
+    // and the re-entry that drains gQueuedSwitchData comes BEFORE the :3406 cleanup.
+    // applyBattleStartPass cannot do this itself: inside the lead loop the switch half
+    // is still filtered out (battle_util.c:785).
+    drainQueuedSwitches(state, turnDeps, startUnmodelled, { index: 0, order: startOrder, outcomes: startOutcomes })
+    // battle_main.c:3325-3328 then :3356 -- each re-entry drained by a queued switch first
+    // dispatches B_ACTION_TRY_FINISH (drain gQueuedAttackCount) and then repeats
+    // ABILITYEFFECT_REACTIVE. That check can queue another attack itself (Acid Reflux), so the
+    // two queues are drained in that order until both are empty; only then does the function
+    // fall through to TurnValuesCleanUp (:3406). Leaving a queued attack behind would run it at
+    // turn 1's start, after the roundStructsClear that the C never crosses.
+    const startReactiveDeps = { dataContext: data.dataContext, grounding: groundingFor(data, state) }
+    const drainAttacksAndReact = () => {
       runReactiveAbilityEffects(state, startReactiveDeps, startUnmodelled)
-    }
-  }
-  // Fold each ActionOutcome's notes into startUnmodelled exactly once. A later re-entry
-  // pass appends more outcomes, so remember how many have been pushed instead of looping
-  // over the whole array again (:286-289 shape).
-  let pushedOutcomeNotes = 0
-  const pushOutcomeNotes = () => {
-    for (; pushedOutcomeNotes < startOutcomes.length; pushedOutcomeNotes++) {
-      startUnmodelled.push(...startOutcomes[pushedOutcomeNotes]!.unmodelled)
-    }
-  }
-  // TryDoEventsBeforeFirstTurn cleanup (battle_main.c:3406-3412), shared by the first pass
-  // and by every replacement re-entry:
-  // TurnValuesCleanUp(FALSE) zeroes gRoundStructs and decrements isFirstTurn (2 -> 1),
-  // then :3407-3411 restores the protect a Coward lead armed on entry (abilities.cc:5441-5451)
-  // because TurnValuesCleanUp just zeroed gRoundStructs, then TurnStructsClear() zeroes gTurnStructs.
-  const cleanupTurnValues = () => {
-    roundStructsClear(state)
-    for (let battlerId = 0; battlerId < state.battlersCount; battlerId++) {
-      const battler = state.battlers[battlerId]
-      if (!battler || battler.mon.hp === 0) continue
-      if (getSingleUseAbilityCounter(state, battlerId, 'ABILITY_COWARD', data.dataContext) > 0) {
-        battler.round.protectMove = 'MOVE_PROTECT'
+      while (state.queuedExtraAttacks.length > 0) {
+        drainQueuedExtraAttacks(state, 0, startOrder, turnDeps, startOutcomes)
+        runReactiveAbilityEffects(state, startReactiveDeps, startUnmodelled)
       }
     }
-    turnStructsClear(state)
-  }
-  drainAttacksAndReact()
-  pushOutcomeNotes()
-  cleanupTurnValues()
-  // battle_main.c:3413-3414 -- gCurrentTurnActionNumber = gBattlersCount makes
-  // HandleFaintedMonActions' "everyone acted" gates pass, so a lead that fainted
-  // during battle start is replaced before turn 1's actions. The function returns
-  // WITHOUT changing gBattleMainFunc (that is :3417), so after
-  // BattleScript_HandleFaintedMon the C re-enters TryDoEventsBeforeFirstTurn and runs
-  // it again: :3320-3322 (drain the replacement's queued entry attack) then :3356
-  // (ABILITYEFFECT_REACTIVE), the lead loop is skipped because switchInAbilitiesCounter
-  // already equals gBattlersCount, :3383 ClearMiscTurnFlags, :3392-3397 drain
-  // gQueuedSwitchCount, a SECOND TurnValuesCleanUp(FALSE) (:3406), the Coward restore
-  // (:3407-3411), TurnStructsClear (:3412) and another replacement attempt (:3413-3414).
-  // Skipping that re-entry leaves the replacement's entry move queued for turn 1, keeps
-  // isFirstTurn one too high for every battler, and leaves the round structs uncleaned.
-  if (!state.battleOutcome && turnDeps.replacement) {
-    const battlerKey = () =>
-      state.battlers.map((b) => (b ? `${b.partyIndex}:${b.mon.speciesId}` : 'none')).join('|')
-    let before = battlerKey()
-    applyEndOfTurnReplacements(state, turnDeps.replacement, turnDeps, startUnmodelled)
-    while (!state.battleOutcome && battlerKey() !== before) {
-      drainAttacksAndReact()
-      drainQueuedSwitches(state, turnDeps, startUnmodelled, { index: 0, order: startOrder, outcomes: startOutcomes })
-      drainAttacksAndReact()
-      pushOutcomeNotes()
-      cleanupTurnValues()
-      before = battlerKey()
+    // Fold each ActionOutcome's notes into startUnmodelled exactly once. A later re-entry
+    // pass appends more outcomes, so remember how many have been pushed instead of looping
+    // over the whole array again (:286-289 shape).
+    let pushedOutcomeNotes = 0
+    const pushOutcomeNotes = () => {
+      for (; pushedOutcomeNotes < startOutcomes.length; pushedOutcomeNotes++) {
+        startUnmodelled.push(...startOutcomes[pushedOutcomeNotes]!.unmodelled)
+      }
+    }
+    // TryDoEventsBeforeFirstTurn cleanup (battle_main.c:3406-3412), shared by the first pass
+    // and by every replacement re-entry:
+    // TurnValuesCleanUp(FALSE) zeroes gRoundStructs and decrements isFirstTurn (2 -> 1),
+    // then :3407-3411 restores the protect a Coward lead armed on entry (abilities.cc:5441-5451)
+    // because TurnValuesCleanUp just zeroed gRoundStructs, then TurnStructsClear() zeroes gTurnStructs.
+    const cleanupTurnValues = () => {
+      roundStructsClear(state)
+      for (let battlerId = 0; battlerId < state.battlersCount; battlerId++) {
+        const battler = state.battlers[battlerId]
+        if (!battler || battler.mon.hp === 0) continue
+        if (getSingleUseAbilityCounter(state, battlerId, 'ABILITY_COWARD', data.dataContext) > 0) {
+          battler.round.protectMove = 'MOVE_PROTECT'
+        }
+      }
+      turnStructsClear(state)
+    }
+    drainAttacksAndReact()
+    pushOutcomeNotes()
+    cleanupTurnValues()
+    // battle_main.c:3413-3414 -- gCurrentTurnActionNumber = gBattlersCount makes
+    // HandleFaintedMonActions' "everyone acted" gates pass, so a lead that fainted
+    // during battle start is replaced before turn 1's actions. The function returns
+    // WITHOUT changing gBattleMainFunc (that is :3417), so after
+    // BattleScript_HandleFaintedMon the C re-enters TryDoEventsBeforeFirstTurn and runs
+    // it again: :3320-3322 (drain the replacement's queued entry attack) then :3356
+    // (ABILITYEFFECT_REACTIVE), the lead loop is skipped because switchInAbilitiesCounter
+    // already equals gBattlersCount, :3383 ClearMiscTurnFlags, :3392-3397 drain
+    // gQueuedSwitchCount, a SECOND TurnValuesCleanUp(FALSE) (:3406), the Coward restore
+    // (:3407-3411), TurnStructsClear (:3412) and another replacement attempt (:3413-3414).
+    // Skipping that re-entry leaves the replacement's entry move queued for turn 1, keeps
+    // isFirstTurn one too high for every battler, and leaves the round structs uncleaned.
+    if (!state.battleOutcome && turnDeps.replacement) {
+      const battlerKey = () =>
+        state.battlers.map((b) => (b ? `${b.partyIndex}:${b.mon.speciesId}` : 'none')).join('|')
+      let before = battlerKey()
       applyEndOfTurnReplacements(state, turnDeps.replacement, turnDeps, startUnmodelled)
+      while (!state.battleOutcome && battlerKey() !== before) {
+        drainAttacksAndReact()
+        drainQueuedSwitches(state, turnDeps, startUnmodelled, { index: 0, order: startOrder, outcomes: startOutcomes })
+        drainAttacksAndReact()
+        pushOutcomeNotes()
+        cleanupTurnValues()
+        before = battlerKey()
+        applyEndOfTurnReplacements(state, turnDeps.replacement, turnDeps, startUnmodelled)
+      }
     }
   }
   // Clear STATUS2_FLINCHED on every battler (:3422)

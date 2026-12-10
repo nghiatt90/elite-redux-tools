@@ -1,35 +1,45 @@
 /* eslint-disable react-hooks/rules-of-hooks -- useMove is the sim's action builder, not a React hook */
 import { describe, expect, it } from 'vitest'
 
-import { WEATHER_RAIN_TEMPORARY } from './constants'
+import { STATUS_FIELD_PSYCHIC_TERRAIN, WEATHER_RAIN_TEMPORARY } from './constants'
 import type { PlayerMonSpec } from './driver/buildParty'
+import { fightSpecFor } from './driver/fightSpec'
+import { levelCapForTrainer } from './driver/fights'
 import { loadSimData } from './driver/loadSimData'
+import { RECOVERY_EFFECTS } from './driver/rolePolicy'
 import {
+  anyWeatherSpeedGain,
   buildUnitSets,
   fightTableScore,
   oneFoeTableScore,
+  passesWeatherGate,
   scoreFoesForSpec,
+  scoreUnitWithTable,
+  specFightSession,
+  type FoeMatchupEntry,
 } from './driver/setBuilder'
 import { EV_TEMPLATES, ITEM_POOL } from './driver/solver'
 
 const data = loadSimData()
 
-function bestFightScore(trainerId: string, baseSpec: PlayerMonSpec): { score: number; item: string } {
-  let bestScore = -Infinity
-  let bestItem = ITEM_POOL[0]!
-  for (const item of ITEM_POOL) {
-    const foes = scoreFoesForSpec(data, trainerId, { ...baseSpec, item })
-    const score = fightTableScore(foes, baseSpec.moves)
-    if (score > bestScore) {
-      bestScore = score
-      bestItem = item
-    }
+function isRecoveryMove(moveId: string): boolean {
+  const effect = data.dataContext.move(moveId)?.effect
+  return Boolean(effect && (RECOVERY_EFFECTS.has(effect) || effect === 'EFFECT_WISH'))
+}
+
+function fightContext(trainerId: string) {
+  const capInfo = levelCapForTrainer(trainerId)
+  if (!capInfo || !('cap' in capInfo)) throw new Error(`no level cap for ${trainerId}`)
+  return {
+    trainerId,
+    levelCap: capInfo.cap,
+    fightSpec: fightSpecFor(data, trainerId),
+    trainer: data.trainersById.get(trainerId)!,
   }
-  return { score: bestScore, item: bestItem }
 }
 
 describe('trc: matchup table and shared-set builder (ungated)', () => {
-  it('(a) unit score of a hand-made set equals the sum of its per-fight table scores', () => {
+  it('(a) unit score equals the sum of the per-fight table scores at each fight\'s chosen item', () => {
     const spec: PlayerMonSpec = {
       species: 'SPECIES_KINGDRA_MEGA',
       ability: 'ABILITY_SWIFT_SWIM',
@@ -38,13 +48,32 @@ describe('trc: matchup table and shared-set builder (ungated)', () => {
       item: null,
       moves: ['MOVE_DRACO_METEOR', 'MOVE_HYDRO_PUMP', 'MOVE_ICE_BEAM', 'MOVE_FLASH_CANNON'],
     }
-    const steven = bestFightScore('TRAINER_STEVEN', spec)
-    const drake = bestFightScore('TRAINER_DRAKE', spec)
-    const unitScore = steven.score + drake.score
+    const trainerIds = ['TRAINER_STEVEN', 'TRAINER_DRAKE']
+    // The real table shape: [fight][item][foe], built with the builder's own scorer
+    // and the builder's skip-the-pass field.
+    const table = trainerIds.map((trainerId) =>
+      ITEM_POOL.map((item) =>
+        scoreFoesForSpec(data, trainerId, { ...spec, item }, { skipBattleStartPass: true }),
+      ),
+    )
 
-    expect(steven.score).toBeGreaterThan(0)
-    expect(drake.score).toBeGreaterThan(0)
-    expect(unitScore).toBeCloseTo(steven.score + drake.score, 10)
+    const { unitScore, items } = scoreUnitWithTable(table, spec.moves)
+
+    let expected = 0
+    for (let f = 0; f < trainerIds.length; f++) {
+      const chosenIdx = ITEM_POOL.indexOf(items[f]!)
+      expect(chosenIdx).toBeGreaterThanOrEqual(0)
+      const chosenScore = fightTableScore(table[f]![chosenIdx]!, spec.moves)
+      // Independently: the chosen item is the per-fight maximum.
+      const perFightMax = Math.max(
+        ...ITEM_POOL.map((_, i) => fightTableScore(table[f]![i]!, spec.moves)),
+      )
+      expect(chosenScore).toBeCloseTo(perFightMax, 10)
+      expected += chosenScore
+    }
+
+    expect(unitScore).toBeGreaterThan(0)
+    expect(unitScore).toBeCloseTo(expected, 10)
   })
 
   it('(b) table score of a hand-made set against TRAINER_STEVEN matches a hand count from the table', () => {
@@ -150,56 +179,121 @@ describe('trc: matchup table and shared-set builder (ungated)', () => {
     }
   })
 
-  it('(d) weather gate on TRAINER_STEVEN: Rain Dance allowed for Swift Swim, refused for Sniper', () => {
-    const baseMoves = ['MOVE_DRACO_METEOR', 'MOVE_HYDRO_PUMP', 'MOVE_ICE_BEAM', 'MOVE_FLASH_CANNON']
-
-    const swiftSwimBase = scoreFoesForSpec(data, 'TRAINER_STEVEN', {
+  it('(1) skipBattleStartPass keeps the foe lead\'s Psychic Terrain off the table field', () => {
+    const spec: PlayerMonSpec = {
       species: 'SPECIES_KINGDRA_MEGA',
       ability: 'ABILITY_SWIFT_SWIM',
       nature: 'NATURE_MODEST',
       evs: EV_TEMPLATES.spaSpe,
       item: 'ITEM_LIFE_ORB',
-      moves: baseMoves,
-    })
-    const swiftSwimRain = scoreFoesForSpec(
-      data,
-      'TRAINER_STEVEN',
-      {
-        species: 'SPECIES_KINGDRA_MEGA',
-        ability: 'ABILITY_SWIFT_SWIM',
-        nature: 'NATURE_MODEST',
-        evs: EV_TEMPLATES.spaSpe,
-        item: 'ITEM_LIFE_ORB',
-        moves: baseMoves,
-      },
-      { weatherBit: WEATHER_RAIN_TEMPORARY },
-    )
-    const swiftSwimGainsSpeed = swiftSwimRain.some((foe, j) => foe.outspeeds && !swiftSwimBase[j]!.outspeeds)
-    expect(swiftSwimGainsSpeed).toBe(true)
+      moves: ['MOVE_PSYCHIC', null, null, null],
+    }
 
-    const sniperBase = scoreFoesForSpec(data, 'TRAINER_STEVEN', {
-      species: 'SPECIES_KINGDRA_MEGA',
-      ability: 'ABILITY_SNIPER',
+    const sessionSkip = specFightSession(data, 'TRAINER_STEVEN', spec, { skipBattleStartPass: true })
+    const sessionPass = specFightSession(data, 'TRAINER_STEVEN', spec, { skipBattleStartPass: false })
+    expect(sessionSkip.state.field.statuses & STATUS_FIELD_PSYCHIC_TERRAIN).toBe(0)
+    expect(sessionPass.state.field.statuses & STATUS_FIELD_PSYCHIC_TERRAIN).not.toBe(0)
+
+    const foesSkip = scoreFoesForSpec(data, 'TRAINER_STEVEN', spec, { skipBattleStartPass: true })
+    const foesPass = scoreFoesForSpec(data, 'TRAINER_STEVEN', spec, { skipBattleStartPass: false })
+    // Elite party index 0 is the Psychic Surge lead (Mewtwo); index 1 is a non-Mewtwo foe.
+    const nonMewtwo = 1
+    expect(foesSkip[nonMewtwo]!.moves['MOVE_PSYCHIC']!.minPct).toBeLessThan(
+      foesPass[nonMewtwo]!.moves['MOVE_PSYCHIC']!.minPct,
+    )
+  })
+
+  it('(2) with a self-boost already in the set, a weather move with no speed gain fails the gate', () => {
+    const noMoves: Record<string, { minPct: number; maxPct: number }> = {}
+    const foeThatOutspeeds = (outspeeds: boolean): FoeMatchupEntry[] => [{ outspeeds, moves: noMoves }]
+
+    // "Current boosts only" and "weather + current boosts" both already outspeed:
+    // the boost is in the set, so weather adds nothing.
+    const boostsOnly: FoeMatchupEntry[][] = [foeThatOutspeeds(true)]
+    const boostsPlusWeather: FoeMatchupEntry[][] = [foeThatOutspeeds(true)]
+    expect(passesWeatherGate([boostsOnly], [boostsPlusWeather], [0])).toBe(false)
+
+    // The old shape compared a no-boost baseline, so the same boost read as a
+    // weather gain; that is exactly the confound this gate must not have.
+    const noBoosts: FoeMatchupEntry[][] = [foeThatOutspeeds(false)]
+    expect(passesWeatherGate([noBoosts], [boostsPlusWeather], [0])).toBe(true)
+  })
+
+  it('(3) recovery-first only when the unit fails to 2HKO in 3 fights', { timeout: 120_000 }, () => {
+    const trainers = ['TRAINER_SIDNEY', 'TRAINER_PHOEBE', 'TRAINER_GLACIA']
+
+    // WYNAUT has no damaging move at all, so it cannot 2HKO half of any of the
+    // three fights: every step is "weak".
+    const weak = buildUnitSets(data, trainers, ['SPECIES_WYNAUT'], 1, { maxUtility: 1 })
+    const weakSet = weak.sets[0]![0]!
+    const weakRecovery = weakSet.moves.filter((m): m is string => Boolean(m && isRecoveryMove(m)))
+    expect(weakRecovery.length).toBeGreaterThan(0)
+
+    // Huge Power Starmie-Mega 2HKOs more than half the foes in some fight, so the
+    // recovery gate fails and the utility step keeps its weather/boost path.
+    const strong = buildUnitSets(data, trainers, ['SPECIES_STARMIE_MEGA'], 1, { maxUtility: 1 })
+    const strongSet = strong.sets[0]![0]!
+    const strongRecovery = strongSet.moves.filter((m): m is string => Boolean(m && isRecoveryMove(m)))
+    expect(strongRecovery).toHaveLength(0)
+    const strongUtility = strongSet.moves.filter((m): m is string => {
+      if (!m) return false
+      const power = data.dataContext.move(m)?.power
+      return !power || power <= 1
+    })
+    // It still spends the slot on a utility move, just not on recovery.
+    expect(strongUtility.length).toBeGreaterThan(0)
+    expect(strongUtility.some((m) => isRecoveryMove(m))).toBe(false)
+  })
+
+  it('(d) anyWeatherSpeedGain: true for Swift Swim in rain, false for Sniper', () => {
+    const baseMoves = ['MOVE_DRACO_METEOR', 'MOVE_HYDRO_PUMP', 'MOVE_ICE_BEAM', 'MOVE_FLASH_CANNON']
+    const fight = fightContext('TRAINER_STEVEN')
+
+    const variant = (ability: string) => ({
+      ability,
       nature: 'NATURE_MODEST',
       evs: EV_TEMPLATES.spaSpe,
-      item: 'ITEM_LIFE_ORB',
-      moves: baseMoves,
     })
-    const sniperRain = scoreFoesForSpec(
-      data,
-      'TRAINER_STEVEN',
-      {
-        species: 'SPECIES_KINGDRA_MEGA',
-        ability: 'ABILITY_SNIPER',
-        nature: 'NATURE_MODEST',
-        evs: EV_TEMPLATES.spaSpe,
-        item: 'ITEM_LIFE_ORB',
-        moves: baseMoves,
-      },
-      { weatherBit: WEATHER_RAIN_TEMPORARY },
-    )
-    const sniperGainsSpeed = sniperRain.some((foe, j) => foe.outspeeds && !sniperBase[j]!.outspeeds)
-    expect(sniperGainsSpeed).toBe(false)
+    const baselineTable = (ability: string): FoeMatchupEntry[][] =>
+      ITEM_POOL.map((item) =>
+        scoreFoesForSpec(
+          data,
+          'TRAINER_STEVEN',
+          {
+            species: 'SPECIES_KINGDRA_MEGA',
+            ability,
+            nature: 'NATURE_MODEST',
+            evs: EV_TEMPLATES.spaSpe,
+            item,
+            moves: baseMoves,
+          },
+          { skipBattleStartPass: true },
+        ),
+      )
+
+    const swiftSwimBaseline = baselineTable('ABILITY_SWIFT_SWIM')
+    expect(
+      anyWeatherSpeedGain(
+        data,
+        [fight],
+        'SPECIES_KINGDRA_MEGA',
+        variant('ABILITY_SWIFT_SWIM'),
+        WEATHER_RAIN_TEMPORARY,
+        [swiftSwimBaseline],
+      ),
+    ).toBe(true)
+
+    const sniperBaseline = baselineTable('ABILITY_SNIPER')
+    expect(
+      anyWeatherSpeedGain(
+        data,
+        [fight],
+        'SPECIES_KINGDRA_MEGA',
+        variant('ABILITY_SNIPER'),
+        WEATHER_RAIN_TEMPORARY,
+        [sniperBaseline],
+      ),
+    ).toBe(false)
   })
 })
 

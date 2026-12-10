@@ -119,17 +119,24 @@ export function fightTableScore(
   return total
 }
 
+interface SpecFightSetup {
+  fight: FightContext
+  party: SimPartyMon[]
+  session: BattleSession
+}
+
 /**
- * Builds the `FoeMatchupEntry[]` table for a single `PlayerMonSpec` against one
- * trainer, optionally with a weather bit written into `state.field.weather`
- * (`weatherDuration = 5`).
+ * Builds the session a matchup table scores against. The set builder skips the
+ * battle-start pass (`skipBattleStartPass: true`) so the foe lead's entry weather or
+ * terrain does not leak into every table entry; only the fight's own
+ * `startFieldEffects`/`battleEvents` remain on the field.
  */
-export function scoreFoesForSpec(
+function setupSpecFight(
   data: SimDataBundle,
   trainerId: string,
   spec: PlayerMonSpec,
-  options?: { weatherBit?: number },
-): FoeMatchupEntry[] {
+  skipBattleStartPass: boolean,
+): SpecFightSetup {
   const fight = resolveFightContext(data, trainerId)
   const party = buildPlayerParty([spec], fight.levelCap, data, { levelCap: fight.levelCap })
   const session = createSession({
@@ -143,7 +150,39 @@ export function scoreFoesForSpec(
     inverseBattle: fight.fightSpec.inverseBattle,
     battleEvents: fight.fightSpec.battleEvents,
     startFieldEffects: fight.fightSpec.startFieldEffects,
+    skipBattleStartPass,
   })
+  return { fight, party, session }
+}
+
+/** The session a spec's matchup table is scored against; exposed so a test can read
+ * the field the table was built on. */
+export function specFightSession(
+  data: SimDataBundle,
+  trainerId: string,
+  spec: PlayerMonSpec,
+  options?: { skipBattleStartPass?: boolean },
+): BattleSession {
+  return setupSpecFight(data, trainerId, spec, options?.skipBattleStartPass ?? false).session
+}
+
+/**
+ * Builds the `FoeMatchupEntry[]` table for a single `PlayerMonSpec` against one
+ * trainer, optionally with a weather bit written into `state.field.weather`
+ * (`weatherDuration = 5`).
+ */
+export function scoreFoesForSpec(
+  data: SimDataBundle,
+  trainerId: string,
+  spec: PlayerMonSpec,
+  options?: { weatherBit?: number; skipBattleStartPass?: boolean },
+): FoeMatchupEntry[] {
+  const { fight, party, session } = setupSpecFight(
+    data,
+    trainerId,
+    spec,
+    options?.skipBattleStartPass ?? false,
+  )
   const damagingMoves = spec.moves.filter((m): m is string => Boolean(m && isDamagingMove(data, m)))
   const modifier: TableModifier = options?.weatherBit !== undefined
     ? { weatherBit: options.weatherBit, statBoosts: new Map() }
@@ -276,7 +315,9 @@ function buildFoeWithOptionalMega(
   return applyModifierToState(s, modifier)
 }
 
-function anyWeatherSpeedGain(
+/** True when `weatherBit` gives the variant an outspeed it does not already have in
+ * `baselineTable`. Exposed so a test can exercise the real check. */
+export function anyWeatherSpeedGain(
   data: SimDataBundle,
   fights: readonly FightContext[],
   speciesId: string,
@@ -294,19 +335,7 @@ function anyWeatherSpeedGain(
       item: ITEM_POOL[0]!,
       moves: [null, null, null, null],
     }
-    const party = buildPlayerParty([spec], fight.levelCap, data, { levelCap: fight.levelCap })
-    const session = createSession({
-      data,
-      playerParty: party,
-      opponentTrainer: fight.trainer,
-      tier: 'elite',
-      leadIndex: 0,
-      rng: createRandomSource(0),
-      format: fight.fightSpec.format,
-      inverseBattle: fight.fightSpec.inverseBattle,
-      battleEvents: fight.fightSpec.battleEvents,
-      startFieldEffects: fight.fightSpec.startFieldEffects,
-    })
+    const { party, session } = setupSpecFight(data, fight.trainerId, spec, true)
     const foeParty = session.state.sides[1].party
     const mod: TableModifier = { weatherBit, statBoosts: new Map() }
     for (let itemIdx = 0; itemIdx < ITEM_POOL.length; itemIdx++) {
@@ -350,19 +379,7 @@ function buildVariantTable(
       item: ITEM_POOL[0]!,
       moves: [null, null, null, null],
     }
-    const party = buildPlayerParty([spec], fight.levelCap, data, { levelCap: fight.levelCap })
-    const session = createSession({
-      data,
-      playerParty: party,
-      opponentTrainer: fight.trainer,
-      tier: 'elite',
-      leadIndex: 0,
-      rng: createRandomSource(0),
-      format: fight.fightSpec.format,
-      inverseBattle: fight.fightSpec.inverseBattle,
-      battleEvents: fight.fightSpec.battleEvents,
-      startFieldEffects: fight.fightSpec.startFieldEffects,
-    })
+    const { party, session } = setupSpecFight(data, fight.trainerId, spec, true)
     if (!sampleSession) sampleSession = session
 
     const foeParty = session.state.sides[1].party
@@ -399,7 +416,9 @@ function bestItemAndScoreForFight(
   return { itemIndex: bestIdx, item: ITEM_POOL[bestIdx]!, score: bestScore }
 }
 
-function scoreUnitWithTable(
+/** Best item per fight and the summed table score of `moves`. Exposed so a test can
+ * exercise the real unit-score path. */
+export function scoreUnitWithTable(
   table: readonly (readonly (readonly FoeMatchupEntry[])[])[],
   moves: readonly (string | null)[],
 ): { unitScore: number; items: string[]; itemIndices: number[] } {
@@ -442,7 +461,9 @@ function modifierForMoves(
   return { weatherBit, statBoosts }
 }
 
-function passesWeatherGate(
+/** True when the weather table gives a foe that the like-for-like baseline does not
+ * outspeed a speed gain. Exposed so a test can exercise the real gate. */
+export function passesWeatherGate(
   baselineTable: readonly (readonly (readonly FoeMatchupEntry[])[])[],
   weatherTable: readonly (readonly (readonly FoeMatchupEntry[])[])[],
   itemIndices: readonly number[],
@@ -574,8 +595,31 @@ function buildBestVariantForSpecies(
     let activeTable = baseTable
     let scored = scoreUnitWithTable(activeTable, moves)
 
-    // Step 5.2: Utility swap, up to maxUtility times.
+    // Step 5.2: Utility swap, up to maxUtility times. Recovery/Wish takes priority
+    // when the recovery gate passes; otherwise weather and self-boost are tried.
     for (let uStep = 0; uStep < maxUtility; uStep++) {
+      // Recovery-first: in >= 3 fights no move 2HKOs more than half the foes means
+      // this step takes the pool's recovery/Wish move, replacing the move with the
+      // smallest drop-one loss. Later steps re-check the gate on the new set.
+      if (passesRecoveryGate(data, activeTable, scored.itemIndices, moves)) {
+        const recoveryMove = utilityPool.find((u) => {
+          if (moves.includes(u)) return false
+          const eff = data.dataContext.move(u)?.effect
+          return Boolean(eff && (RECOVERY_EFFECTS.has(eff) || eff === 'EFFECT_WISH'))
+        })
+        if (recoveryMove) {
+          const dropIdx = smallestDropOneIndex(data, activeTable, moves, scored.unitScore)
+          const nextMoves = moves.slice()
+          nextMoves[dropIdx] = recoveryMove
+          const nextMod = modifierForMoves(sampleSession, nextMoves)
+          const nextTable = getTableForModifier(nextMod)
+          moves = nextMoves
+          activeTable = nextTable
+          scored = scoreUnitWithTable(activeTable, moves)
+          continue
+        }
+      }
+
       let bestSwapMoves: string[] | null = null
       let bestSwapTable = activeTable
       let bestSwapScored = scored
@@ -588,30 +632,34 @@ function buildBestVariantForSpecies(
         const isWeather = u in WEATHER_MOVE_BITS
         const boostStats = isWeather ? null : boostStatsOf(sampleSession, u)
         const isSelfBoost = Boolean(boostStats && boostStats.length > 0)
-        const isRecovery = Boolean(
-          moveData.effect && (RECOVERY_EFFECTS.has(moveData.effect) || moveData.effect === 'EFFECT_WISH'),
-        )
 
-        if (!isWeather && !isSelfBoost && !isRecovery) continue
+        if (!isWeather && !isSelfBoost) continue
 
-        if (isWeather || isSelfBoost) {
-          if (isWeather && !anyWeatherSpeedGain(data, fights, speciesId, variant, WEATHER_MOVE_BITS[u]!, baseTable)) {
-            continue
-          }
-          for (let slot = 0; slot < moves.length; slot++) {
-            const candidateMovesList = moves.slice()
-            candidateMovesList[slot] = u
-            const mod = modifierForMoves(sampleSession, candidateMovesList)
-            const modTable = getTableForModifier(mod)
-            const candidateScored = scoreUnitWithTable(modTable, candidateMovesList)
-            if (isWeather && !passesWeatherGate(baseTable, modTable, candidateScored.itemIndices)) {
+        if (isWeather && !anyWeatherSpeedGain(data, fights, speciesId, variant, WEATHER_MOVE_BITS[u]!, baseTable)) {
+          continue
+        }
+        for (let slot = 0; slot < moves.length; slot++) {
+          const candidateMovesList = moves.slice()
+          candidateMovesList[slot] = u
+          const mod = modifierForMoves(sampleSession, candidateMovesList)
+          const modTable = getTableForModifier(mod)
+          const candidateScored = scoreUnitWithTable(modTable, candidateMovesList)
+          if (isWeather) {
+            // Compare the weather table against the same set without the weather
+            // bit: both carry the boosts already in the set, so an earlier Dragon
+            // Dance cannot make Rain Dance look like a speed gain.
+            const boostsOnlyTable = getTableForModifier({
+              weatherBit: null,
+              statBoosts: mod.statBoosts,
+            })
+            if (!passesWeatherGate(boostsOnlyTable, modTable, candidateScored.itemIndices)) {
               continue
             }
-            if (candidateScored.unitScore > bestSwapScored.unitScore) {
-              bestSwapMoves = candidateMovesList
-              bestSwapTable = modTable
-              bestSwapScored = candidateScored
-            }
+          }
+          if (candidateScored.unitScore > bestSwapScored.unitScore) {
+            bestSwapMoves = candidateMovesList
+            bestSwapTable = modTable
+            bestSwapScored = candidateScored
           }
         }
       }
@@ -621,25 +669,7 @@ function buildBestVariantForSpecies(
         activeTable = bestSwapTable
         scored = bestSwapScored
       } else {
-        // Recovery / Wish: allowed only if in >= 3 fights no move 2HKOs > half the foes;
-        // replaces the move with smallest drop-one loss, with no score of its own.
-        const recoveryMove = utilityPool.find((u) => {
-          if (moves.includes(u)) return false
-          const eff = data.dataContext.move(u)?.effect
-          return Boolean(eff && (RECOVERY_EFFECTS.has(eff) || eff === 'EFFECT_WISH'))
-        })
-        if (recoveryMove && passesRecoveryGate(data, activeTable, scored.itemIndices, moves)) {
-          const dropIdx = smallestDropOneIndex(data, activeTable, moves, scored.unitScore)
-          const nextMoves = moves.slice()
-          nextMoves[dropIdx] = recoveryMove
-          const nextMod = modifierForMoves(sampleSession, nextMoves)
-          const nextTable = getTableForModifier(nextMod)
-          moves = nextMoves
-          activeTable = nextTable
-          scored = scoreUnitWithTable(activeTable, moves)
-        } else {
-          break
-        }
+        break
       }
     }
 
