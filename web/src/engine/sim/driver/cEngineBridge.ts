@@ -21,7 +21,7 @@ import {
 } from '../../../../../tools/c-engine/ts/bridge'
 import { createRandomSource } from '../rng'
 import type { BattleState, BattlerState } from '../state'
-import { DEFAULT_EXPECTIMAX, chooseExpectimaxAction, createHeuristicPlayerReplacement, type PlayerChoice } from './expectimax'
+import { DEFAULT_EXPECTIMAX, chooseExpectimaxAction, createHeuristicPlayerReplacement, type ExpectimaxOptions, type PlayerChoice } from './expectimax'
 import type { SimDataBundle } from './loadSimData'
 import type { PolicyTraceEntry } from './policyBattle'
 import { buildFightSetup, type PolicyComparisonFight, type PolicyFightSetup } from './policyComparison'
@@ -158,6 +158,34 @@ export interface CBridgeGame {
   lastSession(): BattleSession | null
 }
 
+/** Parse `CBRIDGE_LEAD` and `CBRIDGE_EXPECTIMAX` overrides from an env map. */
+export function bridgeOverridesFromEnv(env: Record<string, string | undefined>): {
+  lead: number | null
+  expectimax: ExpectimaxOptions
+} {
+  let lead: number | null = null
+  const leadRaw = env.CBRIDGE_LEAD
+  if (leadRaw !== undefined && leadRaw !== '') {
+    const n = Number(leadRaw)
+    if (leadRaw.trim() === '' || !Number.isInteger(n) || n < 0) {
+      throw new Error(`bridgeOverridesFromEnv: invalid CBRIDGE_LEAD ${JSON.stringify(leadRaw)}`)
+    }
+    lead = n
+  }
+
+  let expectimax: ExpectimaxOptions = { ...DEFAULT_EXPECTIMAX }
+  const expRaw = env.CBRIDGE_EXPECTIMAX
+  if (expRaw !== undefined && expRaw !== '') {
+    const parsed: unknown = JSON.parse(expRaw)
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error(`bridgeOverridesFromEnv: CBRIDGE_EXPECTIMAX must be a JSON object`)
+    }
+    expectimax = { ...DEFAULT_EXPECTIMAX, ...(parsed as Partial<ExpectimaxOptions>) }
+  }
+
+  return { lead, expectimax }
+}
+
 export function createCBridgeGame(options: {
   data: SimDataBundle
   fight: PolicyComparisonFight
@@ -172,7 +200,11 @@ export function createCBridgeGame(options: {
   const baseSpecies = options.baseSpecies ?? baseSpeciesLookup(data)
   if (config === 'ga' && !options.genome) throw new Error('createCBridgeGame: config ga needs a genome')
   const decoded = config === 'ga' ? decodeGenome(options.genome!) : null
-  const lead = decoded ? decoded.leadIndex : setup.leadIndex
+  const overrides = bridgeOverridesFromEnv(process.env)
+  const lead = overrides.lead ?? (decoded ? decoded.leadIndex : setup.leadIndex)
+  if (lead < 0 || lead >= setup.party.length) {
+    throw new Error(`createCBridgeGame: lead ${lead} outside party of size ${setup.party.length}`)
+  }
   const cOrder = cPartyOrder(setup.party.length, lead)
   const toC = (fixtureSlot: number): number => {
     const c = cOrder.indexOf(fixtureSlot)
@@ -213,7 +245,7 @@ export function createCBridgeGame(options: {
     const t0 = trace.length
     let choice: PlayerChoice | null
     if (layer) choice = layer.policy(session, turnNo, trace)
-    else choice = chooseExpectimaxAction(session, DEFAULT_EXPECTIMAX, (seed * 31 + turnNo) >>> 0)
+    else choice = chooseExpectimaxAction(session, overrides.expectimax, (seed * 31 + turnNo) >>> 0)
     const traceText = trace
       .slice(t0)
       .map((x) => x.choice)
