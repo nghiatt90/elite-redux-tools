@@ -219,18 +219,21 @@ describe('trc: matchup table and shared-set builder (ungated)', () => {
     expect(passesWeatherGate([noBoosts], [boostsPlusWeather], [0])).toBe(true)
   })
 
-  it('(3) recovery-first only when the unit fails to 2HKO in 3 fights', { timeout: 120_000 }, () => {
+  it('(3) the builder never adds a recovery or Wish move, even when the unit is weak', { timeout: 120_000 }, () => {
     const trainers = ['TRAINER_SIDNEY', 'TRAINER_PHOEBE', 'TRAINER_GLACIA']
 
     // WYNAUT has no damaging move at all, so it cannot 2HKO half of any of the
-    // three fights: every step is "weak".
+    // three fights. Before the recovery path was dropped this passed the old
+    // recovery gate and the builder added a recovery move; now it must add none.
     const weak = buildUnitSets(data, trainers, ['SPECIES_WYNAUT'], 1, { maxUtility: 1 })
-    const weakSet = weak.sets[0]![0]!
-    const weakRecovery = weakSet.moves.filter((m): m is string => Boolean(m && isRecoveryMove(m)))
-    expect(weakRecovery.length).toBeGreaterThan(0)
+    for (const set of weak.sets[0]!) {
+      const weakRecovery = set.moves.filter((m): m is string => Boolean(m && isRecoveryMove(m)))
+      expect(weakRecovery).toHaveLength(0)
+    }
 
     // Huge Power Starmie-Mega 2HKOs more than half the foes in some fight, so the
-    // recovery gate fails and the utility step keeps its weather/boost path.
+    // utility step keeps its weather/boost path. It still spends the slot on a
+    // utility move, just not on recovery.
     const strong = buildUnitSets(data, trainers, ['SPECIES_STARMIE_MEGA'], 1, { maxUtility: 1 })
     const strongSet = strong.sets[0]![0]!
     const strongRecovery = strongSet.moves.filter((m): m is string => Boolean(m && isRecoveryMove(m)))

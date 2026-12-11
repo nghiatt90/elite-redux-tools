@@ -20,7 +20,7 @@ import { buildPlayerParty, type PlayerMonSpec } from './buildParty'
 import { fightSpecFor, type FightSpec } from './fightSpec'
 import { levelCapForTrainer } from './fights'
 import type { SimDataBundle, TrainerData } from './loadSimData'
-import { RECOVERY_EFFECTS, boostStatsOf, stateWithReserve } from './rolePolicy'
+import { boostStatsOf, stateWithReserve } from './rolePolicy'
 import { aiDamageDepsFor, createSession, turnOrderFor, type BattleSession } from './session'
 import { EV_TEMPLATES, ITEM_POOL, candidateMoves } from './solver'
 
@@ -481,55 +481,6 @@ export function passesWeatherGate(
   return false
 }
 
-function passesRecoveryGate(
-  data: SimDataBundle,
-  table: readonly (readonly (readonly FoeMatchupEntry[])[])[],
-  itemIndices: readonly number[],
-  moves: readonly (string | null)[],
-): boolean {
-  let weakFights = 0
-  for (let f = 0; f < table.length; f++) {
-    const foes = table[f]![itemIndices[f]!]!
-    const halfFoes = foes.length / 2
-    let anyMoveExceedsHalf = false
-    for (const m of moves) {
-      if (!m || !isDamagingMove(data, m)) continue
-      let twoHkoCount = 0
-      for (const foe of foes) {
-        if ((foe.moves[m]?.minPct ?? 0) >= 50) twoHkoCount++
-      }
-      if (twoHkoCount > halfFoes) {
-        anyMoveExceedsHalf = true
-        break
-      }
-    }
-    if (!anyMoveExceedsHalf) weakFights++
-  }
-  return weakFights >= 3
-}
-
-function smallestDropOneIndex(
-  data: SimDataBundle,
-  table: readonly (readonly (readonly FoeMatchupEntry[])[])[],
-  moves: readonly string[],
-  currentScore: number,
-): number {
-  let bestSlot = 0
-  let smallestLoss = Infinity
-  for (let slot = 0; slot < moves.length; slot++) {
-    const m = moves[slot]!
-    if (!isDamagingMove(data, m)) continue
-    const without = moves.filter((_, idx) => idx !== slot)
-    const { unitScore } = scoreUnitWithTable(table, without)
-    const loss = currentScore - unitScore
-    if (loss < smallestLoss) {
-      smallestLoss = loss
-      bestSlot = slot
-    }
-  }
-  return bestSlot
-}
-
 interface BuiltVariantResult {
   variant: Variant
   moves: string[]
@@ -595,31 +546,9 @@ function buildBestVariantForSpecies(
     let activeTable = baseTable
     let scored = scoreUnitWithTable(activeTable, moves)
 
-    // Step 5.2: Utility swap, up to maxUtility times. Recovery/Wish takes priority
-    // when the recovery gate passes; otherwise weather and self-boost are tried.
+    // Step 5.2: Utility swap, up to maxUtility times. Weather (with its speed gate)
+    // and self-boost are tried on the same budget.
     for (let uStep = 0; uStep < maxUtility; uStep++) {
-      // Recovery-first: in >= 3 fights no move 2HKOs more than half the foes means
-      // this step takes the pool's recovery/Wish move, replacing the move with the
-      // smallest drop-one loss. Later steps re-check the gate on the new set.
-      if (passesRecoveryGate(data, activeTable, scored.itemIndices, moves)) {
-        const recoveryMove = utilityPool.find((u) => {
-          if (moves.includes(u)) return false
-          const eff = data.dataContext.move(u)?.effect
-          return Boolean(eff && (RECOVERY_EFFECTS.has(eff) || eff === 'EFFECT_WISH'))
-        })
-        if (recoveryMove) {
-          const dropIdx = smallestDropOneIndex(data, activeTable, moves, scored.unitScore)
-          const nextMoves = moves.slice()
-          nextMoves[dropIdx] = recoveryMove
-          const nextMod = modifierForMoves(sampleSession, nextMoves)
-          const nextTable = getTableForModifier(nextMod)
-          moves = nextMoves
-          activeTable = nextTable
-          scored = scoreUnitWithTable(activeTable, moves)
-          continue
-        }
-      }
-
       let bestSwapMoves: string[] | null = null
       let bestSwapTable = activeTable
       let bestSwapScored = scored
