@@ -675,3 +675,48 @@ The earliest fight-5 state whose confirmed divergences could **lengthen** battle
 
 Later fight-5 states repeat and compound this: `f5_t12_hazard` (same move/status/damage splits), `f5_t15_lock` (foe species/HP, foe status POISON vs BURN, PP spent 1 vs 0), and `f5_t19_weather` (`foeStatus1` toxic turn counter, foe HP/damage). Full rows are in the per-state table above.
 
+## Twelve-hour trial fights (2026-12-12, mirror at 11f334b)
+
+This is the deliverable of trial plan T5 step 5 (Vikunja 609). It is outside the 90-minute clock and is not a bar.
+
+- **Fixture differs from the sections above.** Indices 0-4 hold the trial's solved attack team (written by `ccheck.py`), and indices 5-9 hold the user's TRAINER_GLACIA-stall team against Glacia, Sidney, Phoebe, Drake and Steven. An index here is not the same fight-and-team as the same index above.
+- **Where the states come from.** `capture_mid.py` played its own battles with the harness lookahead policy on those teams: 8 battles, 20 turns and 4 procs per fight. That gave 63 states, and 3 per fight were picked, favouring early turns and distinct mechanics. The states do not come from the C-check games.
+- **Diff settings.** Each state ran N=100 per slot, slots 0-3, seedbase 100000 on both sides.
+- **Run files.** The C side ran `diffturn_c.py`, and the TS side ran `diffturn.test.ts` with `REPO_ROOT=<mirror>`. The two were compared with `diffturn_compare.py`. Raw output is in `~/er-c-engine/trial/divergence/` (`states/`, `c/`, `ts/`, `cmp/`, `SUMMARY.md`).
+- **Reading the z values.** z = ±14.14 means one engine gave a single outcome in all 100 runs and the other engine gave a different one.
+
+**First diverging state per fight**
+
+| Idx | Fight (team) | First divergent state | Features |
+|---|---|---|---|
+| 0 | Sidney (attack) | t4 `ai_switch` | first, foePpSpent, playerDmg/Hp/Ko, playerSpeciesAfter |
+| 1 | Phoebe (attack) | t2 `status` | first, foePpSpent, playerDmg, playerHp |
+| 2 | Glacia (attack) | t2 `low_hp` | first, foeDmg/Hp, foePpSpent, playerDmg/Hp/Ko, playerSpeciesAfter; also t2 `stat_stage` (playerDmg/Hp KS p ≈ 1e-44) |
+| 3 | Drake (attack) | t9 `lock` | first, foeMove (FREEZE_SHOCK), playerDmg/Hp/Ko, playerStatus1 |
+| 4 | Steven (attack) | t2 `mega` | first, foeDmg/Hp (slot 2 KS p = 8e-26), foePpSpent, playerDmg/Hp/Ko, playerSpeciesAfter |
+| 5 | Glacia (stall) | t15 `lock` | first, foeDmg/Hp/Ko, foePpSpent, foeStatus1 (BURN), foeSpeciesAfter, playerDmg/Hp, playerPpSpent, playerSpeciesAfter |
+| 6 | Sidney (stall) | t2 `mega` | foeMove (AURA_SPHERE) only |
+| 7 | Phoebe (stall) | t1 `mega` | foeDmg, foeHp (slot 0); t7 `hazard` and t15 `substitute` also diverge, with foeMove OMINOUS_WIND in both |
+| 8 | Drake (stall) | none | all 3 states pass |
+| 9 | Steven (stall) | none | all 3 states pass |
+
+**Features ranked by fights / states diverging**
+
+| Rank | Feature | Fights / states |
+|---|---|---|
+| 1 | playerHp | 7 / 9 |
+| 2 | playerDmg | 7 / 9 |
+| 3 | first (turn order) | 7 / 8 |
+| 4 | playerKo | 5 / 6 |
+| 5 | playerSpeciesAfter | 5 / 6 |
+| 6 | foePpSpent | 5 / 6 |
+| 7 | foeHp | 4 / 6 |
+| 8 | foeDmg | 4 / 6 |
+| 9 | foeMove | 3 / 4 |
+| 10 | statStages | 2 / 3 |
+| 11 | foeStatus1 | 2 / 2 |
+| 12 | playerPpSpent | 2 / 2 |
+| 13 | playerStatus1, foeKo, foeSpeciesAfter | 1 / 1 each |
+
+**Reading.** In every state with a ±14.14 split except `f7_t1_mega`, `f7_t15_substitute` and `f5_t15_lock`, `first` diverged as well. The leading cluster (first, playerHp/Dmg/Ko, foePpSpent) therefore looks like a turn-order or foe-action difference (for example, the AI switching against attacking) more than a damage-roll difference. This is not diagnosed. Each item has to be confirmed at N=200 and triaged per `.omc/c-engine-diff/b2-brief.md` before it becomes a driver task.
+
