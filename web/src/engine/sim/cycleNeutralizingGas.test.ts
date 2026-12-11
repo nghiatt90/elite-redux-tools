@@ -5,9 +5,10 @@ import { buildPlayerParty } from './driver/buildParty'
 import { loadSimData, type TrainerData, type TrainerMonData } from './driver/loadSimData'
 import { buildMoveAction, createSession, stepTurn } from './driver/session'
 import { battlerHasSimAbility } from './statBuffs'
+import { SWITCH_IN_ABILITY_IDS } from './switchInAbility'
 import type { RandomSource } from './state'
 import type { ChosenAction } from './turnOrder'
-import { WEATHER_RAIN_TEMPORARY, STATUS1_POISON, STAT_SPEED } from './constants'
+import { WEATHER_RAIN_TEMPORARY, STATUS1_POISON, STAT_ATK, STAT_SPEED } from './constants'
 
 const data = loadSimData()
 
@@ -363,5 +364,114 @@ describe('cycleNeutralizingGas - Neutralizing Gas entry activation, suppression,
     const controlCharge = buildMoveAction(control.state, data, 1, 'MOVE_FLAME_CHARGE', undefined, 0)
     stepTurn(control, controlSplash, controlCharge)
     expect(control.state.battlers[1]!.mon.statStages[STAT_SPEED]).toBe(5)
+  })
+})
+
+describe('cycleNeutralizingGas - faint-script timing for Memento, Final Gambit, Steel Beam and notes', () => {
+  it('(g) Memento ends NG only after its Atk/SpA drops: a Clear Body foe still loses 2 stages; Thick Fat control is the same (guard)', () => {
+    // BattleScript_EffectMemento (data/battle_scripts_1.s:6111-6139):
+    //   setatkhptozero (:6117)
+    //   statbuffchange STAT_ATK (:6125) / STAT_SPATK (:6133)
+    //   tryfaintmon BS_ATTACKER (:6139)
+    // NG is only ended inside that faint script (tryendneutralizinggas, :6890), so it must
+    // still suppress the target's Clear Body while the drops land. Before this change NG
+    // ended at the HP write and Clear Body blocked the drop, leaving Atk at +0 (6).
+    const make = (foeAbility: string) => {
+      const party = buildPlayerParty(
+        [
+          {
+            species: 'SPECIES_WEEZING',
+            level: 50,
+            ability: 'ABILITY_NEUTRALIZING_GAS',
+            item: 'ITEM_ABILITY_SHIELD',
+            moves: ['MOVE_MEMENTO'],
+          },
+        ],
+        50,
+        data,
+      )
+      const s = createSession({
+        data,
+        playerParty: party,
+        opponentTrainer: trainer([foeMon('SPECIES_SNORLAX', ['MOVE_SPLASH'], foeAbility)]),
+        rng: onesRng(),
+      })
+      expect(s.state.field.timers.neutralizingGas).toBe(true)
+      const pMemento = buildMoveAction(s.state, data, 0, 'MOVE_MEMENTO', undefined, 1)
+      const fSplash = buildMoveAction(s.state, data, 1, 'MOVE_SPLASH', undefined, 0)
+      stepTurn(s, pMemento, fSplash)
+      return s
+    }
+
+    // Clear Body would block the drop if it were active; NG keeps it suppressed through
+    // both statbuffchange calls, so ATK goes 6 -> 4 exactly like the unaffected control.
+    const clearBody = make('ABILITY_CLEAR_BODY')
+    expect(clearBody.state.battlers[0]!.mon.hp).toBe(0)
+    expect(clearBody.state.field.timers.neutralizingGas).toBe(false)
+    expect(clearBody.state.battlers[1]!.mon.statStages[STAT_ATK]).toBe(4)
+
+    // Guard: with a foe ability that cannot block the drop, the same 4. Deleting the
+    // Atk/SpA drops in handleMemento makes this control read 6, so the assertion is not
+    // vacuous.
+    const thickFat = make('ABILITY_THICK_FAT')
+    expect(thickFat.state.battlers[1]!.mon.statStages[STAT_ATK]).toBe(4)
+  })
+
+  it('(h) a recoil faint of the NG holder passes the re-fired switch-in ability notes to the caller list', () => {
+    // The recoil applyDamage (moveEnd.ts) faints the holder, so its faint script ends NG
+    // (data/battle_scripts_1.s:6890-6891) and tryEndNeutralizingGas re-runs the surviving
+    // battler's switch-in abilities (battle_script_commands.c:7989-7994). applyDamage used
+    // to call tryEndNeutralizingGas with its default empty note list, dropping every note
+    // the re-fired ability raised; now the caller's list is threaded through.
+    const SYNTHETIC_ID = 'ABILITY_TEST_NG_REENTRY'
+    ;(SWITCH_IN_ABILITY_IDS as Set<string>).add(SYNTHETIC_ID)
+    try {
+      const make = (holderHp?: number) => {
+        const party = buildPlayerParty(
+          [
+            {
+              species: 'SPECIES_WEEZING',
+              level: 50,
+              ability: 'ABILITY_NEUTRALIZING_GAS',
+              item: 'ITEM_ABILITY_SHIELD',
+              moves: ['MOVE_DOUBLE_EDGE'],
+            },
+          ],
+          50,
+          data,
+        )
+        if (holderHp !== undefined) party[0]!.hp = holderHp
+        const s = createSession({
+          data,
+          playerParty: party,
+          opponentTrainer: trainer([foeMon('SPECIES_SNORLAX', ['MOVE_SPLASH'], SYNTHETIC_ID)]),
+          rng: onesRng(),
+        })
+        expect(s.state.field.timers.neutralizingGas).toBe(true)
+        const pMove = buildMoveAction(s.state, data, 0, 'MOVE_DOUBLE_EDGE', undefined, 1)
+        const fMove = buildMoveAction(s.state, data, 1, 'MOVE_SPLASH', undefined, 0)
+        return { s, result: stepTurn(s, pMove, fMove) }
+      }
+
+      // 1 HP + Double-Edge recoil (EFFECT_RECOIL_33) = a faint, so NG ends and the
+      // suppressed synthetic entry ability fires; its unported onEntry hook raises a note.
+      const fainting = make(1)
+      expect(fainting.s.state.battlers[0]!.mon.hp).toBe(0)
+      expect(fainting.s.state.field.timers.neutralizingGas).toBe(false)
+      expect(
+        fainting.result.unmodelled.some(
+          (n) => n.includes(SYNTHETIC_ID) && n.includes('onEntry hook was not run'),
+        ),
+      ).toBe(true)
+
+      // Negative: a holder that survives the recoil keeps NG on the field, so nothing
+      // re-fires and no synthetic note reaches the turn's notes.
+      const surviving = make()
+      expect(surviving.s.state.battlers[0]!.mon.hp).toBeGreaterThan(0)
+      expect(surviving.s.state.field.timers.neutralizingGas).toBe(true)
+      expect(surviving.result.unmodelled.some((n) => n.includes(SYNTHETIC_ID))).toBe(false)
+    } finally {
+      ;(SWITCH_IN_ABILITY_IDS as Set<string>).delete(SYNTHETIC_ID)
+    }
   })
 })

@@ -1844,6 +1844,11 @@ export function applyDamage(
   sourceBattlerId?: number,
   skipDmgTrack?: boolean,
   deferFaintClear?: boolean,
+  /** The caller's unmodelled-notes channel. tryEndNeutralizingGas re-fires the surviving
+   * battlers' switch-in abilities, and every note they raise (and the "no grounding"
+   * note) needs to reach the same list the caller reports. Defaulted so the direct test
+   * callers that have no list keep compiling. */
+  unmodelled: string[] = [],
 ): void {
   if (damage === null) return
   const battler = state.battlers[battlerId]
@@ -1863,16 +1868,23 @@ export function applyDamage(
   battler.mon.hp = Math.max(0, battler.mon.hp - damage)
   if (battler.mon.hp === 0) {
     fainted.push(battlerId)
-    // tryendneutralizinggas runs inside the faint script (BattleScript_FaintAttacker/
-    // FaintTarget, data/battle_scripts_1.s:6890,6909), just before cleareffectsonfaint.
-    // The C runs tryfaintmon -- and therefore this faint script -- AFTER the move's
-    // secondary effect (seteffectwithchance, :2880-2882) and after Cmd_tryfaintmon's
-    // onRevive scan / Destiny Bond / Grudge handling (:3184-3263). A deferred-faint
-    // caller (deferFaintClear) is one that still has secondary-effect work to do, so
+    // Cmd_tryfaintmon runs its onRevive scan (:3184-3197), then `gFaintedMonCount++`
+    // (:3233), before the faint script does anything. Keep that order here.
+    // gFaintedMonCount[side], battle.h:1002 -- the count Soul Harvest and
+    // Supreme Overlord read.
+    state.sides[battlerId & 1].faintedCount++
+    // Cmd_tryfaintmon (src/battle_script_commands.c:3238, 3242): retaliateTimer set to 2 on faint
+    state.sides[battlerId & 1].timers.retaliateTimer = 2
+    if (deps) latchRecurringNightmareOnFaint(state, battlerId, deps)
+    // Then the faint script: tryendneutralizinggas (BattleScript_FaintAttacker/FaintTarget,
+    // data/battle_scripts_1.s:6890,6909) runs just before cleareffectsonfaint (:6891,6910).
+    // The C runs this whole script AFTER the move's secondary effect (seteffectwithchance,
+    // :2880-2882) and after Cmd_tryfaintmon's Destiny Bond / Grudge handling (:3184-3263).
+    // A deferred-faint caller (deferFaintClear) still has secondary-effect work to do, so
     // it ends Neutralizing Gas itself at its own faint-processing point; ending it here
     // would let the holder's death un-suppress abilities before that work runs.
     if (!deferFaintClear && deps?.dataContext) {
-      tryEndNeutralizingGas(state, battlerId, { dataContext: deps.dataContext, grounding: deps.grounding })
+      tryEndNeutralizingGas(state, battlerId, { dataContext: deps.dataContext, grounding: deps.grounding }, unmodelled)
     }
     // FaintClearSetData, battle_main.c:2948-3018:
     // reached from cleareffectsonfaint in BattleScript_FaintAttacker/FaintTarget.
@@ -1887,12 +1899,6 @@ export function applyDamage(
         }
       }
     }
-    // gFaintedMonCount[side], battle.h:1002 -- the count Soul Harvest and
-    // Supreme Overlord read.
-    state.sides[battlerId & 1].faintedCount++
-    // Cmd_tryfaintmon (src/battle_script_commands.c:3238, 3242): retaliateTimer set to 2 on faint
-    state.sides[battlerId & 1].timers.retaliateTimer = 2
-    if (deps) latchRecurringNightmareOnFaint(state, battlerId, deps)
   }
   syncPartyHp(state, battlerId)
   state.battleOutcome = computeBattleOutcome(state)
@@ -2781,7 +2787,7 @@ function runPursuitPreSwitchHit(
   // after Destiny Bond reads switcher.mon.status2 (Cmd_tryfaintmon :3244-3248).
   const fainted: number[] = []
   const switcherHpBefore = state.battlers[switcherId]?.mon.hp ?? 0
-  applyDamage(state, switcherId, targetDamage, fainted, deps, attackerId, false, true)
+  applyDamage(state, switcherId, targetDamage, fainted, deps, attackerId, false, true, unmodelled)
 
   // trysetdestinybondtohappen (:7204), TrySetDestinyBondToHappen (battle_script_commands.c:10948-10954):
   // with gBattlerAttacker now the Pursuit user, a switching mon holding STATUS2_DESTINY_BOND takes the
@@ -2793,7 +2799,7 @@ function runPursuitPreSwitchHit(
     const bondHp = attackerAlive.mon.hp
     clearRecurringNightmareRevive(state, attackerId, deps)
     clearRecurringNightmareRevive(state, switcherId, deps)
-    applyDamage(state, attackerId, bondHp, fainted, deps)
+    applyDamage(state, attackerId, bondHp, fainted, deps, undefined, false, false, unmodelled)
   }
   if (switcherHpBefore > 0 && switcher?.mon.hp === 0) {
     // tryendneutralizinggas runs before cleareffectsonfaint in BattleScript_FaintTarget
@@ -3470,7 +3476,7 @@ export function executeAction(
         unmodelled.push(...selfHit.unmodelled)
         confusionSelfHitDamage = selfHit.damage
         attackerDamage = selfHit.damage
-        applyDamage(state, battlerId, selfHit.damage, cancelFainted, deps)
+        applyDamage(state, battlerId, selfHit.damage, cancelFainted, deps, undefined, false, false, unmodelled)
       } else {
         unmodelled.push(
           "CANCELLER_CONFUSED's self-hit damage (CalculateMoveDamage MOVE_NONE, battle_util.c:3376-3378, power 40 or 80 with an opposing Cosmic Daze) is not modelled; no HP was removed from the attacker",
@@ -3482,7 +3488,7 @@ export function executeAction(
       const attackerBattler = state.battlers[battlerId]!
       const powderDamage = isMagicGuardProtected(state, attackerBattler, deps.dataContext) ? 0 : Math.trunc(attackerBattler.mon.maxHp / 4)
       attackerDamage = powderDamage
-      applyDamage(state, battlerId, powderDamage, cancelFainted, deps)
+      applyDamage(state, battlerId, powderDamage, cancelFainted, deps, undefined, false, false, unmodelled)
     }
     // Every canceller script reaches BattleScript_MoveEnd: MoveUsedIsAsleep (:8594-8598), IsFrozen
     // (:8682-8687), MustRecharge (:4538-4541), Flinched (:8725-8731), IsDisabled (:7651-7655),
@@ -4310,7 +4316,7 @@ export function executeAction(
         const targetHpBefore = targetBattler?.mon.hp ?? 0
         const fainted: number[] = []
         if (bideDamage !== null && bideDamage > 0) {
-          applyDamage(state, bideTargetId, bideDamage, fainted, deps, battlerId)
+          applyDamage(state, bideTargetId, bideDamage, fainted, deps, battlerId, false, false, unmodelled)
         }
         const hpDealt = targetHpBefore - (targetBattler?.mon.hp ?? 0)
         if (targetBattler && hpDealt > 0) {
@@ -4775,7 +4781,7 @@ export function executeAction(
       // damagecalc / accuracycheck still read attacker's round counters and statStages.
       preAttackerDamage = attackerBattler.mon.hp
       const preLen = preFainted.length
-      applyDamage(state, battlerId, attackerBattler.mon.hp, preFainted, deps, undefined, false, true)
+      applyDamage(state, battlerId, attackerBattler.mon.hp, preFainted, deps, undefined, false, true, unmodelled)
       if (preFainted.length > preLen) deferredPreFaintClear = true
     } else if (moveEffect === 'EFFECT_MIND_BLOWN' && spreadPassSerial <= 1) {
       // jumpifabilityflag ROCK_HEAD / jumpifmagicguard skip dmg_1_2_attackerhp (maxHP / 2);
@@ -4784,7 +4790,7 @@ export function executeAction(
       if (!attackerIsRecoilImmune(state, attackerBattler, battlerId, deps)) {
         preAttackerDamage = Math.floor(attackerBattler.mon.maxHp / 2)
         const preLen = preFainted.length
-        applyDamage(state, battlerId, preAttackerDamage, preFainted, deps, undefined, false, true)
+        applyDamage(state, battlerId, preAttackerDamage, preFainted, deps, undefined, false, true, unmodelled)
         if (preFainted.length > preLen) deferredPreFaintClear = true
       }
     } else if (moveEffect === 'EFFECT_HYPERSPACE_FURY') {
@@ -5060,14 +5066,14 @@ export function executeAction(
         if (!isMagicGuardProtected(state, attackerBattler, deps.dataContext)) {
           let crashDamage = Math.floor(attackerBattler.mon.maxHp / 2)
           if (hasHalfRecoilAbility(state, attackerBattler, battlerId, deps)) crashDamage = Math.floor(crashDamage / 2)
-          applyDamage(state, battlerId, crashDamage, missedFainted, deps)
+          applyDamage(state, battlerId, crashDamage, missedFainted, deps, undefined, false, false, unmodelled)
           missedAttackerDamage = crashDamage
         }
       } else if (moveEffect === 'EFFECT_STEEL_BEAM') {
         // BattleScript_SteelBeamMiss (data/battle_scripts_1.s:99-106): Rock Head / Magic Guard skip dmg_1_2_attackerhp
         if (!attackerIsRecoilImmune(state, attackerBattler, battlerId, deps)) {
           const selfDmg = Math.floor(attackerBattler.mon.maxHp / 2)
-          applyDamage(state, battlerId, selfDmg, missedFainted, deps)
+          applyDamage(state, battlerId, selfDmg, missedFainted, deps, undefined, false, false, unmodelled)
           missedAttackerDamage = selfDmg
         }
       }
@@ -5177,6 +5183,12 @@ export function executeAction(
     // the party slot of the hit (CalcBeatUpPower), even when the canceller counted no eligible mon.
     // The loop body is deliberately not re-indented so the single-hit diff stays reviewable.
     const fainted: number[] = [...preFainted]
+    // Final Gambit (:1664) and Steel Beam (:95) take the attacker's HP to 0 before
+    // seteffectwithchance but run `tryfaintmon BS_ATTACKER` after it. Their applyDamage
+    // calls defer the faint script so the secondary effects still see Neutralizing Gas,
+    // and this flag triggers that script at the same point the C does: after the
+    // secondary effects and before `tryfaintmon BS_TARGET` (:1665, :96).
+    let deferredAttackerFaintClear = false
     // Cmd_handlerollout (battle_script_commands.c:11151-11167), the `handlerollout` between typecalc and damagecalc of
     // BattleScript_EffectRollout (data/battle_scripts_1.s:5125-5132): Defense Curl pre-counts a first use, and the counter rises to 3.
     // The damage below reads the raised value (CalcMoveBasePower, battle_util.c:6813-6821). A type-immune target undoes it after the
@@ -5389,7 +5401,7 @@ export function executeAction(
     const targetHpBefore = targetBattler?.mon.hp ?? 0
     // Defer FaintClearSetData until after Destiny Bond, Grudge, and secondary move effects
     // (Spectral Thief) finish reading the fainted target's status2/statuses3/statStages.
-    applyDamage(state, currentTargetId, targetDamage, fainted, deps, battlerId, false, true)
+    applyDamage(state, currentTargetId, targetDamage, fainted, deps, battlerId, false, true, unmodelled)
     const hpDealt = targetHpBefore - (targetBattler?.mon.hp ?? 0)
     // gBattleMoveDamage as it will stand at MOVEEND_ABILITIES. Only the drain block below leaves it in a
     // state that differs from the hit's damage (Cmd_manipulatedamage, battle_script_commands.c:9359-9360,
@@ -5434,7 +5446,7 @@ export function executeAction(
       // faint below cannot latch it back to 1 (the C's condition for the latch is !counter, and 2 is truthy).
       clearRecurringNightmareRevive(state, battlerId, deps)
       clearRecurringNightmareRevive(state, currentTargetId, deps)
-      applyDamage(state, battlerId, bondHp, fainted, deps)
+      applyDamage(state, battlerId, bondHp, fainted, deps, undefined, false, false, unmodelled)
       attackerDamage = (attackerDamage ?? 0) + bondHp
     }
 
@@ -5461,14 +5473,19 @@ export function executeAction(
       targetBattler.statuses3 = clearFlag(targetBattler.statuses3, STATUS3_GRUDGE)
     }
 
-    applyDamage(state, battlerId, attackerDamage, fainted, deps)
+    applyDamage(state, battlerId, attackerDamage, fainted, deps, undefined, false, false, unmodelled)
     if (preAttackerDamage && hitIndex === 0) attackerDamage = (attackerDamage ?? 0) + preAttackerDamage
 
     // BattleScript_EffectFinalGambit (data/battle_scripts_1.s:4172-4194): dmgtocurrattackerhp; datahpupdate BS_ATTACKER, so the user
-    // faints unless the hit had no effect.
+    // faints unless the hit had no effect. The HP write happens here, but `tryfaintmon BS_ATTACKER`
+    // is at :1664 -- AFTER seteffectwithchance (:1663) -- so defer the faint script to
+    // deferredAttackerFaintClear below, which runs it after the secondary effects and before
+    // `tryfaintmon BS_TARGET` (:1665).
     if (moveEffect === 'EFFECT_FINAL_GAMBIT' && targetDamage !== null && targetDamage > 0) {
       const gambitHp = attackerBattler.mon.hp
-      applyDamage(state, battlerId, gambitHp, fainted, deps)
+      const lenBefore = fainted.length
+      applyDamage(state, battlerId, gambitHp, fainted, deps, undefined, false, true, unmodelled)
+      if (fainted.length > lenBefore) deferredAttackerFaintClear = true
       attackerDamage = (attackerDamage ?? 0) + gambitHp
     }
 
@@ -5482,7 +5499,12 @@ export function executeAction(
     // skipped by Rock Head / Magic Guard. Applied before the secondary effects here only because it has none.
     if (moveEffect === 'EFFECT_STEEL_BEAM' && !attackerIsRecoilImmune(state, attackerBattler, battlerId, deps)) {
       const selfDmg = Math.floor(attackerBattler.mon.maxHp / 2)
-      applyDamage(state, battlerId, selfDmg, fainted, deps)
+      const lenBefore = fainted.length
+      // BattleScript_EffectSteelBeam: seteffectwithchance (:89), the self-damage (:92),
+      // then `tryfaintmon BS_ATTACKER` (:95) and `tryfaintmon BS_TARGET` (:96). HP is
+      // already 0 here; the faint script runs at deferredAttackerFaintClear below.
+      applyDamage(state, battlerId, selfDmg, fainted, deps, undefined, false, true, unmodelled)
+      if (fainted.length > lenBefore) deferredAttackerFaintClear = true
       attackerDamage = (attackerDamage ?? 0) + selfDmg
     }
 
@@ -5512,7 +5534,7 @@ export function executeAction(
           drainHp = Math.floor((drainHp * 3) / 2)
         }
         if (targetBattler && battlerHasSimAbility(state, targetBattler, 'ABILITY_LIQUID_OOZE', false, battlerId, false, deps.dataContext)) {
-          applyDamage(state, battlerId, drainHp, fainted, deps)
+          applyDamage(state, battlerId, drainHp, fainted, deps, undefined, false, false, unmodelled)
           attackerDamage = (attackerDamage ?? 0) + drainHp
           // BattleScript_AbsorbLiquidOoze (:3318-3324): DMG_CHANGE_SIGN leaves the positive drain in
           // gBattleMoveDamage, so a Soul Linker holder still takes that much at move end.
@@ -5579,6 +5601,24 @@ export function executeAction(
       unmodelled,
     })
 
+    // Final Gambit (:1664) / Steel Beam (:95): `tryfaintmon BS_ATTACKER` runs after
+    // seteffectwithchance and before `tryfaintmon BS_TARGET` (:1665, :96).
+    // applyDamage deferred this faint script so the secondary effects above resolved with
+    // Neutralizing Gas still on the field; run its script now -- tryendneutralizinggas then
+    // cleareffectsonfaint (data/battle_scripts_1.s:6890-6891) -- before the target's.
+    if (deferredAttackerFaintClear) {
+      deferredAttackerFaintClear = false
+      tryEndNeutralizingGas(state, battlerId, deps, unmodelled)
+      clearFaintedBattlerCrossLinks(state, battlerId, deps.dataContext)
+      const atk = state.battlers[battlerId]
+      if (atk) {
+        undoFormChange(state, battlerId & 1, atk.partyIndex, false, deps.dataContext)
+        if ((battlerId & 1) === B_SIDE_PLAYER) {
+          undoMegaEvolution(state, B_SIDE_PLAYER, atk.partyIndex, deps.dataContext)
+        }
+      }
+    }
+
     // FaintClearSetData (battle_main.c:2948-3018) runs in Cmd_tryfaintmon after Destiny Bond,
     // Grudge, and seteffectwithchance (BattleScript_EffectHit, data/battle_scripts_1.s:2880-2882),
     // before BattleScript_MoveEnd / post-hit scripts (e.g. Eerie Spell, :4815-4816).
@@ -5603,7 +5643,7 @@ export function executeAction(
 
     // Passive damage an effect took from the user (Struggle's quarter-HP recoil, BattleScript_MoveEffectRecoil).
     if (secondaryResult?.attackerDamage) {
-      applyDamage(state, battlerId, secondaryResult.attackerDamage, fainted, deps)
+      applyDamage(state, battlerId, secondaryResult.attackerDamage, fainted, deps, undefined, false, false, unmodelled)
       attackerDamage = (attackerDamage ?? 0) + secondaryResult.attackerDamage
     }
 
@@ -6561,7 +6601,7 @@ function runFutureSightCountdown(
     // visited, so a later holder's attacker slot already holds the replacement.
     const fainted: number[] = []
     const targetHpBefore = holder.mon.hp
-    applyDamage(state, holderId, resolution.targetDamage, fainted, deps)
+    applyDamage(state, holderId, resolution.targetDamage, fainted, deps, undefined, false, false, unmodelled)
     const hpDealt = targetHpBefore - holder.mon.hp
     const noEffect = !(hpDealt > 0 || (resolution.targetDamage ?? 0) > 0)
 
@@ -6972,7 +7012,7 @@ export function executeTurn(state: BattleState, actions: (ChosenAction | null)[]
       if (b.volatiles.perishSongTimer === 0) {
         b.statuses3 = clearFlag(b.statuses3, STATUS3_PERISH_SONG)
         const faintedList: number[] = []
-        applyDamage(state, bId, b.mon.hp, faintedList, deps)
+        applyDamage(state, bId, b.mon.hp, faintedList, deps, undefined, false, false, endTurnUnmodelled)
         if (faintedList.length) perishFainted = true
       } else {
         b.volatiles.perishSongTimer--

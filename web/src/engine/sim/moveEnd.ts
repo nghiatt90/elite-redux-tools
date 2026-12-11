@@ -1702,7 +1702,7 @@ function handleDefenderMoveEndAbility(
       moveId !== 'MOVE_PAIN_SPLIT' &&
       !battlerHasSimAbility(state, attacker, 'ABILITY_SOUL_LINKER', false, attackerId, false, deps.dataContext)
     ) {
-      applyDamage(state, attackerId, linkDamage, fainted, deps)
+      applyDamage(state, attackerId, linkDamage, fainted, deps, undefined, false, false, unmodelled)
       result.attackerDamage += linkDamage
     }
     return result
@@ -1759,7 +1759,7 @@ function handleDefenderMoveEndAbility(
     ) {
       const denom = abilityId === 'ABILITY_DOUBLE_IRON_BARBS' ? 6 : 8
       const dmg = Math.max(1, Math.floor(attacker.mon.maxHp / denom))
-      applyDamage(state, attackerId, dmg, fainted, deps)
+      applyDamage(state, attackerId, dmg, fainted, deps, undefined, false, false, unmodelled)
       result.attackerDamage += dmg
     }
   }
@@ -2816,7 +2816,7 @@ function handleDefenderMoveEndAbility(
   // so the hit's own hp dealt stands in -- identical for a single-hit KO of a mon that was undamaged this turn.
   if (abilityId === 'ABILITY_INNARDS_OUT') {
     if (targetDamage > 0 && targetTurnDamaged(state, targetId, hpDealt) && attacker.mon.hp > 0 && target.mon.hp <= 0 && !isMagicGuardProtected(state, attacker, deps.dataContext)) {
-      applyDamage(state, attackerId, hpDealt, fainted, deps)
+      applyDamage(state, attackerId, hpDealt, fainted, deps, undefined, false, false, unmodelled)
       result.attackerDamage += hpDealt
     }
   }
@@ -3337,7 +3337,7 @@ function handleDefenderMoveEndAbility(
       const magicGuardProtected = isMagicGuardProtected(state, attacker, deps.dataContext)
       if (!magicGuardProtected) {
         const dmg = Math.max(1, Math.trunc(attacker.mon.maxHp / 4))
-        applyDamage(state, attackerId, dmg, fainted, deps)
+        applyDamage(state, attackerId, dmg, fainted, deps, undefined, false, false, unmodelled)
         result.attackerDamage += dmg
         attackerFainted = attacker.mon.hp === 0
       }
@@ -3883,7 +3883,7 @@ function handleAttackerMoveEndAbility(
       moveId !== 'MOVE_PAIN_SPLIT' &&
       !battlerHasSimAbility(state, target, 'ABILITY_SOUL_LINKER', false, attackerId, false, deps.dataContext)
     ) {
-      applyDamage(state, attackerId, linkDamage, fainted, deps)
+      applyDamage(state, attackerId, linkDamage, fainted, deps, undefined, false, false, unmodelled)
       result.attackerDamage += linkDamage
     }
     return result
@@ -8008,7 +8008,7 @@ export function runMoveEnd(ctx: MoveEndContext): MoveEndOutcome {
         const attackerHoldEffect = deps.grounding.holdEffectOf(attackerId)
         if (isMoveMakingContact(moveData, attacker, attackerHoldEffect) && !isMagicGuardProtected(state, attacker, deps.dataContext)) {
           const helmetDmg = Math.max(1, Math.floor(attacker.mon.maxHp / 6))
-          applyDamage(state, attackerId, helmetDmg, fainted, deps)
+          applyDamage(state, attackerId, helmetDmg, fainted, deps, undefined, false, false, unmodelled)
           totalAttackerDamage += helmetDmg
           hadAttackerDamage = true
         }
@@ -8299,7 +8299,7 @@ export function runMoveEnd(ctx: MoveEndContext): MoveEndOutcome {
         if (battlerHasHalfRecoil(attacker)) {
           recoilDmg = Math.max(1, Math.floor(recoilDmg / 2))
         }
-        applyDamage(state, attackerId, recoilDmg, fainted, deps)
+        applyDamage(state, attackerId, recoilDmg, fainted, deps, undefined, false, false, unmodelled)
         totalAttackerDamage += recoilDmg
         hadAttackerDamage = true
       }
@@ -8337,7 +8337,7 @@ export function runMoveEnd(ctx: MoveEndContext): MoveEndOutcome {
         })
         if (!sheerForce && !isMagicGuardProtected(state, attacker, deps.dataContext)) {
           const loDmg = Math.max(1, Math.floor(attacker.mon.maxHp / 10))
-          applyDamage(state, attackerId, loDmg, fainted, deps)
+          applyDamage(state, attackerId, loDmg, fainted, deps, undefined, false, false, unmodelled)
           totalAttackerDamage += loDmg
           hadAttackerDamage = true
         }

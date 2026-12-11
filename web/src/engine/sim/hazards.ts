@@ -197,7 +197,7 @@ export function applySwitchInHazards(state: BattleState, battlerId: number, deps
     const spikesDmg = (5 - side.timers.spikesAmount) * 2
     const dmg = Math.max(1, Math.trunc(state.battlers[battlerId]!.mon.maxHp / spikesDmg))
     // data/battle_scripts_1.s:250 sets HITMARKER_SKIP_DMG_TRACK -> skipDmgTrack: true
-    applyDamage(state, battlerId, dmg, fainted, deps, undefined, true)
+    applyDamage(state, battlerId, dmg, fainted, deps, undefined, true, false, unmodelled)
   }
 
   // HAZARD_MODE_ROCKS, :8744-8758.
@@ -209,7 +209,7 @@ export function applySwitchInHazards(state: BattleState, battlerId: number, deps
       } else {
         const dmg = getStealthHazardDamage(state, hazardTypeId, battlerId, deps.hazardTypes, grounding)
         // data/battle_scripts_1.s:7327 sets HITMARKER_SKIP_DMG_TRACK -> skipDmgTrack: true
-        if (dmg) applyDamage(state, battlerId, dmg, fainted, deps, undefined, true)
+        if (dmg) applyDamage(state, battlerId, dmg, fainted, deps, undefined, true, false, unmodelled)
       }
     }
   }

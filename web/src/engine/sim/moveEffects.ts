@@ -353,15 +353,21 @@ export interface MoveEffectContext {
   deps: TurnLoopDeps
   unmodelled: string[]
   deductPp: (state: BattleState, attackerId: number, moveId: string, moveEffect: string | null, unmodelled: string[]) => void
-  /** turn.ts's applyDamage, including its optional 5th argument: Cmd_tryfaintmon's onRevive
-   * scan (battle_script_commands.c:3184-3197) needs a data context / grounding for
-   * IsSuppressed and IsBattlerWeatherAffected. */
+  /** turn.ts's applyDamage. The 5th argument is what Cmd_tryfaintmon's onRevive scan
+   * (battle_script_commands.c:3184-3197) needs for IsSuppressed / IsBattlerWeatherAffected;
+   * `deferFaintClear` and `unmodelled` mirror the remaining optional parameters. Memento
+   * writes the user's HP to zero before its stat drops, so it defers the faint script and
+   * passes its notes channel (data/battle_scripts_1.s:6117-6139). */
   applyDamage: (
     state: BattleState,
     battlerId: number,
     damage: number | null,
     fainted: number[],
     deps?: TurnLoopDeps,
+    sourceBattlerId?: number,
+    skipDmgTrack?: boolean,
+    deferFaintClear?: boolean,
+    unmodelled?: string[],
   ) => void
   /**
    * Sets gChosenMove (src/battle_script_commands.c:10483, 10836) for the current action.
@@ -1756,7 +1762,7 @@ function handleBellyDrum(ctx: MoveEffectContext): ActionOutcome {
     if (r.delta !== 0) {
       statChanges.push({ battlerId, stat: STAT_ATK, change: r.delta })
       attackerDamage = halfHp
-      applyDamage(state, battlerId, halfHp, fainted, deps)
+      applyDamage(state, battlerId, halfHp, fainted, deps, undefined, false, false, unmodelled)
     }
   }
 
@@ -3896,7 +3902,7 @@ function handleCurse(ctx: MoveEffectContext): ActionOutcome {
     target.mon.status2 = setFlag(target.mon.status2, STATUS2_CURSED)
     const hpCost = Math.max(1, Math.floor(battler.mon.maxHp / 2))
     const fainted: number[] = []
-    applyDamage(state, battlerId, hpCost, fainted, deps)
+    applyDamage(state, battlerId, hpCost, fainted, deps, undefined, false, false, unmodelled)
 
     return outcome(ctx, {
       targetId: actualTargetId,
@@ -4405,7 +4411,7 @@ function handleSubstitute(ctx: MoveEffectContext): ActionOutcome {
   battler.volatiles.substituteHp = hp
 
   const fainted: number[] = []
-  applyDamage(state, battlerId, damage, fainted, ctx.deps)
+  applyDamage(state, battlerId, damage, fainted, ctx.deps, undefined, false, false, ctx.unmodelled)
 
   return outcome(ctx, { attackerDamage: damage, fainted })
 }
@@ -5764,7 +5770,7 @@ function handleClangorousSoul(ctx: MoveEffectContext): ActionOutcome {
   }
 
   const fainted: number[] = []
-  applyDamage(state, battlerId, hpFraction, fainted, deps)
+  applyDamage(state, battlerId, hpFraction, fainted, deps, undefined, false, false, unmodelled)
 
   const statChanges: StatChangeOutcome[] = []
   for (const statId of statsToBoost) {
@@ -5817,7 +5823,7 @@ function handleFilletAway(ctx: MoveEffectContext): ActionOutcome {
   if (hpLost === 0) hpLost = 1
 
   const fainted: number[] = []
-  applyDamage(state, battlerId, hpLost, fainted, deps)
+  applyDamage(state, battlerId, hpLost, fainted, deps, undefined, false, false, unmodelled)
 
   const statChanges: StatChangeOutcome[] = []
   for (const statId of statsToBoost) {
@@ -6256,7 +6262,7 @@ function handleMemento(ctx: MoveEffectContext): ActionOutcome {
     // BattleScript_MementoFailProtect (:6145-6156): setatkhptozero and tryfaintmon still run.
     const userHp = battler.mon.hp
     const faintedOnProtect: number[] = []
-    applyDamage(state, battlerId, userHp, faintedOnProtect, deps)
+    applyDamage(state, battlerId, userHp, faintedOnProtect, deps, undefined, false, false, unmodelled)
     return outcome(ctx, { targetId, missed: true, attackerDamage: userHp, fainted: faintedOnProtect })
   }
   if (hasFlag(target.statuses3, STATUS3_SEMI_INVULNERABLE)) {
@@ -6266,10 +6272,13 @@ function handleMemento(ctx: MoveEffectContext): ActionOutcome {
     return outcome(ctx, { targetId, missed: true })
   }
 
-  // User faints first via setatkhptozero (:9229-9238) / tryfaintmon (:6139)
+  // setatkhptozero (:6117, Cmd_setatkhptozero battle_script_commands.c:9229-9238) zeroes the
+  // user's HP before the stat drops, but `tryfaintmon BS_ATTACKER` (:6139) -- and therefore
+  // tryendneutralizinggas, data/battle_scripts_1.s:6890 -- only runs after them. Defer the
+  // faint script so Neutralizing Gas still suppresses the target's ability during the drops.
   const userHp = battler.mon.hp
   const fainted: number[] = []
-  applyDamage(state, battlerId, userHp, fainted, deps)
+  applyDamage(state, battlerId, userHp, fainted, deps, undefined, false, true, unmodelled)
 
   // Target Atk -2, SpAtk -2
   const statChanges: StatChangeOutcome[] = []
@@ -6291,6 +6300,19 @@ function handleMemento(ctx: MoveEffectContext): ActionOutcome {
     }
     if (res.multistringChooser === B_MSG_DEFENDER_STAT_FELL && (battlerId & 1) !== (targetId & 1)) {
       dispatchOnStatLowered(state, targetId, battlerId, deps, unmodelled, statChanges)
+    }
+  }
+
+  // tryfaintmon BS_ATTACKER (:6139): the faint script runs tryendneutralizinggas before
+  // cleareffectsonfaint (data/battle_scripts_1.s:6890-6891). applyDamage deferred it so the
+  // stat drops above still saw Neutralizing Gas; run that script now, as the other deferred
+  // paths do (turn.ts's flushDeferredPreFaintClear / the target block).
+  if (fainted.includes(battlerId)) {
+    tryEndNeutralizingGas(state, battlerId, deps, unmodelled)
+    clearFaintedBattlerCrossLinks(state, battlerId, deps.dataContext)
+    undoFormChange(state, battlerId & 1, battler.partyIndex, false, deps.dataContext)
+    if ((battlerId & 1) === B_SIDE_PLAYER) {
+      undoMegaEvolution(state, B_SIDE_PLAYER, battler.partyIndex, deps.dataContext)
     }
   }
 
@@ -10590,7 +10612,7 @@ export function handleShedTail(ctx: MoveEffectContext): ActionOutcome {
   battler.volatiles.substituteHp = hp
 
   const fainted: number[] = []
-  applyDamage(state, battlerId, damage, fainted, deps)
+  applyDamage(state, battlerId, damage, fainted, deps, undefined, false, false, unmodelled)
 
   // 6. goto BattleScript_MoveSwitchOpenPartyScreen (:5369)
   const switchUnmodelled = performSwitchAction(state, battlerId, deps, {
@@ -11223,7 +11245,7 @@ export function handleHealingWish(ctx: MoveEffectContext): ActionOutcome {
   // 3. User faints: instanthpdrop + setatkhptozero + tryfaintmon (:2371-2373)
   const userHp = battler.mon.hp
   const fainted: number[] = []
-  applyDamage(state, battlerId, userHp, fainted, deps)
+  applyDamage(state, battlerId, userHp, fainted, deps, undefined, false, false, unmodelled)
 
   // 4. scheduleswitch BS_ATTACKER, BattleScript_HealingWishSwitch (:2374)
   const isLunarDance = moveId === 'MOVE_LUNAR_DANCE'
