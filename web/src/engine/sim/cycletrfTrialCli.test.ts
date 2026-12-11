@@ -276,4 +276,43 @@ describe('cycletrf: trial runner CLI and playTrialGame', () => {
     const results = await pool.evaluate([anyJob(), anyJob()])
     expect(results.map((r) => r.won)).toEqual([true, true])
   })
+
+  it('(h) --fixed-team and --ga-max-generations reach TrialInputs, which default to undefined', () => {
+    const base = [
+      '--trainers',
+      'TRAINER_GLACIA',
+      '--species',
+      'S1,S2,S3,S4,S5,S6',
+      '--kind',
+      'stall',
+      '--outdir',
+      '/tmp/out',
+      '--c-reserve',
+      '300',
+    ]
+
+    const parsed = parseTrialArgs([
+      ...base,
+      '--fixed-team',
+      'TRAINER_GLACIA-stall',
+      '--ga-max-generations',
+      '7',
+    ])
+    expect(parsed.fixedTeam).toBe('TRAINER_GLACIA-stall')
+    expect(parsed.gaMaxGenerations).toBe(7)
+
+    // Neither flag: the runner keeps its own defaults (10 normal, none fixed),
+    // so the parser must not invent a cap.
+    const defaults = parseTrialArgs(base)
+    expect(defaults.fixedTeam).toBeUndefined()
+    expect(defaults.gaMaxGenerations).toBeUndefined()
+    expect('gaMaxGenerations' in defaults).toBe(false)
+
+    expect(() => parseTrialArgs([...base, '--ga-max-generations', '-1'])).toThrow(
+      /ga-max-generations/,
+    )
+    expect(() => parseTrialArgs([...base, '--ga-max-generations', '1.5'])).toThrow(
+      /ga-max-generations/,
+    )
+  })
 })

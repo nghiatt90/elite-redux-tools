@@ -17,6 +17,7 @@ import {
   roleNameFor,
   type PolicyComparisonFight,
   type PolicyComparisonFixture,
+  type PolicyComparisonMember,
   type PolicyFightSetup,
 } from './policyComparison'
 import {
@@ -69,6 +70,12 @@ export interface TrialInputs {
   seed: number
   maxUtility?: number
   gaShare?: number
+  /** Play a hand-written fixture team (looked up by `fightKey`) instead of
+   * building sets. All five fights use the entry's team, order, item and lead. */
+  fixedTeam?: string
+  /** Override the GA generation cap. Absent: 10 for a normal run, uncapped for
+   * a `fixedTeam` run. */
+  gaMaxGenerations?: number
 }
 
 export interface TrialDeps {
@@ -140,12 +147,20 @@ export interface TrialTimings {
   phase1Seconds: number
   phase2Seconds: number
   phase3Seconds: number
+  /** Phase budget split from the remaining TS budget: 30/60/10 normally and
+   * 0/90/10 for a `fixedTeam` run, which skips Phase 1. */
+  phase1BudgetSeconds: number
+  phase2BudgetSeconds: number
+  phase3BudgetSeconds: number
   totalSeconds: number
   phase1Passes: number[]
 }
 
 export interface TrialResult {
   inputs: Required<Pick<TrialInputs, 'trainers' | 'species' | 'kind' | 'cap' | 'cReserve' | 'workers' | 'seed' | 'maxUtility' | 'gaShare'>>
+  /** True when the sets came from the user-authored fixture team rather than
+   * the set builder. */
+  userAuthoredSets: boolean
   sets: PlayerMonSpec[]
   roles: Record<string, RoleTag[]>
   fights: TrialFightResult[]
@@ -177,6 +192,56 @@ const DEPTH2_OPTIONS: ExpectimaxOptions = {
 }
 
 const DEFAULT_FIXTURE = rolePolicyFixture as PolicyComparisonFixture
+
+/** Copies the `PlayerMonSpec` fields of a fixture member exactly, `ironPill`
+ * included. The fixture has no level/hidden-power/gender, so those stay unset
+ * exactly as `buildFightSetup` leaves them. */
+function fixedTeamSpec(member: PolicyComparisonMember): PlayerMonSpec {
+  return {
+    species: member.species,
+    ability: member.ability,
+    item: member.item,
+    nature: member.nature,
+    evs: member.evs,
+    moves: [...member.moves],
+    ironPill: member.ironPill,
+  }
+}
+
+/**
+ * Looks up a fixture entry by `fightKey` (trainer + kind) and turns its team
+ * into the `buildUnitSets` result shape (one set per species, K = 1). Throws
+ * unless the requested species match the entry's species in entry order: the
+ * party slots, lead and genome slots are all party indices.
+ */
+function buildFixedTeamSets(
+  entry: PolicyComparisonFight,
+  inputs: Pick<TrialInputs, 'trainers' | 'species'>,
+): BuildUnitSetsResult {
+  const entrySpecies = entry.team.map((member) => member.species)
+  const sameOrder =
+    entrySpecies.length === inputs.species.length &&
+    entrySpecies.every((species, i) => species === inputs.species[i])
+  if (!sameOrder) {
+    throw new Error(
+      `runTrial: --species does not match the fixed team order: expected ${entrySpecies.join(',')}, got ${inputs.species.join(',')}`,
+    )
+  }
+
+  return {
+    sets: entry.team.map((member) => [fixedTeamSpec(member)]),
+    itemsPerFight: entry.team.map((member) => [
+      inputs.trainers.map(() => member.item ?? 'ITEM_NONE'),
+    ]),
+    unitScores: entry.team.map(() => [0]),
+  }
+}
+
+function fixedTeamEntryFor(fixedTeam: string): PolicyComparisonFight {
+  const entry = DEFAULT_FIXTURE.fights.find((fight) => fightKey(fight) === fixedTeam)
+  if (!entry) throw new Error(`runTrial: unknown fixed team '${fixedTeam}'`)
+  return entry
+}
 
 function normalizeFallbackRole(raw: string | undefined): 'attacker' | 'staller' | undefined {
   if (raw === 'attacker' || raw === 'staller') return raw
@@ -887,12 +952,16 @@ export async function runTrial(
   const gaShare = inputs.gaShare ?? DEFAULT_GA_SHARE
   const buildSetsFn = deps.buildSets ?? buildUnitSets
 
+  const fixedEntry = inputs.fixedTeam ? fixedTeamEntryFor(inputs.fixedTeam) : null
+
   const startTime = deps.now()
   const tsBudgetSeconds = Math.max(0, cap - inputs.cReserve)
   const tsDeadline = startTime + tsBudgetSeconds
 
-  // Set building (charged to TS budget)
-  const built = buildSetsFn(data, inputs.trainers, inputs.species, 3, { maxUtility })
+  // Set building (charged to TS budget). A fixed team skips the builder.
+  const built = fixedEntry
+    ? buildFixedTeamSets(fixedEntry, inputs)
+    : buildSetsFn(data, inputs.trainers, inputs.species, 3, { maxUtility })
   const setBuildEnd = deps.now()
   const setBuildSeconds = setBuildEnd - startTime
 
@@ -921,6 +990,13 @@ export async function runTrial(
     24,
   )
   const topAssembly = top24[0]!
+
+  // The fixture entry supplies the lead; the party slots and genome slots are
+  // party indices into the entry's order, so `bestLeadForFight` must not
+  // re-rank them.
+  if (fixedEntry) {
+    topAssembly.leads = inputs.trainers.map(() => fixedEntry.lead)
+  }
 
   // Phase 0: 8 games per fight with role, depth 1, depth 2 on the top assembly
   const phase0Start = deps.now()
@@ -955,9 +1031,12 @@ export async function runTrial(
       topAssembly.roles[trainer]!,
     )
     const handTagged = handTaggedGenome(topSetups[f]!)
+    // Depth 1 only serves Phase 1, which a fixed-team run skips.
     const players: { kind: TrialPlayerKind; config: TrialPlayerConfig }[] = [
       { kind: 'role', config: { kind: 'role', genome: handTagged } },
-      { kind: 'depth1', config: { kind: 'expectimax', options: DEFAULT_EXPECTIMAX, lead } },
+      ...(fixedEntry
+        ? []
+        : [{ kind: 'depth1' as const, config: { kind: 'expectimax' as const, options: DEFAULT_EXPECTIMAX, lead } }]),
       { kind: 'depth2', config: { kind: 'expectimax', options: DEPTH2_OPTIONS, lead } },
     ]
     for (const p of players) {
@@ -1003,68 +1082,79 @@ export async function runTrial(
   const phase0End = deps.now()
   const phase0Seconds = phase0End - phase0Start
 
-  // Phase split: 30 / 60 / 10 of remaining TS budget
+  // Phase split of the remaining TS budget: 30 / 60 / 10 normally, and
+  // 0 / 90 / 10 for a fixed-team run whose Phase 1 has nothing to halve.
   const remainingAfterPhase0 = Math.max(0, tsDeadline - phase0End)
-  const phase1Budget = 0.3 * remainingAfterPhase0
-  const phase2Budget = 0.6 * remainingAfterPhase0
+  const phase1Budget = (fixedEntry ? 0 : 0.3) * remainingAfterPhase0
+  const phase2Budget = (fixedEntry ? 0.9 : 0.6) * remainingAfterPhase0
   const phase3Budget = 0.1 * remainingAfterPhase0
 
   // -------------------------------------------------------------------------
-  // Phase 1 (30%): shared sets at depth 1 (24 -> 6 -> 1)
+  // Phase 1 (30%, or 0% for a fixed team): shared sets at depth 1 (24 -> 6 -> 1)
   // -------------------------------------------------------------------------
   const phase1Start = deps.now()
   const phase1EndTarget = phase1Start + phase1Budget
-  const phase1Round1End = phase1Start + phase1Budget / 2
 
-  const phase1SeedCounts = new Map<AssemblyCandidate, number[]>()
-  const phase1Fights = inputs.trainers.map((trainer, f) => ({
-    trainer,
-    meanSeconds: phase0Costs[trainer]!.depth1.meanSeconds,
-    maxSeconds: phase0Costs[trainer]!.depth1.maxSeconds,
-    makeJob: (cand: AssemblyCandidate, seed: number): TrialGameJob => ({
-      fight: buildFightObject(
-        trainer,
-        inputs.kind,
-        cand.leads[f]!,
-        cand.sets,
-        cand.itemsPerFight[f]!,
-        cand.roles[trainer]!,
-      ),
-      player: {
-        kind: 'expectimax',
-        options: DEFAULT_EXPECTIMAX,
-        lead: cand.leads[f]!,
-      },
-      seed,
-    }),
-  }))
+  let winningAssembly: AssemblyCandidate
+  let phase1Passes: [number, number]
+  if (fixedEntry) {
+    // Exactly one assembly and no depth-1 games: there is nothing to halve.
+    winningAssembly = topAssembly
+    phase1Passes = [0, 0]
+  } else {
+    const phase1Round1End = phase1Start + phase1Budget / 2
 
-  const p1Round1 = await runHalvingRound({
-    candidates: top24,
-    roundEnd: phase1Round1End,
-    workers,
-    fights: phase1Fights,
-    seedCounts: phase1SeedCounts,
-    keepCount: 6,
-    now: deps.now,
-    evaluate: deps.evaluate,
-  })
-  const p1Round1Survivors =
-    p1Round1.survivors.length > 0
-      ? p1Round1.survivors.map((s) => s.item)
-      : top24.slice(0, 6)
+    const phase1SeedCounts = new Map<AssemblyCandidate, number[]>()
+    const phase1Fights = inputs.trainers.map((trainer, f) => ({
+      trainer,
+      meanSeconds: phase0Costs[trainer]!.depth1.meanSeconds,
+      maxSeconds: phase0Costs[trainer]!.depth1.maxSeconds,
+      makeJob: (cand: AssemblyCandidate, seed: number): TrialGameJob => ({
+        fight: buildFightObject(
+          trainer,
+          inputs.kind,
+          cand.leads[f]!,
+          cand.sets,
+          cand.itemsPerFight[f]!,
+          cand.roles[trainer]!,
+        ),
+        player: {
+          kind: 'expectimax',
+          options: DEFAULT_EXPECTIMAX,
+          lead: cand.leads[f]!,
+        },
+        seed,
+      }),
+    }))
 
-  const p1Round2 = await runHalvingRound({
-    candidates: p1Round1Survivors,
-    roundEnd: phase1EndTarget,
-    workers,
-    fights: phase1Fights,
-    seedCounts: phase1SeedCounts,
-    keepCount: 1,
-    now: deps.now,
-    evaluate: deps.evaluate,
-  })
-  const winningAssembly = p1Round2.survivors[0]?.item ?? p1Round1Survivors[0] ?? topAssembly
+    const p1Round1 = await runHalvingRound({
+      candidates: top24,
+      roundEnd: phase1Round1End,
+      workers,
+      fights: phase1Fights,
+      seedCounts: phase1SeedCounts,
+      keepCount: 6,
+      now: deps.now,
+      evaluate: deps.evaluate,
+    })
+    const p1Round1Survivors =
+      p1Round1.survivors.length > 0
+        ? p1Round1.survivors.map((s) => s.item)
+        : top24.slice(0, 6)
+
+    const p1Round2 = await runHalvingRound({
+      candidates: p1Round1Survivors,
+      roundEnd: phase1EndTarget,
+      workers,
+      fights: phase1Fights,
+      seedCounts: phase1SeedCounts,
+      keepCount: 1,
+      now: deps.now,
+      evaluate: deps.evaluate,
+    })
+    winningAssembly = p1Round2.survivors[0]?.item ?? p1Round1Survivors[0] ?? topAssembly
+    phase1Passes = [p1Round1.passesPlanned, p1Round2.passesPlanned]
+  }
 
   const phase1End = deps.now()
   const phase1Seconds = phase1End - phase1Start
@@ -1213,10 +1303,23 @@ export async function runTrial(
       const laneStart = deps.now()
       const roleMean = phase0Costs[trainer]!.role.meanSeconds
       const laneWorkerSeconds = fightShare * gaWorkers
-      const generations =
-        roleMean > 0
-          ? Math.max(0, Math.min(10, Math.floor((laneWorkerSeconds / roleMean - 92) / 94)))
-          : 10
+      // Plan T4: G = lane worker-seconds / Phase 0 role-policy mean s/game.
+      // A normal run caps at 10; a fixed-team run with no explicit cap is
+      // sized from the budget. `gaMaxGenerations` overrides either.
+      const uncappedFixed = Boolean(fixedEntry) && inputs.gaMaxGenerations === undefined
+      const generationCap = inputs.gaMaxGenerations ?? (fixedEntry ? Infinity : 10)
+      let generations: number
+      if (roleMean > 0) {
+        const affordable = Math.max(
+          0,
+          Math.floor((laneWorkerSeconds / roleMean - 92) / 94),
+        )
+        generations = uncappedFixed ? affordable : Math.max(0, Math.min(generationCap, affordable))
+      } else {
+        // No measurement to size from: generation 0 only for an uncapped
+        // fixed-team run, otherwise the old 10 capped by any explicit flag.
+        generations = uncappedFixed ? 0 : Math.min(generationCap, 10)
+      }
 
       const space = gaSpaceFor(setup)
       const handTagged = handTaggedGenome(setup)
@@ -1354,6 +1457,7 @@ export async function runTrial(
       gaShare,
     },
     sets: winningAssembly.sets,
+    userAuthoredSets: Boolean(fixedEntry),
     roles: winningAssembly.roles,
     fights: finalFights,
     phase0Costs,
@@ -1364,8 +1468,11 @@ export async function runTrial(
       phase1Seconds,
       phase2Seconds,
       phase3Seconds,
+      phase1BudgetSeconds: phase1Budget,
+      phase2BudgetSeconds: phase2Budget,
+      phase3BudgetSeconds: phase3Budget,
       totalSeconds: phase3End - startTime,
-      phase1Passes: [p1Round1.passesPlanned, p1Round2.passesPlanned],
+      phase1Passes,
     },
   }
 }

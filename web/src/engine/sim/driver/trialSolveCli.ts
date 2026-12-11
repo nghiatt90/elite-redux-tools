@@ -2,7 +2,8 @@
 //
 //   node trialSolveCli.mjs --trainers TRAINER_A,TRAINER_B --species S1,S2,S3,S4,S5,S6 \
 //     --kind attack|stall --outdir DIR --c-reserve SECONDS [--cap 5400] [--workers 8] \
-//     [--seed 1] [--max-utility 1] [--ga-share 0.5]
+//     [--seed 1] [--max-utility 1] [--ga-share 0.5] \
+//     [--fixed-team TRAINER_GLACIA-stall] [--ga-max-generations N]
 
 import * as fs from 'node:fs'
 import { realpathSync } from 'node:fs'
@@ -20,7 +21,7 @@ import {
 } from './trialSolve'
 
 const USAGE =
-  'Usage: trialSolveCli --trainers T1,T2 --species S1,S2,S3,S4,S5,S6 --kind attack|stall --outdir DIR --c-reserve SEC [--cap 5400] [--workers 8] [--seed 1] [--max-utility 1] [--ga-share 0.5]'
+  'Usage: trialSolveCli --trainers T1,T2 --species S1,S2,S3,S4,S5,S6 --kind attack|stall --outdir DIR --c-reserve SEC [--cap 5400] [--workers 8] [--seed 1] [--max-utility 1] [--ga-share 0.5] [--fixed-team KEY] [--ga-max-generations N]'
 
 function parseNumberFlag(raw: string, flag: string): number {
   if (raw.trim() === '') throw new Error(`${USAGE}\nInvalid ${flag}: "${raw}"`)
@@ -64,6 +65,8 @@ export function parseTrialArgs(argv: readonly string[]): TrialInputs & { outdir:
     'seed',
     'max-utility',
     'ga-share',
+    'fixed-team',
+    'ga-max-generations',
   ])
   for (const key of flags.keys()) {
     if (!allowedFlags.has(key)) {
@@ -124,6 +127,20 @@ export function parseTrialArgs(argv: readonly string[]): TrialInputs & { outdir:
     throw new Error(`${USAGE}\n--ga-share must be in [0, 1]`)
   }
 
+  const fixedTeam = flags.get('fixed-team')
+  if (fixedTeam !== undefined && fixedTeam.trim() === '') {
+    throw new Error(`${USAGE}\nInvalid --fixed-team: "${fixedTeam}"`)
+  }
+
+  // Absent means "use the runner's default cap": 10 for a normal run, none for
+  // a fixed-team run. Do not default it here.
+  const gaMaxGenerations = flags.has('ga-max-generations')
+    ? parseNumberFlag(flags.get('ga-max-generations')!, '--ga-max-generations')
+    : undefined
+  if (gaMaxGenerations !== undefined && (!Number.isInteger(gaMaxGenerations) || gaMaxGenerations < 0)) {
+    throw new Error(`${USAGE}\n--ga-max-generations must be an integer >= 0`)
+  }
+
   return {
     trainers,
     species,
@@ -135,6 +152,8 @@ export function parseTrialArgs(argv: readonly string[]): TrialInputs & { outdir:
     seed,
     maxUtility,
     gaShare,
+    ...(fixedTeam !== undefined ? { fixedTeam } : {}),
+    ...(gaMaxGenerations !== undefined ? { gaMaxGenerations } : {}),
   }
 }
 
