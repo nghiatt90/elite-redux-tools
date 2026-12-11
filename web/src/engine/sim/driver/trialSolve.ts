@@ -126,6 +126,7 @@ export interface TrialFightResult {
     gaGames: number
   }
   phase3Timings: {
+    /** This fight's share of the pooled Phase 3 wall-clock time. */
     seconds: number
     gaGames: number
     depth2Games: number
@@ -854,6 +855,23 @@ function makeExtraGaSeed(handTagged: Genome): Genome {
   }
 }
 
+/**
+ * Scores one spec's foe table for a fight. The foe lead (index 0) really does
+ * start under the field the fight's opening sets up, so it keeps the
+ * battle-start pass; later foes switch in after that field is gone, so they
+ * are scored without it.
+ */
+export function scoreFoeTableForEntryField(
+  data: SimDataBundle,
+  trainer: string,
+  spec: PlayerMonSpec,
+): FoeMatchupEntry[] {
+  const lead = scoreFoesForSpec(data, trainer, spec)
+  if (lead.length === 0) return lead
+  const rest = scoreFoesForSpec(data, trainer, spec, { skipBattleStartPass: true })
+  return [lead[0]!, ...rest.slice(1)]
+}
+
 // ---------------------------------------------------------------------------
 // Main runner
 // ---------------------------------------------------------------------------
@@ -888,7 +906,7 @@ export async function runTrial(
       // `set.item` is always null: the item lives in `itemsPerFight`, and the
       // same set uses a different item in each fight.
       const item = built.itemsPerFight[s]![setIdx]![f]!
-      cached = scoreFoesForSpec(data, inputs.trainers[f]!, { ...set, item })
+      cached = scoreFoeTableForEntryField(data, inputs.trainers[f]!, { ...set, item })
       foeTableCache.set(key, cached)
     }
     return cached

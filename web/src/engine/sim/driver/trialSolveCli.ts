@@ -138,42 +138,93 @@ export function parseTrialArgs(argv: readonly string[]): TrialInputs & { outdir:
   }
 }
 
-async function main(): Promise<void> {
-  const { outdir, ...inputs } = parseTrialArgs(process.argv.slice(2))
-  const dataDir = process.env.ER_DATA_DIR ?? resolve(process.cwd(), 'data/v2.65beta')
-  const data = loadSimData({ dataDir })
+/** The slice of a Node worker the trial pool needs, so a test can supply a
+ * fake without spawning a thread. */
+export interface TrialWorker {
+  on(event: 'message', listener: (message: { id: number; result: TrialGameResult }) => void): unknown
+  on(event: 'error', listener: (err: Error) => void): unknown
+  on(event: 'exit', listener: (code: number) => void): unknown
+  off(event: 'message', listener: (message: { id: number; result: TrialGameResult }) => void): unknown
+  off(event: 'error', listener: (err: Error) => void): unknown
+  off(event: 'exit', listener: (code: number) => void): unknown
+  postMessage(message: { id: number; job: TrialGameJob }): void
+  terminate?(): Promise<unknown> | unknown
+}
 
-  const workerPath = new URL('./trialWorker.mjs', import.meta.url)
+export interface TrialWorkerPool {
+  evaluate(jobs: TrialGameJob[]): Promise<TrialGameResult[]>
+  acquire(): Promise<TrialWorker>
+  release(worker: TrialWorker): void
+  terminate(): Promise<void>
+}
+
+/**
+ * Builds a fixed-size pool over `workerCount` workers. A worker that exits is
+ * dropped from the free list, so the next `acquire` never hands out a dead
+ * worker; a job already running on it rejects, and once every worker is dead
+ * `acquire` rejects rather than waiting forever.
+ */
+export function createTrialWorkerPool(
+  workerCount: number,
+  createWorker: () => TrialWorker,
+): TrialWorkerPool {
+  const live = new Set<TrialWorker>()
+  const idle: TrialWorker[] = []
+  const waiting: { resolve: () => void; reject: (err: Error) => void }[] = []
   // A worker that exits without emitting 'error' would otherwise leave every
   // job posted to it pending forever. Track the reject handler of every job a
   // worker owns so its 'exit' can fail them all.
-  const pendingByWorker = new Map<Worker, Set<(err: Error) => void>>()
-
-  const workers = Array.from({ length: inputs.workers! }, () => {
-    const worker = new Worker(workerPath)
-    worker.on('exit', (code) => {
-      const pending = pendingByWorker.get(worker)
-      if (!pending || pending.size === 0) return
-      const err = new Error(
-        `Trial worker exited (code ${code}) with ${pending.size} job(s) still pending`,
-      )
-      for (const reject of [...pending]) reject(err)
-      pending.clear()
-      pendingByWorker.delete(worker)
-    })
-    return worker
-  })
-  const idle = [...workers]
-  const waiting: Array<() => void> = []
+  const pendingByWorker = new Map<TrialWorker, Set<(err: Error) => void>>()
   let nextId = 0
 
-  const acquire = async (): Promise<Worker> => {
-    while (idle.length === 0) await new Promise<void>((r) => waiting.push(r))
-    return idle.pop()!
+  const rejectWaiters = (err: Error): void => {
+    while (waiting.length > 0) waiting.shift()!.reject(err)
   }
-  const release = (w: Worker): void => {
-    idle.push(w)
-    waiting.shift()?.()
+
+  const workers = Array.from({ length: workerCount }, () => {
+    const worker = createWorker()
+    worker.on('exit', (code) => {
+      const pending = pendingByWorker.get(worker)
+      if (pending && pending.size > 0) {
+        const err = new Error(
+          `Trial worker exited (code ${code}) with ${pending.size} job(s) still pending`,
+        )
+        for (const reject of [...pending]) reject(err)
+        pending.clear()
+        pendingByWorker.delete(worker)
+      }
+      // Drop a dead worker from the free list so it is never handed the next
+      // job. A worker that emitted 'error' and was released back to `idle`
+      // lands here too.
+      const idleIndex = idle.indexOf(worker)
+      if (idleIndex >= 0) idle.splice(idleIndex, 1)
+      live.delete(worker)
+      if (live.size === 0) rejectWaiters(new Error('Trial worker pool has no live workers'))
+    })
+    live.add(worker)
+    idle.push(worker)
+    return worker
+  })
+
+  const acquire = async (): Promise<TrialWorker> => {
+    for (;;) {
+      if (idle.length > 0) {
+        const worker = idle.pop()!
+        if (live.has(worker)) return worker
+        continue
+      }
+      if (live.size === 0) throw new Error('Trial worker pool has no live workers')
+      await new Promise<void>((resolve, reject) => waiting.push({ resolve, reject }))
+    }
+  }
+
+  const release = (worker: TrialWorker): void => {
+    if (!live.has(worker)) {
+      if (live.size === 0) rejectWaiters(new Error('Trial worker pool has no live workers'))
+      return
+    }
+    idle.push(worker)
+    waiting.shift()?.resolve()
   }
 
   const evaluate = (jobs: TrialGameJob[]): Promise<TrialGameResult[]> =>
@@ -220,15 +271,30 @@ async function main(): Promise<void> {
       }),
     )
 
+  const terminate = async (): Promise<void> => {
+    for (const worker of workers) await worker.terminate?.()
+  }
+
+  return { evaluate, acquire, release, terminate }
+}
+
+async function main(): Promise<void> {
+  const { outdir, ...inputs } = parseTrialArgs(process.argv.slice(2))
+  const dataDir = process.env.ER_DATA_DIR ?? resolve(process.cwd(), 'data/v2.65beta')
+  const data = loadSimData({ dataDir })
+
+  const workerPath = new URL('./trialWorker.mjs', import.meta.url)
+  const pool = createTrialWorkerPool(inputs.workers!, () => new Worker(workerPath))
+
   try {
     const result = await runTrial(data, inputs, {
-      evaluate,
+      evaluate: pool.evaluate,
       now: () => performance.now() / 1000,
     })
     writeTrialOutput(result, outdir, fs)
     console.log(outdir)
   } finally {
-    for (const w of workers) await w.terminate()
+    await pool.terminate()
   }
 }
 

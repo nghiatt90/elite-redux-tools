@@ -9,8 +9,10 @@ import type { PlayerMonSpec } from './driver/buildParty'
 import { DEFAULT_EXPECTIMAX } from './driver/expectimax'
 import { loadSimData } from './driver/loadSimData'
 import { gameSeed, type PolicyComparisonFixture } from './driver/policyComparison'
+import type { Genome } from './driver/roleGa'
 import * as setBuilderModule from './driver/setBuilder'
 import type { BuildUnitSetsResult } from './driver/setBuilder'
+import { DEFAULT_TEAM_GENES } from './driver/teamLayer'
 import {
   chooseFinalist,
   roleTagsFor,
@@ -590,28 +592,33 @@ describe('tre: trial runner core', () => {
     }
   })
 
-  it('(1) ranks a mid-pass round on the first m completed passes, not who finished last', async () => {
-    const ROUND_END = 30
+  it('(1) ranks a mid-pass round on the first m completed passes, not total wins', async () => {
+    const ROUND_END = 4
     let clock = 0
-    const gamesByCandidate = new Map<number, number>()
+    let plays = 0
 
     const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
-      const results = jobs.map((job) => {
-        const candidate = Number(job.fight.trainer.replace('CANDIDATE_', ''))
-        gamesByCandidate.set(candidate, (gamesByCandidate.get(candidate) ?? 0) + 1)
-        // Candidate 3 wins every game; candidates 0 and 1 lose every game.
-        const won = candidate === 3
-        return { won, remainingFoeHp: won ? 0 : 1, fitness: won ? 2 : 0.5, seconds: 1 }
+      return jobs.map(() => {
+        const play = plays++
+        // Play 0: candidate 0 loses pass 0. Play 1: candidate 1 wins pass 0.
+        // Play 2: candidate 0 wins pass 1, after which the clock hits the round
+        // end, so candidate 1 never starts pass 1.
+        let won = true
+        let remainingFoeHp = 0
+        if (play === 0) {
+          won = false
+          remainingFoeHp = 1
+        } else if (play === 1) {
+          remainingFoeHp = 1
+        }
+        clock += 1
+        if (play === 2) clock = ROUND_END
+        return { won, remainingFoeHp, fitness: won ? 2 : 0.5, seconds: 1 }
       })
-      clock += Math.max(...results.map((r) => r.seconds))
-      // Candidate 1 is the last to finish pass 1; the clock then hits the round
-      // end, so candidate 2 never starts pass 1.
-      if (gamesByCandidate.get(1) === 2) clock = ROUND_END
-      return results
     }
 
     const round = await runHalvingRound({
-      candidates: [0, 1, 2, 3, 4, 5],
+      candidates: [0, 1],
       roundEnd: ROUND_END,
       workers: 1,
       fights: [
@@ -627,46 +634,76 @@ describe('tre: trial runner core', () => {
         },
       ],
       seedCounts: new Map<number, number[]>(),
-      keepCount: 6,
+      keepCount: 2,
       now: () => clock,
       evaluate,
     })
 
-    // Candidates 0 and 1 completed two passes, everyone else one, so m = 1.
-    // On pass 0 candidate 3 won and 0-1 lost, so candidate 3 ranks first.
-    expect(round.ranked[0]!.item).toBe(3)
-    expect(round.ranked[0]!.passesCompleted).toBe(1)
-
-    // Negative: the old "most completed passes" rule would have put candidate 0
-    // (two passes, zero wins) or candidate 1 first.
-    const oldLeader = round.ranked.find((r) => r.item === 0)!
-    expect(oldLeader.passesCompleted).toBe(2)
-    expect(round.ranked[0]!.item).not.toBe(0)
-    expect(round.ranked[0]!.item).not.toBe(1)
+    const cand0 = round.ranked.find((r) => r.item === 0)!
+    const cand1 = round.ranked.find((r) => r.item === 1)!
+    // Candidate 0 played two passes but won only the second one; candidate 1
+    // completed one pass and won it. Both have one total win.
+    expect(cand0.passesCompleted).toBe(2)
+    expect(cand1.passesCompleted).toBe(1)
+    expect(cand0.wins).toBe(1)
+    expect(cand1.wins).toBe(1)
+    // m = 1, so the round is decided on pass 0: candidate 1 won it, candidate 0
+    // lost it. Ranking on total wins instead would tie them and let the mean HP
+    // tie-break put candidate 0 first.
+    expect(round.ranked[0]!.item).toBe(1)
   })
 
-  it('(2) pools Phase 3 so depth 2 plays, and never starts a job with too little time left', async () => {
-    const FIGHTS = 5
-    const POOLED_TARGET = 200
-    const DEPTH2_MAX = 60
+  it('(2) pools Phase 3: every GA game runs before depth 2, and a cheaper job still runs after a dearer one is skipped', async () => {
+    const GA_MAX = 1
+    const DEAR_DEPTH2 = 60
+    const CHEAP_DEPTH2 = 10
+    const PHASE3_TARGET = 110 // 80s of GA games leave 30s
     let clock = 0
-    const submissions: { start: number; maxSeconds: number }[] = []
+    const submissions: {
+      trainer: string
+      kind: 'ga' | 'depth2'
+      start: number
+      maxSeconds: number
+    }[] = []
 
-    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
-      const maxSeconds = Math.max(
-        ...jobs.map((job) => (job.player.kind === 'role' ? 1 : DEPTH2_MAX)),
-      )
-      submissions.push({ start: clock, maxSeconds })
-      clock += maxSeconds
-      return jobs.map(() => ({ won: true, remainingFoeHp: 0, fitness: 2, seconds: maxSeconds }))
+    const kindAndMax = (job: TrialGameJob): { kind: 'ga' | 'depth2'; maxSeconds: number } => {
+      if (job.player.kind === 'role') return { kind: 'ga', maxSeconds: GA_MAX }
+      return {
+        kind: 'depth2',
+        maxSeconds: job.fight.trainer === 'TRAINER_FAKE_0' ? DEAR_DEPTH2 : CHEAP_DEPTH2,
+      }
     }
 
-    const plans: Phase3FightPlan[] = Array.from({ length: FIGHTS }, (_, f) => ({
+    const evaluate = async (jobs: TrialGameJob[]): Promise<TrialGameResult[]> => {
+      return jobs.map((job) => {
+        const { kind, maxSeconds } = kindAndMax(job)
+        submissions.push({ trainer: job.fight.trainer, kind, start: clock, maxSeconds })
+        clock += maxSeconds
+        return { won: true, remainingFoeHp: 0, fitness: 2, seconds: maxSeconds }
+      })
+    }
+
+    const genome: Genome = {
+      members: [],
+      lead: 0,
+      purposeOrder: [...DEFAULT_TEAM_GENES.purposeOrder],
+      purposeFlags: { ...DEFAULT_TEAM_GENES.purposeFlags },
+      switchInSafety: DEFAULT_TEAM_GENES.switchInSafety,
+      otherMoveKoRisk: DEFAULT_TEAM_GENES.otherMoveKoRisk,
+    }
+
+    const plans: Phase3FightPlan[] = [0, 1].map((f) => ({
       trainer: `TRAINER_FAKE_${f}`,
       sets: [],
       items: [],
       tags: [],
-      ga: null,
+      ga: {
+        genome,
+        generationsRun: 1,
+        gamesPlayed: 1,
+        phase2Record: { wins: 0, games: 0 },
+        record: { wins: 0, games: 0 },
+      },
       depth2: {
         lead: 0,
         preserveSlot: null,
@@ -675,34 +712,43 @@ describe('tre: trial runner core', () => {
         round2Record: { wins: 0, games: 0 },
         record: { wins: 0, games: 0 },
       },
-      roleMaxSeconds: 1,
-      depth2MaxSeconds: DEPTH2_MAX,
+      roleMaxSeconds: GA_MAX,
+      depth2MaxSeconds: f === 0 ? DEAR_DEPTH2 : CHEAP_DEPTH2,
     }))
-
-    // A per-fight share (40s) is below a depth-2 game; the pooled phase (200s)
-    // is above it. This is what the old per-fight split got wrong.
-    expect(POOLED_TARGET / FIGHTS).toBeLessThan(DEPTH2_MAX)
-    expect(POOLED_TARGET).toBeGreaterThan(DEPTH2_MAX)
 
     const result = await runPooledPhase3({
       kind: 'stall',
       fights: plans,
       workers: 1,
-      phase3EndTarget: POOLED_TARGET,
+      phase3EndTarget: PHASE3_TARGET,
       now: () => clock,
       evaluate,
     })
 
-    // Games start at 0, 60 and 120. The next would start at 180 with 20s left,
-    // below its 60s max, so it is skipped along with the rest.
-    expect(submissions.length).toBe(3)
-    for (const s of submissions) {
-      expect(POOLED_TARGET - s.start).toBeGreaterThanOrEqual(s.maxSeconds)
-    }
-    expect(submissions.some((s) => s.start === 180)).toBe(false)
+    const gaSubs = submissions.filter((s) => s.kind === 'ga')
+    const depth2Subs = submissions.filter((s) => s.kind === 'depth2')
 
-    expect(result.records.map((r) => r.depth2.games)).toEqual([1, 1, 1, 0, 0])
-    expect(result.secondsByFight).toEqual([60, 60, 60, 0, 0])
+    // All 40 games of both GA finalists fill the first 80s, before any depth-2
+    // game is even considered.
+    expect(gaSubs.length).toBe(80)
+    expect(submissions.slice(0, gaSubs.length).every((s) => s.kind === 'ga')).toBe(true)
+    expect(submissions.findIndex((s) => s.kind === 'depth2')).toBe(gaSubs.length)
+
+    // With 30s left, the dear fight's 60s depth-2 game is skipped, but the
+    // cheap fight's 10s game at the same n still runs: the scan continues past
+    // the skipped job. A `break` there would stop the whole phase.
+    expect(depth2Subs.length).toBe(3)
+    expect(depth2Subs.some((s) => s.trainer === 'TRAINER_FAKE_0')).toBe(false)
+    expect(depth2Subs.map((s) => s.trainer)).toEqual([
+      'TRAINER_FAKE_1',
+      'TRAINER_FAKE_1',
+      'TRAINER_FAKE_1',
+    ])
+    expect(depth2Subs.map((s) => s.start)).toEqual([80, 90, 100])
+
+    expect(result.records.map((r) => r.depth2.games)).toEqual([0, 3])
+    expect(result.records.map((r) => r.ga!.games)).toEqual([40, 40])
+    expect(result.secondsByFight).toEqual([40, 70])
   })
 
   it('(3) chooseFinalist gates the 0.20 rate clause on 20 games each', () => {

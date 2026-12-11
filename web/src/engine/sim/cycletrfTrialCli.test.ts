@@ -13,8 +13,12 @@ import {
   type PolicyFightSetup,
 } from './driver/policyComparison'
 import { decodeGenome, handTaggedGenome } from './driver/roleGa'
-import { playTrialGame, type TrialGameJob } from './driver/trialSolve'
-import { parseTrialArgs } from './driver/trialSolveCli'
+import { playTrialGame, type TrialGameJob, type TrialGameResult } from './driver/trialSolve'
+import {
+  createTrialWorkerPool,
+  parseTrialArgs,
+  type TrialWorker,
+} from './driver/trialSolveCli'
 
 const REPO = resolve(import.meta.dirname, '../../../../')
 const fixture = JSON.parse(
@@ -22,6 +26,59 @@ const fixture = JSON.parse(
 ) as PolicyComparisonFixture
 const data = loadSimData()
 const FIGHT4 = fixture.fights[4]!
+
+type FakeListener = (arg: unknown) => void
+
+/** A worker the pool can drive without a thread. `autoReply` answers every
+ * posted job with a won result. */
+class FakeWorker implements TrialWorker {
+  private readonly listeners = new Map<string, Set<FakeListener>>()
+  private readonly autoReply: boolean
+
+  constructor(options: { autoReply?: boolean } = {}) {
+    this.autoReply = options.autoReply ?? false
+  }
+
+  on(event: 'message', listener: (message: { id: number; result: TrialGameResult }) => void): void
+  on(event: 'error', listener: (err: Error) => void): void
+  on(event: 'exit', listener: (code: number) => void): void
+  on(event: string, listener: (arg: never) => void): void {
+    const set = this.listeners.get(event) ?? new Set<FakeListener>()
+    set.add(listener as FakeListener)
+    this.listeners.set(event, set)
+  }
+
+  off(event: 'message', listener: (message: { id: number; result: TrialGameResult }) => void): void
+  off(event: 'error', listener: (err: Error) => void): void
+  off(event: 'exit', listener: (code: number) => void): void
+  off(event: string, listener: (arg: never) => void): void {
+    this.listeners.get(event)?.delete(listener as FakeListener)
+  }
+
+  postMessage(message: { id: number; job: TrialGameJob }): void {
+    if (!this.autoReply) return
+    this.emit('message', {
+      id: message.id,
+      result: { won: true, remainingFoeHp: 0, fitness: 2, seconds: 1 },
+    })
+  }
+
+  terminate(): Promise<void> {
+    return Promise.resolve()
+  }
+
+  emit(event: 'message' | 'error' | 'exit', arg: unknown): void {
+    for (const listener of [...(this.listeners.get(event) ?? [])]) listener(arg)
+  }
+}
+
+function anyJob(): TrialGameJob {
+  return {
+    fight: FIGHT4,
+    player: { kind: 'expectimax', options: DEFAULT_EXPECTIMAX, lead: FIGHT4.lead },
+    seed: 1,
+  }
+}
 
 describe('cycletrf: trial runner CLI and playTrialGame', () => {
   it('(a) parseTrialArgs parses full flags, applies defaults, and rejects missing/bad flags', () => {
@@ -177,5 +234,46 @@ describe('cycletrf: trial runner CLI and playTrialGame', () => {
     expect(setSpy).toHaveBeenCalledTimes(1)
     expect(getSpy).toHaveBeenCalledTimes(3)
     expect(cache.get(JSON.stringify(FIGHT4))).toBe(cachedSetup)
+  })
+
+  it('(e) a worker that exits while idle fails the next job instead of hanging', async () => {
+    const fakes: FakeWorker[] = []
+    const pool = createTrialWorkerPool(1, () => {
+      const fake = new FakeWorker()
+      fakes.push(fake)
+      return fake
+    })
+
+    // The worker dies with nothing running: it must leave the free list rather
+    // than be handed the next job, which would never be answered.
+    fakes[0]!.emit('exit', 0)
+    await expect(pool.evaluate([anyJob()])).rejects.toThrow(/no live workers/)
+  })
+
+  it('(f) acquire rejects once every worker is dead', async () => {
+    const fakes: FakeWorker[] = []
+    const pool = createTrialWorkerPool(2, () => {
+      const fake = new FakeWorker()
+      fakes.push(fake)
+      return fake
+    })
+
+    fakes[0]!.emit('exit', 0)
+    fakes[1]!.emit('exit', 1)
+    await expect(pool.acquire()).rejects.toThrow(/no live workers/)
+  })
+
+  it('(g) a live worker still answers jobs after another worker dies', async () => {
+    const fakes: FakeWorker[] = []
+    const pool = createTrialWorkerPool(2, () => {
+      const fake = new FakeWorker({ autoReply: true })
+      fakes.push(fake)
+      return fake
+    })
+
+    // One idle worker exits; the other keeps serving.
+    fakes[0]!.emit('exit', 0)
+    const results = await pool.evaluate([anyJob(), anyJob()])
+    expect(results.map((r) => r.won)).toEqual([true, true])
   })
 })
