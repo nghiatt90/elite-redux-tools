@@ -434,6 +434,62 @@ export function scoreUnitWithTable(
   return { unitScore, items, itemIndices }
 }
 
+/** One scored utility-swap candidate: the set after swapping `replacedMove` for the
+ * utility move, scored against the table its boost/weather modifier produces. */
+export interface UtilitySwapCandidate {
+  moves: string[]
+  table: FoeMatchupEntry[][][]
+  unitScore: number
+  items: string[]
+  itemIndices: number[]
+  replacedMove: string
+}
+
+/**
+ * Picks the best utility swap among `candidates`, in caller order. A higher
+ * `unitScore` wins. On an equal score the candidate whose replaced move loses less
+ * on the unboosted `baseTable` wins, so the move with the larger unboosted drop-one
+ * loss stays in the set. A candidate must still strictly beat `activeUnitScore` to
+ * count as a swap at all; ties with the active set fall back to the active set.
+ * Exposed so a test can exercise the tie-break on a hand-built table.
+ */
+export function chooseUtilitySwap(
+  baseTable: readonly (readonly (readonly FoeMatchupEntry[])[])[],
+  movesBeforeSwap: readonly string[],
+  activeUnitScore: number,
+  candidates: readonly UtilitySwapCandidate[],
+): UtilitySwapCandidate | null {
+  const baseSetScore = scoreUnitWithTable(baseTable, movesBeforeSwap).unitScore
+  const lossOf = (replacedMove: string): number => {
+    const without = movesBeforeSwap.filter((m) => m !== replacedMove)
+    return baseSetScore - scoreUnitWithTable(baseTable, without).unitScore
+  }
+
+  let best: UtilitySwapCandidate | null = null
+  let bestLoss = Infinity
+  for (const candidate of candidates) {
+    if (!best) {
+      // A swap must improve on the active set; an equal score is not a swap.
+      if (candidate.unitScore > activeUnitScore) {
+        best = candidate
+        bestLoss = lossOf(candidate.replacedMove)
+      }
+      continue
+    }
+    if (candidate.unitScore > best.unitScore) {
+      best = candidate
+      bestLoss = lossOf(candidate.replacedMove)
+    } else if (candidate.unitScore === best.unitScore) {
+      const loss = lossOf(candidate.replacedMove)
+      if (loss < bestLoss) {
+        best = candidate
+        bestLoss = loss
+      }
+    }
+  }
+  return best
+}
+
 function modifierKey(mod: TableModifier): string {
   const boosts = [...mod.statBoosts.entries()].sort((a, b) => a[0] - b[0]).map(([k, v]) => `${k}:${v}`).join(',')
   return `${mod.weatherBit ?? 'none'}|${boosts}`
@@ -549,9 +605,7 @@ function buildBestVariantForSpecies(
     // Step 5.2: Utility swap, up to maxUtility times. Weather (with its speed gate)
     // and self-boost are tried on the same budget.
     for (let uStep = 0; uStep < maxUtility; uStep++) {
-      let bestSwapMoves: string[] | null = null
-      let bestSwapTable = activeTable
-      let bestSwapScored = scored
+      const candidates: UtilitySwapCandidate[] = []
 
       for (const u of utilityPool) {
         if (moves.includes(u)) continue
@@ -585,18 +639,26 @@ function buildBestVariantForSpecies(
               continue
             }
           }
-          if (candidateScored.unitScore > bestSwapScored.unitScore) {
-            bestSwapMoves = candidateMovesList
-            bestSwapTable = modTable
-            bestSwapScored = candidateScored
-          }
+          candidates.push({
+            moves: candidateMovesList,
+            table: modTable,
+            unitScore: candidateScored.unitScore,
+            items: candidateScored.items,
+            itemIndices: candidateScored.itemIndices,
+            replacedMove: moves[slot]!,
+          })
         }
       }
 
-      if (bestSwapMoves) {
-        moves = bestSwapMoves
-        activeTable = bestSwapTable
-        scored = bestSwapScored
+      const bestSwap = chooseUtilitySwap(baseTable, moves, scored.unitScore, candidates)
+      if (bestSwap) {
+        moves = bestSwap.moves
+        activeTable = bestSwap.table
+        scored = {
+          unitScore: bestSwap.unitScore,
+          items: bestSwap.items,
+          itemIndices: bestSwap.itemIndices,
+        }
       } else {
         break
       }

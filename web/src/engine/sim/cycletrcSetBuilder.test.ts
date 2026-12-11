@@ -10,6 +10,7 @@ import { RECOVERY_EFFECTS } from './driver/rolePolicy'
 import {
   anyWeatherSpeedGain,
   buildUnitSets,
+  chooseUtilitySwap,
   fightTableScore,
   oneFoeTableScore,
   passesWeatherGate,
@@ -17,6 +18,7 @@ import {
   scoreUnitWithTable,
   specFightSession,
   type FoeMatchupEntry,
+  type UtilitySwapCandidate,
 } from './driver/setBuilder'
 import { EV_TEMPLATES, ITEM_POOL } from './driver/solver'
 
@@ -297,6 +299,124 @@ describe('trc: matchup table and shared-set builder (ungated)', () => {
         [sniperBaseline],
       ),
     ).toBe(false)
+  })
+
+  // The utility-swap tie-break on a hand-built table. Table shape is
+  // [fight][item][foe]; one fight and one foe keep the arithmetic
+  // hand-checkable, and no session or 5-fight build runs.
+  const foe = (moves: Record<string, { minPct: number; maxPct: number }>): FoeMatchupEntry => ({
+    outspeeds: false,
+    moves,
+  })
+  // `scoreUnitWithTable` scans every `ITEM_POOL` slot, so repeat the same foe
+  // for each item; the best item is then whichever comes first.
+  const tableOf = (entry: FoeMatchupEntry): FoeMatchupEntry[][][] => [
+    ITEM_POOL.map(() => [entry]),
+  ]
+
+  /** Unboosted baseline: B's drop-one loss is 0.1 and C's is 0.0. */
+  const tiedSwapBaseTable = tableOf(
+    foe({
+      MOVE_A: { minPct: 40, maxPct: 40 },
+      MOVE_B: { minPct: 60, maxPct: 60 },
+      MOVE_C: { minPct: 50, maxPct: 50 },
+      MOVE_D: { minPct: 30, maxPct: 30 },
+    }),
+  )
+  const tiedSwapMoves = ['MOVE_A', 'MOVE_B', 'MOVE_C', 'MOVE_D']
+  const tiedSwapActiveScore = scoreUnitWithTable(tiedSwapBaseTable, tiedSwapMoves).unitScore
+  const tiedSwapLoss = (move: string): number =>
+    tiedSwapActiveScore -
+    scoreUnitWithTable(
+      tiedSwapBaseTable,
+      tiedSwapMoves.filter((m) => m !== move),
+    ).unitScore
+
+  const swapCandidate = (
+    boostedTable: FoeMatchupEntry[][][],
+    moves: string[],
+    replacedMove: string,
+  ): UtilitySwapCandidate => ({
+    moves,
+    table: boostedTable,
+    ...scoreUnitWithTable(boostedTable, moves),
+    replacedMove,
+  })
+
+  it('(4) a tied self-boost swap evicts the move with the smaller unboosted drop-one loss', () => {
+    // Baseline B is worth more than C, so evicting B loses more.
+    expect(tiedSwapLoss('MOVE_B')).toBeGreaterThan(tiedSwapLoss('MOVE_C'))
+
+    // Boosted table: A alone caps both swaps at min 80 / max 80, so replacing
+    // B and replacing C score the same (10.8). The scores cannot break the tie.
+    const boostedTable = tableOf(
+      foe({
+        MOVE_A: { minPct: 80, maxPct: 80 },
+        MOVE_B: { minPct: 70, maxPct: 70 },
+        MOVE_C: { minPct: 70, maxPct: 70 },
+        MOVE_D: { minPct: 20, maxPct: 20 },
+      }),
+    )
+    // Earlier slot first: the B-replacement is tried before the C-replacement.
+    const replaceB = swapCandidate(
+      boostedTable,
+      ['MOVE_A', 'MOVE_BOOST', 'MOVE_C', 'MOVE_D'],
+      'MOVE_B',
+    )
+    const replaceC = swapCandidate(
+      boostedTable,
+      ['MOVE_A', 'MOVE_B', 'MOVE_BOOST', 'MOVE_D'],
+      'MOVE_C',
+    )
+    expect(replaceB.unitScore).toBeCloseTo(replaceC.unitScore, 10)
+
+    const chosen = chooseUtilitySwap(tiedSwapBaseTable, tiedSwapMoves, tiedSwapActiveScore, [
+      replaceB,
+      replaceC,
+    ])
+    expect(chosen).not.toBeNull()
+    // The strict-`>` parent kept replaceB and evicted B; the tie-break keeps the
+    // larger unboosted loss and evicts C instead.
+    expect(chosen!.replacedMove).toBe('MOVE_C')
+    expect(chosen!.moves).toEqual(['MOVE_A', 'MOVE_B', 'MOVE_BOOST', 'MOVE_D'])
+    expect(chosen!.moves).toContain('MOVE_B')
+  })
+
+  it('(5) with unequal swap scores the higher score wins despite a larger unboosted loss', () => {
+    // Baseline unchanged: replacing B loses more than replacing C.
+    expect(tiedSwapLoss('MOVE_B')).toBeGreaterThan(tiedSwapLoss('MOVE_C'))
+
+    // Boosted table makes the B-replacement clearly better (C at 80) than the
+    // C-replacement (B at 20): 10.8 against 10.5.
+    const boostedTable = tableOf(
+      foe({
+        MOVE_A: { minPct: 50, maxPct: 50 },
+        MOVE_B: { minPct: 20, maxPct: 20 },
+        MOVE_C: { minPct: 80, maxPct: 80 },
+        MOVE_D: { minPct: 10, maxPct: 10 },
+      }),
+    )
+    const replaceB = swapCandidate(
+      boostedTable,
+      ['MOVE_A', 'MOVE_BOOST', 'MOVE_C', 'MOVE_D'],
+      'MOVE_B',
+    )
+    const replaceC = swapCandidate(
+      boostedTable,
+      ['MOVE_A', 'MOVE_B', 'MOVE_BOOST', 'MOVE_D'],
+      'MOVE_C',
+    )
+    expect(replaceB.unitScore).toBeGreaterThan(replaceC.unitScore)
+
+    const activeScore = 10.0
+    expect(replaceC.unitScore).toBeGreaterThan(activeScore)
+    const chosen = chooseUtilitySwap(tiedSwapBaseTable, tiedSwapMoves, activeScore, [
+      replaceB,
+      replaceC,
+    ])
+    expect(chosen).not.toBeNull()
+    // A loss-first comparison would pick replaceC; the higher score must win.
+    expect(chosen!.replacedMove).toBe('MOVE_B')
   })
 })
 
