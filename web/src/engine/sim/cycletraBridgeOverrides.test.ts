@@ -7,7 +7,9 @@ import { baseSpeciesLookup, bridgeOverridesFromEnv, cPartyOrder, createCBridgeGa
 import { DEFAULT_EXPECTIMAX, createHeuristicPlayerReplacement } from './driver/expectimax'
 import { loadSimData } from './driver/loadSimData'
 import { buildFightSetup, type PolicyComparisonFixture } from './driver/policyComparison'
+import { handTaggedGenome } from './driver/roleGa'
 import { createSession } from './driver/session'
+import { DEPTH2_OPTIONS } from './driver/trialSolve'
 import { createRandomSource } from './rng'
 
 const REPO = resolve(import.meta.dirname, '../../../../')
@@ -173,5 +175,49 @@ describe('bridgeOverridesFromEnv', () => {
 
     const zeroWeight = createHeuristicPlayerReplacement(data, setup.fightSpec.inverseBattle, baselineSlot, 0)
     expect(zeroWeight(newSession().state, 0)).toBe(noPreserve(newSession().state, 0))
+  })
+
+  it('(o) rejects a numeric preserveSlot given without a preserveWeight', () => {
+    expect(() => bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"preserveSlot":3}' })).toThrow(/preserveSlot/)
+    // null is still a valid "no preserve" on its own.
+    expect(bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"preserveSlot":null}' }).expectimax).toEqual({
+      ...DEFAULT_EXPECTIMAX,
+      preserveSlot: null,
+    })
+    // Weight 0 is an explicit "no preserve" and is accepted alongside a slot.
+    expect(
+      bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"preserveSlot":3,"preserveWeight":0}' }).expectimax,
+    ).toEqual({ ...DEFAULT_EXPECTIMAX, preserveSlot: 3, preserveWeight: 0 })
+  })
+
+  it('(p) rejects a negative preserveWeight or switchMargin', () => {
+    expect(() => bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"preserveWeight":-1}' })).toThrow(/preserveWeight/)
+    expect(() =>
+      bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"preserveSlot":3,"preserveWeight":-0.5}' }),
+    ).toThrow(/preserveWeight/)
+    expect(() => bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: '{"switchMargin":-0.01}' })).toThrow(/switchMargin/)
+  })
+
+  it('(q) the start reply echoes null for ga and role', () => {
+    const setup = buildFightSetup(data, fight4)
+    const genome = handTaggedGenome(setup)
+    const prevExp = process.env.CBRIDGE_EXPECTIMAX
+    try {
+      process.env.CBRIDGE_EXPECTIMAX = '{"depth":2}'
+      const role = createCBridgeGame({ data, fight: fight4, config: 'role', seed: 1, baseSpecies })
+      expect(role.expectimax).toBeNull()
+      const ga = createCBridgeGame({ data, fight: fight4, config: 'ga', genome, seed: 1, baseSpecies })
+      expect(ga.expectimax).toBeNull()
+    } finally {
+      if (prevExp === undefined) delete process.env.CBRIDGE_EXPECTIMAX
+      else process.env.CBRIDGE_EXPECTIMAX = prevExp
+    }
+  })
+
+  it('(r) the trial runner depth-2 options pass validation', () => {
+    // runTrial's d2Configs always sends both keys (trialSolve.ts:1212-1220).
+    const options = { ...DEPTH2_OPTIONS, preserveSlot: 3, preserveWeight: 1 }
+    const out = bridgeOverridesFromEnv({ CBRIDGE_EXPECTIMAX: JSON.stringify(options) })
+    expect(out.expectimax).toEqual(options)
   })
 })

@@ -146,7 +146,7 @@ describe('trb: preserve one party member in the expectimax player', () => {
     const originalHp = s.state.sides[0].party[preserveSlot]!.hp
     expect(originalHp).toBeGreaterThan(0)
 
-    const preserveReplacer = createHeuristicPlayerReplacement(data, false, preserveSlot)
+    const preserveReplacer = createHeuristicPlayerReplacement(data, false, preserveSlot, 1)
     const pickedWithOthers = preserveReplacer(s.state, 0)
     expect(pickedWithOthers).not.toBe(preserveSlot)
     expect(pickedWithOthers).not.toBe(PARTY_SIZE)

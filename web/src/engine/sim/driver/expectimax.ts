@@ -1572,13 +1572,13 @@ export function chooseExpectimaxAction(
  * that score the candidate switch-ins.
  * In doubles, battlerId specifies which active battler is fainting (0 or 2); getMostSuitableMonToSwitchInto
  * automatically excludes the partner's current slot and planned switch-in.
- * `preserveSlot` is only held back when `preserveWeight` is positive: weight 0 means no preserve,
- * matching `preserveScore` (expectimax.ts:188). */
+ * `preserveSlot` is only held back when `preserveWeight` is positive: the default weight is 0,
+ * so a slot alone means no preserve here, matching `preserveScore` (expectimax.ts:188). */
 export function createHeuristicPlayerReplacement(
   data: SimDataBundle,
   inverseBattle = false,
   preserveSlot?: number | null,
-  preserveWeight = 1,
+  preserveWeight = 0,
 ): (state: BattleState, battlerId?: number) => number {
   return (state, battlerId = 0) => {
     const deps = aiDamageDepsFor(data, state, inverseBattle)

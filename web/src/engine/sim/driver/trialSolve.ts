@@ -184,7 +184,7 @@ const WILSON_Z = 1.96
 const WIN_RATE_ADVANTAGE_THRESHOLD = 0.2
 const MIN_FINALIST_GAMES = 20
 
-const DEPTH2_OPTIONS: ExpectimaxOptions = {
+export const DEPTH2_OPTIONS: ExpectimaxOptions = {
   ...DEFAULT_EXPECTIMAX,
   depth: 2,
   samples: 3,

@@ -145,9 +145,10 @@ export interface CTurnAnswer {
 
 export interface CBridgeGame {
   config: CBridgeConfig
-  /** The effective expectimax options this run plays (defaults + CBRIDGE_EXPECTIMAX).
-   * The server echoes them in its start reply so the run log shows them. */
-  expectimax: ExpectimaxOptions
+  /** The effective expectimax options this run plays (defaults + CBRIDGE_EXPECTIMAX),
+   * or null for a config that does not play expectimax. The server echoes this in
+   * its start reply so the run log shows the options only when they matter. */
+  expectimax: ExpectimaxOptions | null
   /** Fixture slot of the lead (the genome's lead for 'ga'). */
   lead: number
   /** cOrder[c] = fixture slot of C party slot c. */
@@ -216,8 +217,8 @@ function validateExpectimaxOverrides(parsed: Record<string, unknown>): void {
         break
       case 'switchMargin':
       case 'preserveWeight':
-        if (typeof value !== 'number' || !Number.isFinite(value)) {
-          invalidExpectimaxOverride(key, value, 'a finite number')
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+          invalidExpectimaxOverride(key, value, 'a finite number >= 0')
         }
         break
       case 'statusTerms':
@@ -236,6 +237,13 @@ function validateExpectimaxOverrides(parsed: Record<string, unknown>): void {
       default:
         invalidExpectimaxOverride(key, value, 'a known ExpectimaxOptions key')
     }
+  }
+  // A numeric preserveSlot alone turns on the forced-replacement exclusion but
+  // not the leaf term, because the replacement's preserveWeight would default
+  // to 0 while preserveScore treats an undefined weight as off. Require the
+  // weight whenever a slot is named; `preserveSlot: null` stays valid alone.
+  if (typeof parsed.preserveSlot === 'number' && parsed.preserveWeight === undefined) {
+    invalidExpectimaxOverride('preserveSlot', parsed.preserveSlot, 'used together with preserveWeight (or null)')
   }
 }
 
@@ -340,5 +348,8 @@ export function createCBridgeGame(options: {
     return toC(replacementFn(session.state, 0))
   }
 
-  return { config, expectimax: overrides.expectimax, lead, cOrder, turn, replace, lastSession: () => live }
+  // 'ga' and 'role' ignore the expectimax options, so echo null rather than
+  // options that were never played.
+  const echoedExpectimax = config === 'expectimax' ? overrides.expectimax : null
+  return { config, expectimax: echoedExpectimax, lead, cOrder, turn, replace, lastSession: () => live }
 }

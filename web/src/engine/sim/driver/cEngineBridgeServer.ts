@@ -7,7 +7,8 @@
 //
 // Requests:
 //   {"type":"start","fight":0,"config":"ga"|"role"|"expectimax","seed":N}
-//       -> {"lead":L,"cOrder":[...],"team":[species in C order],"expectimax":{effective options}}
+//       -> {"lead":L,"cOrder":[...],"team":[species in C order],"expectimax":{effective options}|null}
+//          (options only for config "expectimax")
 //   {"type":"turn","turn":T,"tenure":K,"snap":{...}}
 //       -> CTurnAnswer + "unmapped":[fields first seen this game]
 //   {"type":"replace","snap":{...}} -> {"slot":S,"unmapped":[...]}
