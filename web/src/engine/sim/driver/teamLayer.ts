@@ -1187,9 +1187,14 @@ function ruleSacrifice(
   session: BattleSession,
   view: PredictionView,
   genes: TeamGenes,
+  sacrificedFoeIndices: ReadonlySet<number>,
 ): { choice: PlayerChoice; counterSlot: number } | null {
   const theirHp = theirActiveHp(session)
   if (theirHp <= 0) return null
+
+  // One sacrifice per foe party member: a foe that switches out and back in stays guarded.
+  const theirSlot = session.state.battlers[1]?.partyIndex ?? -1
+  if (sacrificedFoeIndices.has(theirSlot)) return null
 
   const predictedMoveIds = view.predictedMoveId ? [view.predictedMoveId] : []
   const goodUnsafeCounters: BenchScore[] = []
@@ -1198,6 +1203,8 @@ function ruleSacrifice(
     const score = scoreBench(session, slot, predictedMoveIds, genes.switchInSafety)
     if (!score) continue
     if (isGoodCounter(session, slot, score, theirHp, view.predictedAction)) {
+      // A sacrifice counter must survive the predicted move or move first.
+      if (score.incomingFraction >= 1 && !score.outspeeds) continue
       const safe = acceptableSwitchIn(session, slot, predictedMoveIds, genes)
       if (safe !== null) {
         // A good counter can enter safely: sacrifice does not fire (counter handles it).
@@ -1923,6 +1930,10 @@ export function createTeamLayer(config: {
   // clear it (the identity check in `replacement`).
   let pendingSacrifice: PendingSacrifice | null = null
 
+  // Foe party indices a sacrifice has already been paid against. A party index
+  // survives mega evolution, so it guards the same foe across a form change.
+  const sacrificedFoeIndices = new Set<number>()
+
   // The PP loop's stall tracker, updated on EVERY policy call before the
   // purpose loop (whichever purpose fires), as decision 14's stop rule needs.
   let ppLoopStallCount = 0
@@ -1953,6 +1964,16 @@ export function createTeamLayer(config: {
       if (ppLoopStallCount >= PP_LOOP_STALL_LIMIT) ppLoopStopped = true
     }
     ppLoopPrevious = current
+  }
+
+  // Drops a guarded foe index once that foe has fainted; a foe that switched
+  // out and back in alive stays guarded. Runs on the live session only.
+  const pruneSacrificedFoes = (session: BattleSession): void => {
+    const party = session.state.sides[1].party
+    for (const index of sacrificedFoeIndices) {
+      const foe = party[index]
+      if (!foe || foe.speciesId === null || foe.hp <= 0) sacrificedFoeIndices.delete(index)
+    }
   }
 
   // Clears the remembered counter at the start of every `policy` call when the
@@ -1988,6 +2009,7 @@ export function createTeamLayer(config: {
       if (choice === null) return
       const active = session.state.battlers[0]
       if (!active) return
+      sacrificedFoeIndices.add(session.state.battlers[1]?.partyIndex ?? -1)
       const switches = choice.switchTo !== undefined
       pendingSacrifice = {
         counterSlot,
@@ -2010,6 +2032,7 @@ export function createTeamLayer(config: {
   ): PlayerChoice | null => {
     lastSession = session
     observePpLoopStall(session, turn)
+    pruneSacrificedFoes(session)
     resetPendingSacrifice(session, turn)
     const active = session.state.battlers[0]
     if (!active || active.mon.hp <= 0) return null
@@ -2034,7 +2057,7 @@ export function createTeamLayer(config: {
             choice = rulePreserve(session, view, genes)
             break
           case 'sacrifice': {
-            const fired = ruleSacrifice(session, view, genes)
+            const fired = ruleSacrifice(session, view, genes, sacrificedFoeIndices)
             choice = fired?.choice ?? null
             sacrificeCounterSlot = fired?.counterSlot ?? null
             break
