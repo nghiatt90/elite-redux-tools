@@ -374,10 +374,19 @@ describe('cyclerpa: one sacrifice per foe, and a sacrifice counter must survive 
     expect(fired(trace)).toBe(true)
     expect(choice).toBeDefined()
 
+    const genes = decodeGenome(DRAKE_ATTACK).genes
+    const mrMime = scoreBench(s, 3, ['MOVE_DRAGON_ASCENT'], genes.switchInSafety)!
+    expect(mrMime.incomingFraction).toBeCloseTo(3.391, 2)
+    expect(mrMime.outspeeds).toBe(false)
+
     patchMon(s.state, 0, 5, { hp: 0 })
     patchMon(s.state, 1, 5, { hp: 254 })
     const sent = layer.replacement(s.state, 0)
-    expect(sent).toBe(4)
+    // Mr Mime (slot 3) was the designated counter before the per-candidate check; the AI would use
+    // Dragon Ascent on it (does not survive, does not outspeed). Starmie-Mega (slot 2) still
+    // outspeeds its own predicted move (Draconic Fangs), so it is designated instead.
+    expect(sent).not.toBe(3)
+    expect(sent).toBe(2)
   })
 
   it('still sacrifices for a counter that survives (Drake, Kingdra alive)', () => {
