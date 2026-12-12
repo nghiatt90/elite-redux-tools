@@ -350,6 +350,32 @@ function predictedMoveIds(predictions: AiPrediction[]): string[] {
   return ids
 }
 
+/** The AI's predicted move ids against a specific bench candidate. The AI
+ * chooses its move FOR ITS TARGET, so the prediction has to be made with the
+ * candidate standing in at battler 0 (`stateWithReserve`). `predictAi` clones
+ * the session it is handed, so neither the real state nor its RNG moves.
+ *
+ * gAbsentBattlerFlags can hold bit 0 when this runs -- in DOUBLES only:
+ * battleFormat.ts:342/346 marks a lead that starts fainted absent, and
+ * switchIn.ts:324 marks a battler that fainted with no reserve, while
+ * hasNoMonsToSwitch is FALSE outside BATTLE_TYPE_DOUBLE (:3611) so singles
+ * never sets it. The candidate IS the live battler 0 in this copy, so the
+ * stale bit must not survive into the AI's target scan (IsBattlerAlive,
+ * battle_util.c:6685-6694). Cleared on the copy only. A missing reserve
+ * returns no predicted moves, like the loop that skips it. */
+function predictedAgainstCandidate(session: BattleSession, state: BattleState, slot: number): string[] {
+  const reserve = state.sides[0].party[slot]
+  if (!reserve || reserve.speciesId === null) return []
+  const substituted = stateWithReserve(state, 0, reserve, slot)
+  const candidateState: BattleState =
+    (substituted.absentBattlerFlags & (1 << 0)) === 0
+      ? substituted
+      : { ...substituted, absentBattlerFlags: substituted.absentBattlerFlags & ~(1 << 0) }
+  return predictedMoveIds(
+    predictAi({ ...session, state: candidateState }, SAMPLE_COUNT, PREDICTION_SEED),
+  )
+}
+
 /** One bench candidate's matchup numbers. The incoming fraction is of the
  * candidate's CURRENT HP; the offense fraction is of their active mon's current
  * HP. */
@@ -1217,6 +1243,9 @@ function ruleSacrifice(
         // A good counter can enter safely: sacrifice does not fire (counter handles it).
         return null
       }
+      // The free entry faces the move the AI picks against the counter, not the active mon's predicted move.
+      const own = scoreBench(session, slot, predictedAgainstCandidate(session, session.state, slot), genes.switchInSafety)
+      if (!own || (own.incomingFraction >= 1 && !own.outspeeds)) continue
       goodUnsafeCounters.push(score)
     }
   }
@@ -2165,23 +2194,8 @@ export function createTeamLayer(config: {
       if (!reserve || reserve.speciesId === null) continue
       // The AI chooses its move FOR ITS TARGET, so the prediction has to be
       // made with the candidate standing in at battler 0 (decision 14: "a
-      // fresh 3-sample prediction against each candidate"). `predictAi` clones
-      // the session it is handed, so neither the real state nor its RNG moves.
-      const substituted = stateWithReserve(state, 0, reserve, slot)
-      // gAbsentBattlerFlags can hold bit 0 when this runs -- in DOUBLES only:
-      // battleFormat.ts:342/346 marks a lead that starts fainted absent, and
-      // switchIn.ts:324 marks a battler that fainted with no reserve, while
-      // hasNoMonsToSwitch is FALSE outside BATTLE_TYPE_DOUBLE (:3611) so
-      // singles never sets it. The candidate IS the live battler 0 in this
-      // copy, so the stale bit must not survive into the AI's target scan
-      // (IsBattlerAlive, battle_util.c:6685-6694). Cleared on the copy only.
-      const candidateState: BattleState =
-        (substituted.absentBattlerFlags & (1 << 0)) === 0
-          ? substituted
-          : { ...substituted, absentBattlerFlags: substituted.absentBattlerFlags & ~(1 << 0) }
-      const predicted = predictedMoveIds(
-        predictAi({ ...session, state: candidateState }, SAMPLE_COUNT, PREDICTION_SEED),
-      )
+      // fresh 3-sample prediction against each candidate").
+      const predicted = predictedAgainstCandidate(session, state, slot)
       const scored = scoreBench(probe, slot, predicted, genes.switchInSafety)
       if (scored) candidates.push(scored)
     }

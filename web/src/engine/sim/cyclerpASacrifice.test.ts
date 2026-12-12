@@ -365,6 +365,21 @@ describe('cyclerpa: one sacrifice per foe, and a sacrifice counter must survive 
     expect(fired(trace)).toBe(false)
   })
 
+  it('Drake: the sacrifice counter must survive the move the AI would use on it', () => {
+    const s = buildPosition(attackFight('TRAINER_DRAKE', DRAKE_ATTACK, DRAKE_ITEMS), {
+      ourLead: 5, ourHp: { 5: 50 }, foeActiveSlot: 5, foeHp: { 0: 0, 5: 282 }, megaFoe: true,
+    })
+    const layer = makeLayer(DRAKE_ATTACK)
+    const { choice, trace } = callPolicy(layer, s, 2)
+    expect(fired(trace)).toBe(true)
+    expect(choice).toBeDefined()
+
+    patchMon(s.state, 0, 5, { hp: 0 })
+    patchMon(s.state, 1, 5, { hp: 254 })
+    const sent = layer.replacement(s.state, 0)
+    expect(sent).toBe(4)
+  })
+
   it('still sacrifices for a counter that survives (Drake, Kingdra alive)', () => {
     const fight = attackFight('TRAINER_DRAKE', DRAKE_ATTACK, DRAKE_ITEMS)
     const layer = makeLayer(DRAKE_ATTACK)
