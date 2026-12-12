@@ -108,8 +108,8 @@ line in `pipeline/.upstream/eliteredux-source/src/battle_script_commands.c` (`--
 | `move-effect` | 888 | 880 | 2 | 2 | 0 | 6 |
 | `secondary-effect` | 314 | 303 | 11 | 11 | 0 | 0 |
 | `legacy-script` | 600 | 464 | 10 | 130 | 0 | 6 |
-| `effect-less` | 143 | 68 | 75 | 75 | 0 | 0 |
-| **total** | **1945** | **1715** | **98** | **218** | **0** | **12** |
+| `effect-less` | 143 | 69 | 74 | 74 | 0 | 0 |
+| **total** | **1945** | **1716** | **97** | **217** | **0** | **12** |
 
 Unported includes registered-but-untested. C/script locations cited: 378.
 
@@ -200,7 +200,7 @@ One line per unit. Move count is the number of distinct moves carrying the unit 
 15, collapsed past that); trainer counts are **elite-tier only** -- the number of trainers whose elite party
 has at least one of the group's moves (first 8 ids listed). Trainer ids are sorted.
 
-- `<effect-less>` (registered, untested): 75 moves (first 15): `MOVE_ACCELEROCK`, `MOVE_ASTEROID_DOWNFALL`, `MOVE_ASTRAL_BARRAGE`, `MOVE_BLAST_BURN`, `MOVE_BLOOD_MOON`, `MOVE_CLAY_DART`, `MOVE_CORROSIVE_GAS`, `MOVE_DAZZLING_GLEAM`, `MOVE_DIAMOND_ARROW`, `MOVE_DISARMING_VOICE`, `MOVE_DRAKE_MISSILE`, `MOVE_DYNAMAX_CANNON`, `MOVE_ETERNABEAM`, `MOVE_FALSE_SURRENDER`, `MOVE_FISSURE`; 397 elite-tier trainers (first 8): `BRENDAN_MUDKIP_METEOR_FALLS`, `BRENDAN_TORCHIC_METEOR_FALLS`, `BRENDAN_TREECKO_METEOR_FALLS`, `MAY_MUDKIP_METEOR_FALLS`, `MAY_TORCHIC_METEOR_FALLS`, `MAY_TREECKO_METEOR_FALLS`, `TRAINER_ABIGAIL_1`, `TRAINER_ACE_TRAINER_MIKE`
+- `<effect-less>` (registered, untested): 74 moves (first 15): `MOVE_ACCELEROCK`, `MOVE_ASTEROID_DOWNFALL`, `MOVE_ASTRAL_BARRAGE`, `MOVE_BLAST_BURN`, `MOVE_BLOOD_MOON`, `MOVE_CLAY_DART`, `MOVE_CORROSIVE_GAS`, `MOVE_DAZZLING_GLEAM`, `MOVE_DIAMOND_ARROW`, `MOVE_DISARMING_VOICE`, `MOVE_DRAKE_MISSILE`, `MOVE_DYNAMAX_CANNON`, `MOVE_ETERNABEAM`, `MOVE_FALSE_SURRENDER`, `MOVE_FISSURE`; 396 elite-tier trainers (first 8): `BRENDAN_MUDKIP_METEOR_FALLS`, `BRENDAN_TORCHIC_METEOR_FALLS`, `BRENDAN_TREECKO_METEOR_FALLS`, `MAY_MUDKIP_METEOR_FALLS`, `MAY_TORCHIC_METEOR_FALLS`, `MAY_TREECKO_METEOR_FALLS`, `TRAINER_ABIGAIL_1`, `TRAINER_ACE_TRAINER_MIKE`
 
 ## Allowlisted Pairs
 

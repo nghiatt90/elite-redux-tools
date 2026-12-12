@@ -128,8 +128,12 @@ const DISTINCT_SCRIPTS = 322
  * MOVE_OMINOUS_WIND through `calculateMoveDamage` and asserts their inline x1.5/x2
  * damage, so those two effect-less pairs leave unported and registered-but-untested.
  * (MOVE_TERROR_CHARGE was already test-backed.)
+ *
+ * Cycle rpa: 218 -> 217. `cyclerpASacrifice.test.ts` names MOVE_PSYSTRIKE in the
+ * Steven-stall T2 position it drives through `layer.policy`, so that effect-less pair
+ * is now test-backed.
  */
-export const UNPORTED_PAIR_COUNT = 218
+export const UNPORTED_PAIR_COUNT = 217
 
 /**
  * Pinned today -- this number should only go DOWN. Cycle 151b rework 2: 124 -> 1315. The
@@ -184,8 +188,12 @@ export const UNPORTED_PAIR_COUNT = 218
  * Cycle tfd: 100 -> 98 (the same two pairs also leave unported, 220 -> 218).
  * `cycleInlineAttackDamage.test.ts` names MOVE_TERROR_LOCKS and MOVE_OMINOUS_WIND in
  * qualifying `calculateMoveDamage` blocks, so those effect-less pairs are now ported.
+ *
+ * Cycle rpa: 98 -> 97 (the same pair also leaves unported, 218 -> 217).
+ * `cyclerpASacrifice.test.ts` names MOVE_PSYSTRIKE in the Steven-stall T2 position it
+ * drives through `layer.policy`, so that effect-less pair is now test-backed.
  */
-export const REGISTERED_UNTESTED_PAIR_COUNT = 98
+export const REGISTERED_UNTESTED_PAIR_COUNT = 97
 
 /** Pinned today at 0 -- this number should only go DOWN. */
 export const UNCLASSIFIED_PAIR_COUNT = 0
