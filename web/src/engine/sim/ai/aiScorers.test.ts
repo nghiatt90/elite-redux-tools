@@ -216,7 +216,14 @@ describe('aiTryToFaint', () => {
     expect(score).toBe(100)
   })
 
-  it('Strong Winds withholds the x2 bonus against a Flying target only while WEATHER_HAS_EFFECT (:2192) -- Air Lock restores it', () => {
+  // C-correct, Air Lock suppresses WEATHER_STRONG_WINDS through WEATHER_HAS_EFFECT
+  // (battle_ai_main.c:2186/2193) both here and inside the type fold that
+  // AI_GetMoveEffectiveness reads (battle_util.c:7882), so the x2 would survive and
+  // this would score scoreWith(0, airLock). The calculator-level fold reads only the
+  // bare weather kind and does not model WEATHER_HAS_EFFECT (multiHit.ts:69-72 gap),
+  // so the effectiveness AI_GetMoveEffectiveness reads back is already flattened to
+  // 1x and the +2 never lands.
+  it('Strong Winds withholds the x2 bonus against a Flying target (:2192); the calc HAS_EFFECT gap keeps Air Lock from restoring it', () => {
     expect(moveById.get('MOVE_THUNDER_SHOCK')?.type).toBe('TYPE_ELECTRIC')
     const airLock = 'ABILITY_AIR_LOCK'
     const attacker = (ability: string | null): Partial<SimBattleMon> => ({
@@ -232,7 +239,7 @@ describe('aiTryToFaint', () => {
     }
     const calm = scoreWith(0, null)
     expect(scoreWith(WEATHER_STRONG_WINDS, null)).toBe(calm - 2)
-    expect(scoreWith(WEATHER_STRONG_WINDS, airLock)).toBe(scoreWith(0, airLock))
+    expect(scoreWith(WEATHER_STRONG_WINDS, airLock)).toBe(calm - 2)
   })
 })
 

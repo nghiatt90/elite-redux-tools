@@ -1001,6 +1001,7 @@ function resolveTypeEffectiveness(scenario: DamageCalcScenario, moveType: string
     ignoreTypeImmunity,
     scenario.inverseTypeChart,
     typeModifierInputs,
+    field.weather === 'STRONG_WINDS',
   )
   // The post-fold Ground/grounded override (battle_util.c:7973-7977) -- same check
   // calcTypeEffectiveness's own isGrounded param applies, done manually here since

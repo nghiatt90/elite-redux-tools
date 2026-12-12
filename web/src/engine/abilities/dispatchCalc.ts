@@ -426,6 +426,7 @@ function resolveTypeEffectivenessComponent(
   defenderForcedGrounded: boolean,
   superEffectiveVsType: string | null,
   ignoreTypeImmunity: boolean,
+  strongWindsActive: boolean,
 ): number {
   let modifier = baseModifier
   let abilityModified = false
@@ -461,8 +462,12 @@ function resolveTypeEffectivenessComponent(
   // first, since the C's own switch returns immediately on a matching case.
   // ignoreTypeImmunity (Dragon Rage, bypassing Fairy's chart immunity to
   // Dragon) only fires when this component is otherwise flatly 0.
-  if (superEffectiveVsType !== null && defType === superEffectiveVsType) return uq(2.0)
-  if (ignoreTypeImmunity && modifier === 0) modifier = uq(1.0)
+  if (superEffectiveVsType !== null && defType === superEffectiveVsType) modifier = uq(2.0)
+  else if (ignoreTypeImmunity && modifier === 0) modifier = uq(1.0)
+  // battle_util.c:7881-7884 (MulByTypeEffectiveness): under WEATHER_STRONG_WINDS a
+  // Flying defending type's component >= 2.0 becomes 1.0, per type, before the per-type product.
+  // WEATHER_HAS_EFFECT not modelled in the calc, same as every other calc-level weather check, multiHit.ts:69-72.
+  if (strongWindsActive && defType === 'FLYING' && modifier >= uq(2.0)) modifier = uq(1.0)
   return modifier
 }
 
@@ -502,6 +507,7 @@ export function computeTypeEffectivenessWithAbilities(
   // Pokedex's ability-free matchup grid) keeps working unchanged.
   inverseChart: TypeChart = chart,
   typeModifierInputs: TypeModifierInputs = { isInverseRoomActive: false, isInverseBattleFlagSet: false, attackerHasMiracleEye: false, defenderHasMiracleEye: false },
+  strongWindsActive: boolean = false,
 ): TypeEffectivenessFoldResult {
   const components = defenderTypes.map((defType) =>
     resolveTypeEffectivenessComponent(
@@ -516,6 +522,7 @@ export function computeTypeEffectivenessWithAbilities(
       defenderForcedGrounded,
       superEffectiveVsType,
       ignoreTypeImmunity,
+      strongWindsActive,
     ),
   )
   let modifier = uq(1.0)
