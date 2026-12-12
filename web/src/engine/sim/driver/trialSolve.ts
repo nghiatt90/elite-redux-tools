@@ -284,13 +284,13 @@ export function roleTagsFor(
     const setup = buildFightSetup(data, baseFight)
 
     const tags: RoleTag[] = sets.map((spec, slot) => {
+      const eligible = eligibleRoles(setup, slot)
       const fixtureMember = entry?.team.find((m) => m.species === spec.species)
-      if (!fixtureMember) return { role: 'attacker' }
+      if (!fixtureMember) return { role: eligible[0]! }
 
       const normalised = roleNameFor(fixtureMember.role)
-      const eligible = eligibleRoles(setup, slot)
       if (!eligible.includes(normalised)) {
-        return { role: 'attacker' }
+        return { role: eligible[0]! }
       }
 
       if (normalised === 'leadHazard' || normalised === 'support') {

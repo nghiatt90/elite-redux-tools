@@ -730,9 +730,12 @@ export function eligibleRoles(setup: PolicyFightSetup, slot: number): RoleName[]
   let hasStall = false
   let hasDirectSupport = false
   let hasBatonPass = false
+  let hasDamaging = false
   for (const moveId of moveIds) {
     const move = setup.data.dataContext.move(moveId)
     const effect = move?.effect ?? ''
+    // A move with a missing or null split counts as damaging: unknown data never strips a role.
+    if (move?.split !== 'STATUS') hasDamaging = true
     if (PIVOT_EFFECTS.has(effect)) hasPivot = true
     if (HAZARD_EFFECTS.some((row) => row.effect === effect)) hasHazard = true
     const boostStats = boostStatsOf(session, moveId)
@@ -764,6 +767,10 @@ export function eligibleRoles(setup: PolicyFightSetup, slot: number): RoleName[]
   if (hasSetup) roles.push('setupSweeper')
   if (hasStall) roles.push('staller')
   if (hasSupport) roles.push('support')
+  if (!hasDamaging) {
+    const withoutCombat = roles.filter((role) => role !== 'attacker' && role !== 'setupSweeper')
+    if (withoutCombat.length > 0) return withoutCombat
+  }
   return roles
 }
 
