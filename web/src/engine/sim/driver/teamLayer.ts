@@ -1181,20 +1181,27 @@ export function fodderAbilityTriggers(
  * the active mon ranks lowest, and never the preserve member. With no such slot,
  * the lowest-ranked pool slot is switched in unless the active mon itself ranks
  * lowest, in which case it stays and attacks. The designated counter is returned
- * so the layer can send it in for free after the fodder faints. MODEL CHOICE
+ * so the layer can send it in for free after the fodder faints. A `continuation`
+ * (the mon this sacrifice just switched in, still facing the same foe) is the one
+ * exception to the one-sacrifice-per-foe guard, and it may only return the stay
+ * branch -- a switch it would otherwise take becomes null. MODEL CHOICE
  * (owner, 2026-12-03): fodder is a state, not a role. */
 function ruleSacrifice(
   session: BattleSession,
   view: PredictionView,
   genes: TeamGenes,
   sacrificedFoeIndices: ReadonlySet<number>,
+  continuation: boolean,
 ): { choice: PlayerChoice; counterSlot: number } | null {
   const theirHp = theirActiveHp(session)
   if (theirHp <= 0) return null
 
   // One sacrifice per foe party member: a foe that switches out and back in stays guarded.
+  // A continuation is the one exception: the fodder the sacrifice just switched in is
+  // still active against the same foe, so its stay is the second half of that same
+  // sacrifice, not a new one. It may only stay (see the switch returns below).
   const theirSlot = session.state.battlers[1]?.partyIndex ?? -1
-  if (sacrificedFoeIndices.has(theirSlot)) return null
+  if (sacrificedFoeIndices.has(theirSlot) && !continuation) return null
 
   const predictedMoveIds = view.predictedMoveId ? [view.predictedMoveId] : []
   const goodUnsafeCounters: BenchScore[] = []
@@ -1229,6 +1236,9 @@ function ruleSacrifice(
   for (const slot of byRank) {
     if (slot === preserve) continue
     if (fodderAbilityTriggers(session, slot, view).usable.length > 0) {
+      // A continuation may not switch: the fodder the sacrifice brought in must
+      // stay and finish the job instead of starting a new sacrifice.
+      if (continuation) return null
       const choice = switchChoice(session, slot, view)
       if (!choice) return null
       return { choice, counterSlot: designatedCounter.slot }
@@ -1270,6 +1280,8 @@ function ruleSacrifice(
     return choice ? { choice, counterSlot: designatedCounter.slot } : null
   }
 
+  // A continuation may not switch: staying is the only choice it may return.
+  if (continuation) return null
   const choice = switchChoice(session, lowestPool, view)
   if (!choice) return null
   return { choice, counterSlot: designatedCounter.slot }
@@ -2034,6 +2046,13 @@ export function createTeamLayer(config: {
     observePpLoopStall(session, turn)
     pruneSacrificedFoes(session)
     resetPendingSacrifice(session, turn)
+    // The fodder a sacrifice just switched in, still active against the same foe:
+    // its stay completes that sacrifice rather than being a second one.
+    const pending = pendingSacrifice
+    const continuation =
+      pending !== null &&
+      (session.state.battlers[0]?.partyIndex ?? -1) === pending.sacrificeSlot &&
+      (session.state.battlers[1]?.partyIndex ?? -1) === pending.theirSlot
     const active = session.state.battlers[0]
     if (!active || active.mon.hp <= 0) return null
     // A new battler object means a switch-in: start the memory over.
@@ -2057,7 +2076,7 @@ export function createTeamLayer(config: {
             choice = rulePreserve(session, view, genes)
             break
           case 'sacrifice': {
-            const fired = ruleSacrifice(session, view, genes, sacrificedFoeIndices)
+            const fired = ruleSacrifice(session, view, genes, sacrificedFoeIndices, continuation)
             choice = fired?.choice ?? null
             sacrificeCounterSlot = fired?.counterSlot ?? null
             break

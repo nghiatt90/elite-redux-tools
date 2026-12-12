@@ -105,11 +105,11 @@ line in `pipeline/.upstream/eliteredux-source/src/battle_script_commands.c` (`--
 
 | Unit kind | Defined | Ported | Registered, untested | Unported | Unclassified | Allowlisted |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `move-effect` | 888 | 880 | 2 | 2 | 0 | 6 |
+| `move-effect` | 888 | 882 | 0 | 0 | 0 | 6 |
 | `secondary-effect` | 314 | 303 | 11 | 11 | 0 | 0 |
-| `legacy-script` | 600 | 464 | 10 | 130 | 0 | 6 |
+| `legacy-script` | 600 | 466 | 8 | 128 | 0 | 6 |
 | `effect-less` | 143 | 69 | 74 | 74 | 0 | 0 |
-| **total** | **1945** | **1716** | **97** | **217** | **0** | **12** |
+| **total** | **1945** | **1720** | **93** | **213** | **0** | **12** |
 
 Unported includes registered-but-untested. C/script locations cited: 378.
 
@@ -125,7 +125,7 @@ One line per unit. Move count is the number of distinct moves carrying the unit 
 15, collapsed past that); trainer counts are **elite-tier only** -- the number of trainers whose elite party
 has at least one of the group's moves (first 8 ids listed). Trainer ids are sorted.
 
-- `EFFECT_EERIE_SPELL` (registered, untested): 2 moves: `MOVE_DEPLETION_BEAM`, `MOVE_EERIE_SPELL`; pipeline/.upstream/eliteredux-source/data/battle_scripts_1.s:4796; 7 elite-tier trainers: `TRAINER_ARCHIE`, `TRAINER_DUSTY_1`, `TRAINER_GRUNT_SEAFLOOR_CAVERN_5`, `TRAINER_PRESTON`, `TRAINER_SARAH`, `TRAINER_STEVE_1`, `TRAINER_SYLVIA`
+None.
 
 ## Unported Secondary-Effect Groups
 
@@ -148,7 +148,6 @@ has at least one of the group's moves (first 8 ids listed). Trainer ids are sort
 - `BattleScript_EffectConfuse` (unported): 2 moves: `MOVE_CONFUSE_RAY`, `MOVE_SUPERSONIC`; pipeline/.upstream/eliteredux-source/data/battle_scripts_1.s:4219; 1 elite-tier trainer: `TRAINER_DARIAN`
 - `BattleScript_EffectDefenseUp2` (registered, untested): 2 moves: `MOVE_ACID_ARMOR`, `MOVE_IRON_DEFENSE`; pipeline/.upstream/eliteredux-source/data/battle_scripts_1.s:4244; 17 elite-tier trainers (first 8): `TRAINER_ABIGAIL_4`, `TRAINER_ALICE`, `TRAINER_BRAXTON`, `TRAINER_BROOKE_1`, `TRAINER_BRYAN`, `TRAINER_BRYANT`, `TRAINER_DUSTY_1`, `TRAINER_GABRIELLE_4`
 - `BattleScript_EffectDoodle` (unported): 1 move: `MOVE_DOODLE`; pipeline/.upstream/eliteredux-source/data/battle_scripts_1.s:2284; no elite-tier trainer carries them
-- `BattleScript_EffectEerieSpell` (registered, untested): 2 moves: `MOVE_DEPLETION_BEAM`, `MOVE_EERIE_SPELL`; pipeline/.upstream/eliteredux-source/data/battle_scripts_1.s:4796; 7 elite-tier trainers: `TRAINER_ARCHIE`, `TRAINER_DUSTY_1`, `TRAINER_GRUNT_SEAFLOOR_CAVERN_5`, `TRAINER_PRESTON`, `TRAINER_SARAH`, `TRAINER_STEVE_1`, `TRAINER_SYLVIA`
 - `BattleScript_EffectElectroShot` (unported): 1 move: `MOVE_ELECTRO_SHOT`; pipeline/.upstream/eliteredux-source/data/battle_scripts_1.s:5723; 14 elite-tier trainers (first 8): `TRAINER_ARCHIE`, `TRAINER_CAROLINE`, `TRAINER_DREW`, `TRAINER_HOPE`, `TRAINER_JENNA`, `TRAINER_JUAN_5`, `TRAINER_KATSUP`, `TRAINER_MARTIN`
 - `BattleScript_EffectEndeavor` (unported): 1 move: `MOVE_ENDEAVOR`; pipeline/.upstream/eliteredux-source/data/battle_scripts_1.s:6435; 3 elite-tier trainers: `TRAINER_ANDRES_3`, `TRAINER_GARRET`, `TRAINER_HALEY_4`
 - `BattleScript_EffectEntrainment` (unported): 1 move: `MOVE_ENTRAINMENT`; pipeline/.upstream/eliteredux-source/data/battle_scripts_1.s:2269; no elite-tier trainer carries them

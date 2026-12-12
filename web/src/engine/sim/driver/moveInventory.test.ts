@@ -132,8 +132,13 @@ const DISTINCT_SCRIPTS = 322
  * Cycle rpa: 218 -> 217. `cyclerpASacrifice.test.ts` names MOVE_PSYSTRIKE in the
  * Steven-stall T2 position it drives through `layer.policy`, so that effect-less pair
  * is now test-backed.
+ *
+ * Cycle rpa2: 217 -> 213. `cyclerpASacrifice.test.ts` names MOVE_EERIE_SPELL in the
+ * Glacia T1-to-T2 continuation block, so the four pairs sharing
+ * `EFFECT_EERIE_SPELL` / `BattleScript_EffectEerieSpell` (MOVE_EERIE_SPELL and
+ * MOVE_DEPLETION_BEAM) are now test-backed and leave unported.
  */
-export const UNPORTED_PAIR_COUNT = 217
+export const UNPORTED_PAIR_COUNT = 213
 
 /**
  * Pinned today -- this number should only go DOWN. Cycle 151b rework 2: 124 -> 1315. The
@@ -192,8 +197,12 @@ export const UNPORTED_PAIR_COUNT = 217
  * Cycle rpa: 98 -> 97 (the same pair also leaves unported, 218 -> 217).
  * `cyclerpASacrifice.test.ts` names MOVE_PSYSTRIKE in the Steven-stall T2 position it
  * drives through `layer.policy`, so that effect-less pair is now test-backed.
+ *
+ * Cycle rpa2: 97 -> 93 (the same four pairs also leave unported, 217 -> 213).
+ * `cyclerpASacrifice.test.ts` names MOVE_EERIE_SPELL in the Glacia T1-to-T2 continuation
+ * block, so the pairs are now test-backed rather than registered-but-untested.
  */
-export const REGISTERED_UNTESTED_PAIR_COUNT = 97
+export const REGISTERED_UNTESTED_PAIR_COUNT = 93
 
 /** Pinned today at 0 -- this number should only go DOWN. */
 export const UNCLASSIFIED_PAIR_COUNT = 0

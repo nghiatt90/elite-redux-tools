@@ -260,6 +260,74 @@ describe('cyclerpa: one sacrifice per foe, and a sacrifice counter must survive 
     expect(choice.switchTo).not.toBe(4)
   })
 
+  it('lets the fodder a sacrifice switched in stay and finish it (Glacia T1 to T2)', () => {
+    const fight = attackFight('TRAINER_GLACIA', GLACIA_ATTACK, GLACIA_ITEMS)
+    const layer = makeLayer(GLACIA_ATTACK)
+
+    // History call T1: the sacrifice switches Mr Mime out for Sopranice.
+    const t1 = buildPosition(fight, {
+      ourLead: 3,
+      ourHp: {},
+      foeHp: { 0: 373 },
+      megaFoe: true,
+    })
+    const hist = callPolicy(layer, t1, 1)
+    expect(hist.trace[0]?.tags).toEqual(['team', 'sacrifice'])
+    expect(hist.choice.switchTo).toBe(5)
+
+    // Decision T2: Sopranice (the fodder) is still active against the same Lapras.
+    const t2 = buildPosition(fight, {
+      ourLead: 5,
+      ourHp: { 5: 165 },
+      foeHp: { 0: 373 },
+      foePpSpent: ['MOVE_BLIZZARD'],
+      megaFoe: true,
+    })
+    const dec = callPolicy(layer, t2, 2)
+    expect(fired(dec.trace)).toBe(true)
+    expect(dec.choice.switchTo).toBeUndefined()
+    expect(dec.choice.action.action).toBe('USE_MOVE')
+    expect(dec.choice.action.chosenMove?.id).toBe('MOVE_EERIE_SPELL')
+  })
+
+  it('a continuation never switches to a lower-ranked pool slot', () => {
+    // Only Starmie's sacrifice priority is moved below Sopranice's, so that once
+    // Sopranice is the fodder on the field Starmie ranks lower in the pool. Every
+    // other gene is the trial genome.
+    const genome: Genome = {
+      ...GLACIA_ATTACK,
+      members: GLACIA_ATTACK.members.map((member, slot) =>
+        slot === 2 ? { ...member, sacrificePriority: 0.02 } : member,
+      ),
+    }
+    const fight = attackFight('TRAINER_GLACIA', genome, GLACIA_ITEMS)
+    const layer = makeLayer(genome)
+
+    // History call T1: the sacrifice still brings Sopranice in.
+    const t1 = buildPosition(fight, {
+      ourLead: 3,
+      ourHp: {},
+      foeHp: { 0: 373 },
+      megaFoe: true,
+    })
+    const hist = callPolicy(layer, t1, 1)
+    expect(hist.trace[0]?.tags).toEqual(['team', 'sacrifice'])
+    expect(hist.choice.switchTo).toBe(5)
+
+    // Decision T2: Sopranice stays active. Starmie at 50 HP ranks below it and
+    // is no longer the designated counter, so the unguarded rule would switch
+    // Starmie in; a continuation may not switch, so the sacrifice does not fire.
+    const t2 = buildPosition(fight, {
+      ourLead: 5,
+      ourHp: { 2: 50, 5: 165 },
+      foeHp: { 0: 373 },
+      foePpSpent: ['MOVE_BLIZZARD'],
+      megaFoe: true,
+    })
+    const dec = callPolicy(layer, t2, 2)
+    expect(fired(dec.trace)).toBe(false)
+  })
+
   it('does not sacrifice for a counter that neither survives nor outspeeds (Drake)', () => {
     const fight = attackFight('TRAINER_DRAKE', DRAKE_ATTACK, DRAKE_ITEMS)
     const layer = makeLayer(DRAKE_ATTACK)
