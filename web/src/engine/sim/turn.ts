@@ -613,6 +613,17 @@ export interface DamageResolver {
    * battle_util.c:3376-3378: a typeless physical hit on itself with no crit and no random roll. Optional: a resolver without
    * a damage engine behind it leaves the self-hit unmodelled. */
   confusionSelfHit?(state: BattleState, battlerId: number, power: number): { damage: number | null; unmodelled: string[] }
+  /** Deterministic, side-effect-free damage range for one hit of `moveId` from
+   * `attackerId` on `targetId`: calculateMoveDamage's lowest/highest non-crit
+   * rolls and crit-forced rolls on the current state. No RNG draw and no state
+   * mutation. Status moves and immune/no-damage results are all zeros.
+   * Optional: a resolver without a damage engine behind it cannot predict. */
+  damageRange?(
+    state: BattleState,
+    attackerId: number,
+    targetId: number,
+    moveId: string,
+  ): { min: number; max: number; critMin: number; critMax: number } | null
   /** GetMoveTypeInternal's answer for one move use -- the value
    * gBattleStruct->dynamicMoveType ends up holding, i.e. the move's type AFTER
    * SetTypeBeforeUsingMove (battle_main.c:5231-5253) has applied the whole

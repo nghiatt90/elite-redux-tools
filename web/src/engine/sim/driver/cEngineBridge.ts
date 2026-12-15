@@ -147,15 +147,65 @@ export function unmappedFields(snap: CSnapshot): UnmappedField[] {
   return [...out.entries()].map(([path, reason]) => ({ path, reason })).sort((a, b) => a.path.localeCompare(b.path))
 }
 
+/** TS's damage prediction for one move on the current state: the lowest and
+ * highest of calculateMoveDamage's 16 non-crit rolls, and the same for its
+ * crit-forced row. Status moves and moves that deal no damage are all zeros. */
+export interface DamagePred {
+  move: string
+  min: number
+  max: number
+  critMin: number
+  critMax: number
+}
+
 /** What the harness enters into the C game. `slot` is a move slot (-1 =
  * Struggle, chosen by the game itself once FIGHT is pressed); `switchTo` is a
- * C party slot, for a SWITCH or a pivot move's mid-turn replacement. */
+ * C party slot, for a SWITCH or a pivot move's mid-turn replacement. `pred`
+ * carries TS's own damage prediction for both active battlers on the state
+ * the answer was chosen from (null when either active battler is missing or
+ * fainted); a later parity scan compares it with the HP C actually lost. */
 export interface CTurnAnswer {
   kind: 'move' | 'switch' | 'none'
   slot?: number
   move?: string | null
   switchTo?: number | null
   trace: string
+  pred: {
+    /** Our active (battlers[0]) using each of its non-null moves on the foe
+     * active (battlers[1]). */
+    ours: DamagePred[]
+    /** Foe active using each of its non-null moves on our active. */
+    foe: DamagePred[]
+  } | null
+}
+
+/** TS's damage predictions for both active battlers on `session.state`: the
+ * active battler's non-null move slots, each run through the session damage
+ * resolver's deterministic one-hit range. Does not draw RNG or mutate state,
+ * so the policy that runs after it sees the same session. A move that throws
+ * yields -1s rather than breaking the C run. */
+export function turnDamagePredictions(session: BattleSession): NonNullable<CTurnAnswer['pred']> | null {
+  const state = session.state
+  const ours = state.battlers[0]
+  const foe = state.battlers[1]
+  if (!ours || !foe || ours.mon.hp <= 0 || foe.mon.hp <= 0) return null
+  const resolver = session.turnDeps.damage
+  const predict = (attackerId: number, targetId: number, moves: readonly (string | null)[]): DamagePred[] => {
+    const out: DamagePred[] = []
+    for (const move of moves) {
+      if (move === null || move === undefined) continue
+      try {
+        if (!resolver.damageRange) throw new Error('damage resolver has no damageRange')
+        const range = resolver.damageRange(state, attackerId, targetId, move)
+        if (!range) throw new Error(`no damage range for ${move}`)
+        out.push({ move, min: range.min, max: range.max, critMin: range.critMin, critMax: range.critMax })
+      } catch {
+        out.push({ move, min: -1, max: -1, critMin: -1, critMax: -1 })
+      }
+    }
+    return out
+  }
+  return { ours: predict(0, 1, ours.mon.moves), foe: predict(1, 0, foe.mon.moves) }
 }
 
 export interface CBridgeGame {
@@ -327,6 +377,9 @@ export function createCBridgeGame(options: {
     owner = session.state.battlers[0]
     ownerTenure = tenure
     live = session
+    // Before the policy runs, so it predicts the state the choice reads and
+    // never consumes the RNG the policy is about to draw from.
+    const pred = turnDamagePredictions(session)
     const t0 = trace.length
     let choice: PlayerChoice | null
     if (layer) choice = layer.policy(session, turnNo, trace)
@@ -335,10 +388,10 @@ export function createCBridgeGame(options: {
       .slice(t0)
       .map((x) => x.choice)
       .join(' | ')
-    if (!choice) return { kind: 'none', trace: traceText }
+    if (!choice) return { kind: 'none', trace: traceText, pred }
     if (choice.action.action === 'SWITCH') {
       if (choice.switchTo === undefined) throw new Error('cEngineBridge: SWITCH without switchTo')
-      return { kind: 'switch', switchTo: toC(choice.switchTo), trace: traceText }
+      return { kind: 'switch', switchTo: toC(choice.switchTo), trace: traceText, pred }
     }
     const id = choice.action.chosenMove?.id ?? choice.action.moveToBeUsed?.id ?? null
     const moves: readonly (string | null)[] = session.state.battlers[0]?.mon.moves ?? []
@@ -348,6 +401,7 @@ export function createCBridgeGame(options: {
       move: id,
       switchTo: choice.switchTo === undefined ? null : toC(choice.switchTo),
       trace: traceText,
+      pred,
     }
   }
 

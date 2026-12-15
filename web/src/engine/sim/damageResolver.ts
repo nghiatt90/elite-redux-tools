@@ -417,6 +417,36 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
       }
     },
 
+    /** Deterministic, side-effect-free damage range for ONE hit of `moveId`
+     * from `attackerId` on `targetId`: the lowest and highest of
+     * calculateMoveDamage's 16 non-crit rolls and its crit-forced row. Reuses
+     * `buildScenarioFor` (drawRandom false, so no Magnitude tier or
+     * MISC_EFFECT_DOUBLE_DAMAGE draw) -- the same scenario the real hit's
+     * `resolve` builds, not aiCalcDamage's estimate. A status move with an
+     * effect, an immune target, or any result with no damage gives all zeros;
+     * a move whose crit is impossible reports its non-crit row for the crit
+     * bounds, matching `resolve`'s null-denominator fallback. */
+    damageRange(state: BattleState, attackerId: number, targetId: number, moveId: string) {
+      const move = deps.moveData(moveId)
+      if (!move) return null
+      // Same gate resolve uses: a STATUS split with an effect is a status move,
+      // while one with no effect lands on EFFECT_HIT and still runs the damage
+      // formula (MoveBehavior.proto:19; MOVE_TEMPEST_STORM is the only such move).
+      if (move.split === 'STATUS' && move.effect !== null) return { min: 0, max: 0, critMin: 0, critMax: 0 }
+      const { scenario } = buildScenarioFor(state, attackerId, targetId, move, { targetHasActedThisTurn: false }, false)
+      const result = calculateMoveDamage(scenario)
+      if (result.isImmune) return { min: 0, max: 0, critMin: 0, critMax: 0 }
+      // `rolls` is one hit's ascending 16-step range (hit 0), not totalRolls.
+      const non = result.rolls
+      const crit = result.critRolls ?? non
+      return {
+        min: non[0] ?? 0,
+        max: non[non.length - 1] ?? 0,
+        critMin: crit[0] ?? 0,
+        critMax: crit[crit.length - 1] ?? 0,
+      }
+    },
+
     /** GetMoveTypeInternal's answer for one move use, with no damage, no RNG draw
      * and no state mutation -- see DamageResolver.moveType's own doc (turn.ts).
      * Camouflage (battle_script_commands.c:4415-4427) writes this into the
