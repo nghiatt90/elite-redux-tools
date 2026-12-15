@@ -506,7 +506,14 @@ function buildCalcStatInputs(opts: ComputeStatOptions): CalcStatInputs {
           violentRush: false,
           showdownMode: false,
           readiedAction: false,
-          isBurned: battler.condition.status1.has('STATUS1_BURN') && move.effect !== 'EFFECT_FACADE',
+          // CalculateStat's burn arm checks `!IgnoresBurnAtkDrop(battler)`
+          // (src/battle_util.c:7135), which is any
+          // RETURN_ABILITY_IF_FLAG(battler, FALSE, negatesBurnAtkDrop) ability
+          // (:7095-7098) -- e.g. Guts (src/abilities.cc:1293).
+          isBurned:
+            battler.condition.status1.has('STATUS1_BURN') &&
+            move.effect !== 'EFFECT_FACADE' &&
+            !hasFlag(battler.abilitySlots, 'negatesBurnAtkDrop'),
         })
       : stat === 'spatk'
         ? spAttackPreModify({ rapidResponse: false, isFrostbitten: battler.condition.status1.has('STATUS1_FROSTBITE') && move.effect !== 'EFFECT_FACADE' })

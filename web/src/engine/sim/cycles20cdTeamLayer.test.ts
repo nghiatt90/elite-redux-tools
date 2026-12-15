@@ -200,13 +200,15 @@ describe('cycle s20cd - team layer role memory', () => {
     const theirBodySlam = aiDamageRolls(s.state, 'MOVE_BODY_SLAM', 1, 0, deps)!
     const ourBodySlam = aiDamageRolls(s.state, 'MOVE_BODY_SLAM', 0, 1, deps)!
     const aggronIncoming = rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 1)!
-    // Burned Guts Machamp's Body Slam highest roll 36 >= our 20 HP, so we do not
-    // KO it first. Aggron takes at most 14/145 (9.66%), which under switchInSafety: 2
-    // is unsafe (1400 > 290). Normal skips the type chart (battle_util.c:7989). Its Iron Head worst roll 78 doubled KOs their 150 HP
+    // Burned Guts Machamp's Body Slam highest roll 69 >= our 20 HP, so we do not
+    // KO it first. Guts negates the burn Attack drop and boosts 1.5x
+    // (src/abilities.cc:1288-1294, battle_util.c:7095-7098/7135). Aggron takes at
+    // most 27/145 (18.62%), which under switchInSafety: 2 is unsafe (2700 > 290).
+    // Normal skips the type chart (battle_util.c:7989). Its Iron Head worst roll 78 doubled KOs their 150 HP
     // Machamp (156 >= 150), making it an unsafe good counter.
-    expect(highestRoll(theirBodySlam)).toBe(36)
+    expect(highestRoll(theirBodySlam)).toBe(69)
     expect(highestRoll(ourBodySlam)).toBe(75)
-    expect(highestRoll(aggronIncoming)).toBe(14)
+    expect(highestRoll(aggronIncoming)).toBe(27)
     expect(highestRoll(aggronIncoming) * 100).toBeGreaterThan(2 * 145)
     expect(s.state.battlers[1]!.mon.hp).toBe(150)
 

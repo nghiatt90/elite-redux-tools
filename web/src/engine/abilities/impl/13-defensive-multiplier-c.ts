@@ -165,7 +165,8 @@ export const DEFENSIVE_MULTIPLIER_BATCH_C: AbilityImpl[] = [
     id: 'ABILITY_DROIDEKA',
     src: 'src/abilities.cc:12450',
     // noBurnDamage: abilityHooks.json bitfields (see endTurn.ts's TakesNoBurnDamage port).
-    flags: { breakable: true, noBurnDamage: true },
+    // negatesBurnAtkDrop (src/abilities.cc:12480) feeds IgnoresBurnAtkDrop (:7095-7098).
+    flags: { breakable: true, noBurnDamage: true, negatesBurnAtkDrop: true },
     applyOn: { onCritFor: 'APPLY_ON_TARGET' },
     onDefensiveMultiplier: composeDefensive('ABILITY_HEATPROOF', 'ABILITY_SHELL_ARMOR'),
     onCrit: aliasCrit('ABILITY_SHELL_ARMOR'),

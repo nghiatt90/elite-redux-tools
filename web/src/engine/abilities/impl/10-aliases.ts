@@ -347,7 +347,8 @@ export const ALIAS_ABILITIES: AbilityImpl[] = [
     src: 'src/abilities.cc:8472',
     // noBurnDamage: abilityHooks.json bitfields -- aliasDefensiveMultiplier does
     // not carry flags across, so this needs its own copy (see endTurn.ts).
-    flags: { breakable: true, noBurnDamage: true },
+    // negatesBurnAtkDrop (src/abilities.cc:8506) feeds IgnoresBurnAtkDrop (:7095-7098).
+    flags: { breakable: true, noBurnDamage: true, negatesBurnAtkDrop: true },
     onChooseOffensiveStat: aliasChooseOffensiveStat('ABILITY_JUGGERNAUT'),
     onDefensiveMultiplier: aliasDefensiveMultiplier('ABILITY_HEATPROOF'),
   },
@@ -738,7 +739,8 @@ export const ALIAS_ABILITIES: AbilityImpl[] = [
     src: 'src/abilities.cc:12383',
     // noBurnDamage: abilityHooks.json bitfields -- aliasDefensiveMultiplier does
     // not carry flags across, so this needs its own copy (see endTurn.ts).
-    flags: { breakable: true, noBurnDamage: true },
+    // negatesBurnAtkDrop (src/abilities.cc:12409) feeds IgnoresBurnAtkDrop (:7095-7098).
+    flags: { breakable: true, noBurnDamage: true, negatesBurnAtkDrop: true },
     onDefensiveMultiplier: aliasDefensiveMultiplier('ABILITY_HEATPROOF'),
   },
   {

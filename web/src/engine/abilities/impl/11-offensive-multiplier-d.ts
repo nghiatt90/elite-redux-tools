@@ -171,6 +171,9 @@ export const OFFENSIVE_MULTIPLIER_BATCH_D: AbilityImpl[] = [
     // own doc on the C's logical-AND typo (harmless here).
     id: 'ABILITY_RAGE_POINT',
     src: 'src/abilities.cc:8758',
+    // `.negatesBurnAtkDrop = TRUE` (src/abilities.cc:8797) feeds
+    // IgnoresBurnAtkDrop (src/battle_util.c:7095-7098).
+    flags: { negatesBurnAtkDrop: true },
     onOffensiveMultiplier: (ctx) => {
       if (ctx.attackerHasAnyStatus) MUL(ctx, 1.5)
     },

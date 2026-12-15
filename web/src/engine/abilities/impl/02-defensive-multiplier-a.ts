@@ -130,7 +130,9 @@ export const DEFENSIVE_MULTIPLIER_BATCH_A: AbilityImpl[] = [
     src: 'src/abilities.cc:1459',
     // TakesNoBurnDamage's RETURN_ABILITY_IF_FLAG(battler, FALSE, noBurnDamage)
     // (battle_util.c:2374-2377) reads this same bitfield -- see endTurn.ts.
-    flags: { breakable: true, noBurnDamage: true },
+    // `.negatesBurnAtkDrop = TRUE` (src/abilities.cc:1492) feeds
+    // IgnoresBurnAtkDrop (src/battle_util.c:7095-7098).
+    flags: { breakable: true, noBurnDamage: true, negatesBurnAtkDrop: true },
     onDefensiveMultiplier: (ctx) => {
       if (ctx.moveType === 'FIRE') RESISTANCE(ctx, 0.5)
     },

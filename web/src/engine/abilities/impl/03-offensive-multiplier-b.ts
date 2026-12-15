@@ -68,7 +68,10 @@ export const OFFENSIVE_MULTIPLIER_BATCH_B: AbilityImpl[] = [
   },
   {
     id: 'ABILITY_GUTS',
-    src: 'src/abilities.cc:1261',
+    src: 'src/abilities.cc:1288',
+    // `.negatesBurnAtkDrop = TRUE` (src/abilities.cc:1293), read by
+    // IgnoresBurnAtkDrop (src/battle_util.c:7095-7098).
+    flags: { negatesBurnAtkDrop: true },
     onOffensiveMultiplier: (ctx) => {
       if (ctx.attackerHasAnyStatus && ctx.moveSplit === 'PHYSICAL') MUL(ctx, 1.5)
     },
