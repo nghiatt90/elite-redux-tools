@@ -18,6 +18,7 @@ export default defineConfig({
         evalFixtureCli: 'src/engine/sim/driver/evalFixtureCli.ts',
         searchFixtureLeadsCli: 'src/engine/sim/driver/searchFixtureLeadsCli.ts',
         searchFixtureSetsCli: 'src/engine/sim/driver/searchFixtureSetsCli.ts',
+        searchFixtureRolesCli: 'src/engine/sim/driver/searchFixtureRolesCli.ts',
       },
       output: { entryFileNames: '[name].mjs', format: 'es' },
     },
