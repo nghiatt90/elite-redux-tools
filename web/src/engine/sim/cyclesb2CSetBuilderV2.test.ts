@@ -351,6 +351,22 @@ describe('sbv2c set builder v2', () => {
     for (const job of jobs) {
       expect(genomeOf(job).members.every((m) => m.utility === true)).toBe(true)
     }
+
+    const halvingJobs = jobs.filter((job) => job.phantom === undefined)
+    expect(halvingJobs.length).toBeGreaterThan(0)
+    // The current item is added ahead of the candidate list.
+    expect(halvingJobs[0]!.fight.team[MON]!.item).toBe(start0)
+    // Round 1 and round 2 share seed counts, so no (item, seed) repeats.
+    const fight0Items = new Set<string | null>([start0, ...ITEM_LIST])
+    const fight0Keys = halvingJobs
+      .filter((job) => fight0Items.has(job.fight.team[MON]!.item))
+      .map((job) => `${job.fight.team[MON]!.item}@${job.seed}`)
+    expect(fight0Keys.length).toBeGreaterThan(0)
+    expect(new Set(fight0Keys).size).toBe(fight0Keys.length)
+    // Round 1 keeps the top 2 into round 2.
+    const itemHalvings = halvingEntries(result.log).filter((entry) => entry.stage === 'item')
+    expect(itemHalvings).toHaveLength(1)
+    expect(itemHalvings[0]!.ranked).toHaveLength(2)
   })
 
   it('(g) ability and preset halving', async () => {
@@ -372,6 +388,9 @@ describe('sbv2c set builder v2', () => {
 
     const run = async (everyGameWins: boolean) => {
       const fights = makeFights()
+      // Explicit 0 stat key: equality compares missing and 0 as the same.
+      fights[0]!.team[MON]!.evs = { ...P1.evs, atk: 0 }
+      fights[1]!.team[MON]!.evs = { ...P1.evs, atk: 0 }
       const candidates = emptyCandidates()
       candidates[MON]!.abilities = [A1, A2]
       candidates[MON]!.presets = [P1, P2]
@@ -406,6 +425,13 @@ describe('sbv2c set builder v2', () => {
       expect(fight.team[MON]!.nature).toBe(P1.nature)
       expect(fight.team[MON]!.evs).toEqual(P1.evs)
     }
+    const presetHalvings2 = halvingEntries(run2.log).filter((entry) => entry.stage === 'preset')
+    expect(presetHalvings2).toHaveLength(1)
+    expect(presetHalvings2[0]!.ranked).toHaveLength(2)
+    expect(presetHalvings2[0]!.ranked.map((record) => record.candidate)).toEqual([
+      P1.nature,
+      P2.nature,
+    ])
   })
 
   it('(h) cap before swaps', async () => {
@@ -426,6 +452,18 @@ describe('sbv2c set builder v2', () => {
     }
   })
 
+  it('(h2) zero cap before swaps', async () => {
+    const fights = makeFights()
+    const candidates = emptyCandidates()
+    candidates[MON]!.shortlist = [X]
+    const stub = makeStub(1, { gainOf: () => 1 })
+
+    const result = await refineTeamSets(makeOpts(fights, candidates, { cap: 0 }), stub.deps)
+
+    expect(stub.calls).toHaveLength(0)
+    expect(result.skipped).toEqual(['swaps', 'items', 'abilities', 'presets'])
+  })
+
   it('(k) cap during items', async () => {
     const fights = makeFights()
     const candidates = emptyCandidates()
@@ -439,6 +477,48 @@ describe('sbv2c set builder v2', () => {
     expect(halvings).toHaveLength(1)
     expect(halvings[0]).toMatchObject({ stage: 'item', fight: 0 })
     expect(result.skipped).toEqual(['items', 'abilities', 'presets'])
+  })
+
+  it('(k2) cap during abilities', async () => {
+    const fights = makeFights()
+    const candidates = emptyCandidates()
+    candidates[MON]!.items[0] = [...ITEM_LIST]
+    candidates[MON]!.items[1] = []
+    candidates[MON]!.abilities = ['ABILITY_SWIFT_SWIM', 'ABILITY_SNIPER']
+    candidates[MON]!.presets = []
+    const stub = makeStub(1, { won: () => false })
+
+    const result = await refineTeamSets(makeOpts(fights, candidates, { cap: 5 }), stub.deps)
+
+    const halvings = halvingEntries(result.log)
+    expect(halvings).toHaveLength(1)
+    expect(halvings[0]).toMatchObject({ stage: 'item', fight: 0 })
+    expect(result.skipped).toEqual(['abilities', 'presets'])
+  })
+
+  it('(k3) cap during presets', async () => {
+    const P1: { nature: string; evs: Partial<Record<StatKey, number>> } = {
+      nature: 'NATURE_MODEST',
+      evs: { hp: 4, spatk: 252, spe: 252 },
+    }
+    const P2: { nature: string; evs: Partial<Record<StatKey, number>> } = {
+      nature: 'NATURE_TIMID',
+      evs: { hp: 4, spatk: 252, spe: 252 },
+    }
+    const fights = makeFights()
+    const candidates = emptyCandidates()
+    candidates[MON]!.items[0] = [...ITEM_LIST]
+    candidates[MON]!.items[1] = []
+    candidates[MON]!.abilities = []
+    candidates[MON]!.presets = [P1, P2]
+    const stub = makeStub(1, { won: () => false })
+
+    const result = await refineTeamSets(makeOpts(fights, candidates, { cap: 5 }), stub.deps)
+
+    const halvings = halvingEntries(result.log)
+    expect(halvings).toHaveLength(1)
+    expect(halvings[0]).toMatchObject({ stage: 'item', fight: 0 })
+    expect(result.skipped).toEqual(['presets'])
   })
 
   it('(i) input purity', async () => {
