@@ -556,6 +556,13 @@ function isAtomicPath(path: PathSeg[]): boolean {
   return ATOMIC_PATHS.some((pattern) => matchPattern(pattern, path) !== null)
 }
 
+/** True for the base path of `sides[*].party`, whose C snapshots can hold
+ * trailing `null` slots for a party shorter than PARTY_SIZE (snap.py's
+ * party_mon returns None for an empty slot). */
+function isSidePartyArrayPath(base: PathSeg[]): boolean {
+  return base.length === 3 && base[0] === 'sides' && base[2] === 'party'
+}
+
 /** Every leaf of a JSON-like value. An empty array/object is itself a leaf
  * (there is nothing below it to map element-wise). A path in `atomicPaths`
  * stops descending and is emitted whole. */
@@ -570,7 +577,12 @@ export function walkLeaves(
       out.push(base.slice())
       return out
     }
-    for (let i = 0; i < value.length; i++) walkLeaves(value[i], base.concat([i]), out, atomic)
+    for (let i = 0; i < value.length; i++) {
+      // A C party shorter than PARTY_SIZE has `null` in its trailing slots;
+      // there are no fields to walk on them.
+      if (isSidePartyArrayPath(base) && (value[i] === null || value[i] === undefined)) continue
+      walkLeaves(value[i], base.concat([i]), out, atomic)
+    }
     return out
   }
   if (value && typeof value === 'object') {
@@ -697,7 +709,7 @@ function speciesOfCSidePartyMon(mon: unknown): string | null {
  * appearance. Duplicate species are consumed in order. A C mon with neither an
  * exact nor a base match is a hard error: guessing a slot would silently mix
  * two different mons. */
-function computeSidePartyOrder(
+export function computeSidePartyOrder(
   stateSide: SideState | undefined,
   cSide: unknown,
   side: number,
@@ -705,7 +717,13 @@ function computeSidePartyOrder(
 ): PartyOrder {
   const tsParty = stateSide?.party ?? []
   const cParty = cSide && typeof cSide === 'object' ? (cSide as Record<string, unknown>).party : undefined
-  const cMons = Array.isArray(cParty) ? cParty : []
+  const allCMons = Array.isArray(cParty) ? cParty : []
+  // The C game keeps party mons contiguous, so a party shorter than the fixed
+  // PARTY_SIZE array has empty slots at the end (snap.py emits null for a
+  // species-0 slot). Drop those trailing empties before matching.
+  let cLength = allCMons.length
+  while (cLength > 0 && speciesOfCSidePartyMon(allCMons[cLength - 1]) === null) cLength--
+  const cMons = allCMons.slice(0, cLength)
 
   const queues = new Map<string, number[]>()
   tsParty.forEach((mon, index) => {
