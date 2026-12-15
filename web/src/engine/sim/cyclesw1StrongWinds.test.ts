@@ -352,7 +352,7 @@ describe('calculateMoveDamage -- WEATHER_STRONG_WINDS in the type fold', () => {
           item: 'ITEM_CHOICE_BAND',
           nature: 'NATURE_ADAMANT',
           evs: { atk: 252, spe: 252, hp: 4 },
-          moves: ['MOVE_ROCK_THROW', 'MOVE_ICE_SHARD', 'MOVE_TACKLE', 'MOVE_EARTHQUAKE'],
+          moves: ['MOVE_SWORDS_DANCE', 'MOVE_PROTECT', 'MOVE_DRAGON_DANCE', 'MOVE_REST'],
           role: 'attacker',
         },
       ],
