@@ -28,7 +28,7 @@ def job(a):
     try:
         return CB.Game(BRIDGE, fi, config, g).play()
     except Exception as ex:
-        return dict(fight=fi, config=config, game=g, result="error:%s" % ex, clean=False, counters={}, unmapped={})
+        return dict(fight=fi, config=config, game=g, result="error:%s: %s" % (type(ex).__name__, ex), clean=False, counters={}, unmapped={})
 
 
 def wilson(w, n, z=1.96):

@@ -65,6 +65,27 @@ def test_pack_team_uses_start_level():
     assert "pack_team(team, level" in text
 
 
+def test_job_error_names_exception_type():
+    old_bridge = cbridge_batch.BRIDGE
+    old_game = cbridge_batch.CB.Game
+
+    class RaisingGame:
+        def __init__(self, *args, **kwargs):
+            raise KeyError(None)
+
+    try:
+        cbridge_batch.BRIDGE = None
+        cbridge_batch.CB.Game = RaisingGame
+        result = cbridge_batch.job((3, "role", 1))
+        assert result["result"] == "error:KeyError: None", result
+        assert result["clean"] is False
+        assert result["fight"] == 3
+        assert result["game"] == 1
+    finally:
+        cbridge_batch.BRIDGE = old_bridge
+        cbridge_batch.CB.Game = old_game
+
+
 def test_no_absolute_home_path():
     for name in ("cbridge.py", "cbridge_batch.py"):
         text = open(os.path.join(CENGINE, name)).read()
