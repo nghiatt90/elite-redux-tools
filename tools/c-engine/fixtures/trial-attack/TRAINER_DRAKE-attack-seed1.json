@@ -1,0 +1,74 @@
+{
+  "best": {
+    "genome": {
+      "members": [
+        {
+          "role": "attacker",
+          "params": {
+            "safetyPct": 50
+          },
+          "sacrificePriority": 0.6257624004501849
+        },
+        {
+          "role": "setupSweeper",
+          "params": {
+            "safetyPct": 25,
+            "targetStage": 6
+          },
+          "sacrificePriority": 0.13490898022428155
+        },
+        {
+          "role": "attacker",
+          "params": {
+            "safetyPct": 75
+          },
+          "sacrificePriority": 0.9026200084481388
+        },
+        {
+          "role": "attacker",
+          "params": {
+            "safetyPct": 25
+          },
+          "sacrificePriority": 0.4397510732524097
+        },
+        {
+          "role": "setupSweeper",
+          "params": {
+            "safetyPct": 25,
+            "targetStage": 3
+          },
+          "sacrificePriority": 0.4717843388207257
+        },
+        {
+          "role": "setupSweeper",
+          "params": {
+            "safetyPct": 25,
+            "targetStage": 3
+          },
+          "sacrificePriority": 0.11491349851712584
+        }
+      ],
+      "lead": 5,
+      "purposeOrder": [
+        "doubleSwitch",
+        "counter",
+        "preserve",
+        "entryAbility",
+        "support",
+        "sacrifice",
+        "ppLoop"
+      ],
+      "purposeFlags": {
+        "preserve": true,
+        "sacrifice": true,
+        "counter": true,
+        "doubleSwitch": false,
+        "entryAbility": false,
+        "support": true,
+        "ppLoop": false
+      },
+      "switchInSafety": 20,
+      "otherMoveKoRisk": 0.3
+    }
+  }
+}

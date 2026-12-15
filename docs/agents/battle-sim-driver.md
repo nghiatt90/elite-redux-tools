@@ -32,7 +32,10 @@ fix.
 
 ## While it runs
 
-Keep the main checkout clean. Stop it with `touch .omc/team-pilot/STOP`.
+Keep the main checkout clean: any change outside `.omc/`, `.memsearch/` and `.claude/agent-memory/` stops the driver
+(`.omc/team-pilot/drive.sh`, `guard`). That includes untracked files and a local commit not on
+`origin/battle-sim`. Stage new files outside the repo (a session's `$CLAUDE_JOB_DIR/tmp`, or `~/er-c-engine/`),
+run scratch tests in a `git worktree`, and land repo files through a driver task. Stop it with `touch .omc/team-pilot/STOP`.
 
 `/team` remains for ad-hoc multi-agent work. `.claude/agents/plan-reviewer.md`,
 `implementer.md` and `code-reviewer.md` are deprecated reference only.
