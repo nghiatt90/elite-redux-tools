@@ -14,6 +14,7 @@ export default defineConfig({
         cEngineBridgeServer: 'src/engine/sim/driver/cEngineBridgeServer.ts',
         trialSolveCli: 'src/engine/sim/driver/trialSolveCli.ts',
         trialWorker: 'src/engine/sim/driver/trialWorker.ts',
+        runFixtureCli: 'src/engine/sim/driver/runFixtureCli.ts',
       },
       output: { entryFileNames: '[name].mjs', format: 'es' },
     },
