@@ -35,16 +35,16 @@ import type { BattleConstants } from '../types'
 import type { MoveBehaviors } from '../basePower'
 import { isUnmodelledBasePowerNote } from '../basePower'
 import type { TypeChart } from '../typeEffectiveness'
-import type { BattleState, BattlerState, RandomSource } from './state'
+import type { BattleState, RandomSource } from './state'
 import type { AbilitySlots } from '../abilities/dispatch'
 import type { BridgeDeps } from './bridge'
 import { buildBattlerBattleState, buildFieldBattleState, gapsToUnmodelled } from './bridge'
 import { STATUS2_DEFENSE_CURL, STATUS4_ELECTRIFIED, STATUS4_PLASMA_FISTS, STATUS_FIELD_ION_DELUGE, STATUS_FIELD_TERRAIN_ANY, hasFlag } from './constants'
 import { isBattlerTerrainAffected } from './statusEffects'
-import { isSimAbilitySuppressed, hasAbilityShieldItem } from './statBuffs'
 import { getBattlerBattleMoveTargetFlags } from './moveTargetFlags'
 import { getMoveTargetCount } from '../moveTargetCount'
-import { isBattlerAlive, type DamageResolution, type DamageResolveContext, type DamageResolver } from './turn'
+import { isBattlerAlive, type DamageResolution, type DamageResolveContext } from './turn'
+import { magnitudeTier, suppressSlots, type DamageRangeResolver } from './damageResolverHelpers'
 import type { ChosenAction } from './turnOrder'
 import { effectiveMovePriorityIgnoringExtraAttacks } from './priority'
 
@@ -57,47 +57,7 @@ export interface BridgeDamageResolverDeps extends BridgeDeps {
   random: RandomSource
 }
 
-function magnitudeTier(random: RandomSource): 4 | 5 | 6 | 7 | 8 | 9 | 10 {
-  const roll = random.random16() % 100
-  if (roll < 5) return 4
-  if (roll < 15) return 5
-  if (roll < 35) return 6
-  if (roll < 65) return 7
-  if (roll < 85) return 8
-  if (roll < 95) return 9
-  return 10
-}
-
-/**
- * Blank every slot `isSimAbilitySuppressed` reports as suppressed for one battler.
- * BattlerHasAbility (battle_util.c:9271-9279) and GetAbilityAtIndex (:9263-9269)
- * both gate on IsSuppressed (:9254-9261), whose Neutralizing Gas / Gastro Acid
- * clause has no `battler != gBattlerAttacker` guard -- so attacker, defender, and
- * defender-ally slots are all suppressed before calculate.ts reads them.
- * `checkMoldBreaker` stays FALSE because calculate.ts applies Mold Breaker itself.
- */
-function suppressSlots(
-  state: BattleState,
-  battler: BattlerState,
-  slots: AbilitySlots,
-  attackerId: number,
-  dataContext: BridgeDeps['dataContext'],
-): AbilitySlots {
-  const live = (id: string | null): string | null =>
-    id && !isSimAbilitySuppressed(state, battler, id, false, attackerId, false, dataContext) ? id : null
-  const suppressed: AbilitySlots = {
-    ability: live(slots.ability),
-    innates: [live(slots.innates[0]), live(slots.innates[1]), live(slots.innates[2])],
-  }
-  // DoesBattlerHaveAbilityShield, battle_util.c:6539-6545: IsSuppressed returns
-  // `!DoesBattlerHaveAbilityShield(battler)` for its Mold Breaker branch too, so
-  // the engine must skip Mold Breaker for a shielded holder. The flag only
-  // matters while true; keep the absent case off the object so the existing
-  // callers' slot shapes are unchanged.
-  return hasAbilityShieldItem(battler, dataContext) ? { ...suppressed, abilityShield: true } : suppressed
-}
-
-export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): DamageResolver {
+export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): DamageRangeResolver {
   /** Everything calculateMoveDamage reads for one attacker/target/move, built
    * from sim state. Split out of `resolve` so the accuracy check's
    * type-effectiveness-only call (see `typeEffectiveness` below) builds the
