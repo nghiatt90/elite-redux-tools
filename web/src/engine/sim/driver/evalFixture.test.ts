@@ -42,6 +42,21 @@ describe('evalFixture', () => {
     expect(second.fights[0]!.clean).toBe(first.fights[0]!.clean)
   })
 
+  it('collects per-game logs without changing fight results', { timeout: 120_000 }, () => {
+    const plain = evalFixture(data, fixture, { games: 2, fights: [0] })
+    const logged = evalFixture(data, fixture, { games: 2, fights: [0], logGames: 1 })
+    expect('logs' in plain).toBe(false)
+    expect(logged.logs).toHaveLength(1)
+    const entry = logged.logs![0]!
+    expect(entry.fight).toBe(0)
+    expect(entry.game).toBe(1)
+    expect(entry.log).toContain('Turn 1')
+    expect(entry.log).toContain('Outcome:')
+    // `wall` is elapsed time and varies between runs; every other field must match.
+    const withoutWall = (rows: typeof plain.fights) => rows.map((row) => ({ ...row, wall: 0 }))
+    expect(withoutWall(logged.fights)).toEqual(withoutWall(plain.fights))
+  })
+
   it('records a fight with an unknown trainer as an error without throwing', () => {
     const source = fixture.fights[0]!
     const broken: PolicyComparisonFixture = {
@@ -105,5 +120,43 @@ describe('parseEvalFixtureArgs', () => {
 
   it('rejects a missing --out', () => {
     expect(() => parseEvalFixtureArgs(['--fixture', 'fix.json'])).toThrow(/Usage:/)
+  })
+
+  it('parses --log-dir with default logGames and explicit --log-games', () => {
+    expect(
+      parseEvalFixtureArgs(['--fixture', 'a', '--out', 'b', '--log-dir', 'd']),
+    ).toEqual({
+      fixture: 'a',
+      out: 'b',
+      games: 10,
+      seedOffset: 0,
+      logDir: 'd',
+      logGames: 1,
+    })
+    expect(
+      parseEvalFixtureArgs([
+        '--fixture',
+        'a',
+        '--out',
+        'b',
+        '--log-dir',
+        'd',
+        '--log-games',
+        '2',
+      ]),
+    ).toEqual({
+      fixture: 'a',
+      out: 'b',
+      games: 10,
+      seedOffset: 0,
+      logDir: 'd',
+      logGames: 2,
+    })
+  })
+
+  it('rejects --log-games without --log-dir', () => {
+    expect(() =>
+      parseEvalFixtureArgs(['--fixture', 'a', '--out', 'b', '--log-games', '2']),
+    ).toThrow(/Usage:/)
   })
 })

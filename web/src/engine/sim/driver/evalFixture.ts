@@ -26,12 +26,23 @@ export interface EvalFixtureFight {
   error?: string // set when buildFightSetup throws; then games = clean = wins = 0
 }
 
+export interface EvalFixtureLog {
+  fight: number
+  game: number
+  seed: number
+  won: boolean
+  log: string
+}
+
 export interface EvalFixtureScore {
   config: 'role'
   engine: 'ts'
   need: number
   pass_rate: number
   fights: EvalFixtureFight[]
+  /** Present only when options.logGames > 0. One entry per logged game that
+   * returned a record, ordered by fight ascending then game ascending. */
+  logs?: EvalFixtureLog[]
 }
 
 export function evalFixture(
@@ -44,9 +55,11 @@ export function evalFixture(
     need?: number
     passRate?: number
     maxTurns?: number
+    logGames?: number
   },
 ): EvalFixtureScore {
-  const { games, seedOffset = 0, maxTurns } = options
+  const { games, seedOffset = 0, maxTurns, logGames = 0 } = options
+  const maxTurnsIfSet = maxTurns !== undefined ? { maxTurns } : {}
   const need = options.need ?? games
   const passRate = options.passRate ?? 0.7
   // Default: every fight in fixture order. An explicit selection is sorted so
@@ -55,6 +68,7 @@ export function evalFixture(
   const indices = [...selected].sort((a, b) => a - b)
 
   const results: EvalFixtureFight[] = []
+  const logs: EvalFixtureLog[] = []
   for (const index of indices) {
     const fight = fixture.fights[index]
     const started = performance.now()
@@ -64,14 +78,26 @@ export function evalFixture(
       const setup = buildFightSetup(data, fight!)
       let clean = 0
       let wins = 0
+      const logUpTo = Math.min(logGames, games)
       for (let game = 1; game <= games; game++) {
         try {
+          const seed = gameSeed(seedOffset, game)
+          const logging = logGames > 0 && game <= logUpTo
           const record = playComparisonGame(
             setup,
             'role',
-            gameSeed(seedOffset, game),
-            maxTurns !== undefined ? { maxTurns } : {},
+            seed,
+            logging ? { ...maxTurnsIfSet, collectLog: true } : maxTurnsIfSet,
           )
+          if (logging) {
+            logs.push({
+              fight: index,
+              game,
+              seed,
+              won: record.won,
+              log: record.log ?? '',
+            })
+          }
           if (!record.capped) {
             clean++
             if (record.won) wins++
@@ -121,5 +147,6 @@ export function evalFixture(
     need,
     pass_rate: passRate,
     fights: results,
+    ...(logGames > 0 ? { logs } : {}),
   }
 }
