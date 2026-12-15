@@ -446,7 +446,9 @@ describe('pre-switch checks -- thaw / burn / frostbite', () => {
 describe('pre-switch checks -- Choice/Gorilla Tactics/Sage Power forcing', () => {
   it('penalizes -20 when Choice-locked into a bad (type-immune) move with 2+ usable reserves', () => {
     const s = stateWithAttackerParty({ itemId: readsAs('HOLD_EFFECT_CHOICE_BAND'), types: ['NORMAL', 'MYSTERY', 'MYSTERY'] }, { types: ['GHOST', 'MYSTERY', 'MYSTERY'] })
-    const result = check(s, 'MOVE_TACKLE', 100) // Normal vs Ghost -- immune, AI_CheckBadMove scores it 80
+    // Normal cannot be type-immune in C (battle_util.c:7989 skips the chart for TYPE_NORMAL == 0);
+    // Fighting vs Ghost is the immune matchup that earns AI_CheckBadMove's 80.
+    const result = check(s, 'MOVE_KARATE_CHOP', 100)
     expect(result.score).toBeLessThanOrEqual(80)
   })
 })
@@ -2894,16 +2896,17 @@ describe('getMoveDamageResult RNG stream (battle_ai_util.c:822-833)', () => {
     expect(c.calls()).toBe(1)
   })
   it('an empty slot tying at 0 damage is WhichMoveBetter(move, MOVE_NONE): both effect 0 -> 2 -> one draw per empty slot', () => {
-    // Tackle into a Ghost deals 0. moveDmgs = [0,0,0,0]. i=1: 0 == 0 -> compare(Tackle, NONE) == 2 -> draw. Same for i=2 (best may have moved to slot 1) and i=3: 3 draws.
+    // Karate Chop (Fighting) into a Ghost deals 0 (Normal no longer can: battle_util.c:7989).
+    // moveDmgs = [0,0,0,0]. i=1: 0 == 0 -> compare(Karate Chop, NONE) == 2 -> draw. Same for i=2 (best may have moved to slot 1) and i=3: 3 draws.
     const ghost = { types: ['GHOST', 'MYSTERY', 'MYSTERY'] as [string, string, string] }
     const c = countingRng()
-    getMoveDamageResult(stateWithRng(c.rng, {}, ghost), 0, 1, 'MOVE_TACKLE', 0, deps)
+    getMoveDamageResult(stateWithRng(c.rng, moves('MOVE_KARATE_CHOP'), ghost), 0, 1, 'MOVE_KARATE_CHOP', 0, deps)
     expect(c.calls()).toBe(3)
   })
   it('the empty-slot draws decide bestId: an even draw moves it onto the empty slot (result GOOD), an odd draw keeps slot 0 (BEST)', () => {
     const ghost = { types: ['GHOST', 'MYSTERY', 'MYSTERY'] as [string, string, string] }
-    expect(getMoveDamageResult(stateWithRng(scripted(0, 0, 0), {}, ghost), 0, 1, 'MOVE_TACKLE', 0, deps).result).toBe(MOVE_POWER_GOOD)
-    expect(getMoveDamageResult(stateWithRng(scripted(1, 1, 1), {}, ghost), 0, 1, 'MOVE_TACKLE', 0, deps).result).toBe(MOVE_POWER_BEST)
+    expect(getMoveDamageResult(stateWithRng(scripted(0, 0, 0), moves('MOVE_KARATE_CHOP'), ghost), 0, 1, 'MOVE_KARATE_CHOP', 0, deps).result).toBe(MOVE_POWER_GOOD)
+    expect(getMoveDamageResult(stateWithRng(scripted(1, 1, 1), moves('MOVE_KARATE_CHOP'), ghost), 0, 1, 'MOVE_KARATE_CHOP', 0, deps).result).toBe(MOVE_POWER_BEST)
   })
   it('an explicit EFFECT_HIT counts as effect 0 in WhichMoveBetter (MoveBehavior.proto:19), same as an omitted effect', () => {
     // Tackle (effect omitted) vs Dragon Dash (effect spelled 'EFFECT_HIT'), both clamped to hp=1 on a 1-HP target, so they tie.
@@ -2944,9 +2947,10 @@ describe('AI_CheckViability -- holdEffects[] is an item param, not a hold effect
 
   it(':2586 HOLD_EFFECT_CHOICE(): a real Choice Scarf is not choice-locked, an item with param 30 (Big Root) is', () => {
     const at = (itemId: string | null) => stateWithAttackerParty({ itemId, types: ['NORMAL', 'MYSTERY', 'MYSTERY'] }, { types: ['GHOST', 'MYSTERY', 'MYSTERY'] })
-    const none = check(at(null), 'MOVE_TACKLE', 100).score
-    expect(check(at('ITEM_CHOICE_SCARF'), 'MOVE_TACKLE', 100).score).toBe(none)
-    expect(check(at('ITEM_BIG_ROOT'), 'MOVE_TACKLE', 100).score).toBe(none - 20) // Normal vs Ghost: AI_CheckBadMove scores 80, so -20
+    // Fighting into Ghost is the type-immune matchup (Normal skips the chart: battle_util.c:7989).
+    const none = check(at(null), 'MOVE_KARATE_CHOP', 100).score
+    expect(check(at('ITEM_CHOICE_SCARF'), 'MOVE_KARATE_CHOP', 100).score).toBe(none)
+    expect(check(at('ITEM_BIG_ROOT'), 'MOVE_KARATE_CHOP', 100).score).toBe(none - 20) // Fighting vs Ghost: AI_CheckBadMove scores 80, so -20
   })
 
   it(':3439 Trick/Bestow: the CHOICE_SCARF arm (+2) fires for a param-30 item; the real Choice Scarf falls to the outer default', () => {

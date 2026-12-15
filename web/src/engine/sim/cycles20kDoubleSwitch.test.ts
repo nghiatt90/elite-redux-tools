@@ -99,7 +99,7 @@ const playerGengarCounter: PlayerMonSpec = {
 
 describe('cycle s20k - team layer doubleSwitch purpose', () => {
   it('case 1: fires when a safe first switch and a good second counter exist', () => {
-    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_POWER_UP_PUNCH'])
     const s = session(
       [playerCelebrateLead, playerGengarCounter, playerGengarCounter],
       [foeMachamp],
@@ -121,7 +121,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
 
     // Verify preconditions
     const view = readPredictions(s, DEFAULT_SAFETY_PCT)
-    expect(view.predictedMoveId).toBe('MOVE_BODY_SLAM')
+    expect(view.predictedMoveId).toBe('MOVE_POWER_UP_PUNCH')
     expect(view.predictedAction).not.toBeNull()
     expect(view.threatened).toBe(true)
 
@@ -129,8 +129,9 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     const stay = stayTest(s, view)
     expect(stay.stay).toBe(false)
 
-    // Gengar is immune to Body Slam (Normal)
-    const bodySlamOnGengar = rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 1)
+    // Gengar is immune to Power-Up Punch (Fighting); Normal cannot be the immunity here
+    // because battle_util.c:7989 skips the type chart for TYPE_NORMAL == 0.
+    const bodySlamOnGengar = rangeOnOurReserve(s, 'MOVE_POWER_UP_PUNCH', 1)
     expect(bodySlamOnGengar?.isImmune).toBe(true)
 
     expect(2 * shadowBallRoll).toBeGreaterThanOrEqual(s.state.battlers[1]!.mon.hp)
@@ -144,7 +145,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     expect(plan).not.toBeNull()
     expect(plan!.firstSlot).toBe(1)
     expect(plan!.secondSlot).toBe(2)
-    expect(plan!.secondMoveId).toBe('MOVE_BODY_SLAM')
+    expect(plan!.secondMoveId).toBe('MOVE_POWER_UP_PUNCH')
 
     // Drive through teamLayer policy
     const layer = createTeamLayer({
@@ -175,7 +176,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
       level: 50,
       moves: ['MOVE_SHADOW_BALL'],
     }
-    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_POWER_UP_PUNCH'])
     const s = session(
       [fastGengarLead, playerGengarCounter, playerGengarCounter],
       [foeMachamp],
@@ -185,7 +186,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     patchMon(s.state, 1, 0, { hp: 10 })
 
     const view = readPredictions(s, DEFAULT_SAFETY_PCT)
-    expect(view.predictedMoveId).toBe('MOVE_BODY_SLAM')
+    expect(view.predictedMoveId).toBe('MOVE_POWER_UP_PUNCH')
 
     const stay = stayTest(s, view)
     expect(stay.stay).toBe(true)
@@ -219,7 +220,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
       level: 50,
       moves: ['MOVE_CELEBRATE'],
     }
-    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_POWER_UP_PUNCH'])
     const s = session(
       [playerCelebrateLead, nonCounterBench, nonCounterBench],
       [foeMachamp],
@@ -230,7 +231,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
       ...DEFAULT_TEAM_GENES,
       purposeFlags: onlyPurpose('doubleSwitch'),
     }
-    const acceptable = acceptableSwitchIn(s, 1, ['MOVE_BODY_SLAM'], genes)
+    const acceptable = acceptableSwitchIn(s, 1, ['MOVE_POWER_UP_PUNCH'], genes)
     expect(acceptable).not.toBeNull()
 
     // Gate open (threatened), so the null plan below tests the missing counter.
@@ -257,7 +258,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
       level: 50,
       moves: ['MOVE_CLOSE_COMBAT'],
     }
-    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_POWER_UP_PUNCH'])
     const s = session(
       [playerCelebrateLead, playerGengarCounter, playerMachampBench],
       [foeMachamp],
@@ -277,7 +278,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     patchMon(s.state, 1, 0, { hp: 2 * shadowBallRoll, maxHp: 2 * shadowBallRoll })
 
     const view = readPredictions(s, DEFAULT_SAFETY_PCT)
-    expect(view.predictedMoveId).toBe('MOVE_BODY_SLAM')
+    expect(view.predictedMoveId).toBe('MOVE_POWER_UP_PUNCH')
     expect(view.predictedAction).not.toBeNull()
     expect(view.threatened).toBe(true)
 
@@ -287,16 +288,16 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     }
 
     const hp = s.state.sides[0].party[2]!.hp
-    const range = rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 2)
+    const range = rangeOnOurReserve(s, 'MOVE_POWER_UP_PUNCH', 2)
     expect(range).not.toBeNull()
     const high = highestRoll(range!)
     expect(high).toBeLessThan(hp)
     const lossPct = (high / hp) * 100
     expect(high * 100).toBeGreaterThan(DEFAULT_TEAM_GENES.switchInSafety * hp)
 
-    expect(acceptableSwitchIn(s, 2, ['MOVE_BODY_SLAM'], genes)).toBeNull()
+    expect(acceptableSwitchIn(s, 2, ['MOVE_POWER_UP_PUNCH'], genes)).toBeNull()
 
-    const scored = scoreBench(s, 2, ['MOVE_BODY_SLAM'], genes.switchInSafety)
+    const scored = scoreBench(s, 2, ['MOVE_POWER_UP_PUNCH'], genes.switchInSafety)
     expect(scored).not.toBeNull()
     expect(isGoodCounter(s, 2, scored!, s.state.battlers[1]!.mon.hp, view.predictedAction)).toBe(true)
 
@@ -313,7 +314,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
   })
 
   it('case 5: live session state and RNG are unchanged by planDoubleSwitch', () => {
-    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_POWER_UP_PUNCH'])
     const s1 = session(
       [playerCelebrateLead, playerGengarCounter, playerGengarCounter],
       [foeMachamp],
@@ -352,7 +353,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
   })
 
   it('case 6: doubleSwitch flag false suppresses the rule; TEAM_PURPOSES check', () => {
-    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_POWER_UP_PUNCH'])
     const s = session(
       [playerCelebrateLead, playerGengarCounter, playerGengarCounter],
       [foeMachamp],
@@ -419,7 +420,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
       level: 50,
       moves: ['MOVE_BODY_SLAM'],
     }
-    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_POWER_UP_PUNCH'])
     const s = session(
       [playerSnorlaxBodySlam, playerGengarCounter, playerGengarCounter],
       [foeMachamp],
@@ -455,7 +456,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     patchMon(s.state, 1, 0, { hp: 2 * snorlaxLowest + 1 })
     const controlView = readPredictions(s, DEFAULT_SAFETY_PCT)
     expect(controlView.threatened).toBe(true)
-    const bench = scoreBench(s, 1, ['MOVE_BODY_SLAM'], genes.switchInSafety)
+    const bench = scoreBench(s, 1, ['MOVE_POWER_UP_PUNCH'], genes.switchInSafety)
     expect(bench).not.toBeNull()
     expect(isGoodCounter(s, 1, bench!, s.state.battlers[1]!.mon.hp, controlView.predictedAction)).toBe(true)
     expect(planDoubleSwitch(s, controlView, genes)).not.toBeNull()
@@ -480,7 +481,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
       level: 50,
       moves: ['MOVE_CLOSE_COMBAT'],
     }
-    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_POWER_UP_PUNCH'])
     const s = session([playerJolteon, playerGengarCounter, playerMachampCounter], [foeMachamp])
 
     const sub = stateWithReserve(s.state, 0, s.state.sides[0].party[0]!, 0)
@@ -495,7 +496,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     expect(2 * tbMean).toBe(169.375)
 
     const view = readPredictions(s, DEFAULT_SAFETY_PCT)
-    expect(view.predictedMoveId).toBe('MOVE_BODY_SLAM')
+    expect(view.predictedMoveId).toBe('MOVE_POWER_UP_PUNCH')
     // 2 * 78 = 156 < 165 (no two-hit KO) but 2 * 84.6875 = 169.375 >= 165.
     expect(s.state.battlers[1]!.mon.hp).toBe(165)
     expect(2 * tbLow).toBeLessThan(s.state.battlers[1]!.mon.hp)
@@ -510,7 +511,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
 
     // The bench is otherwise a valid counter: Machamp takes Body Slam for
     // 58/165 and KOs in two with Close Combat.
-    const bench = scoreBench(s, 2, ['MOVE_BODY_SLAM'], 50)
+    const bench = scoreBench(s, 2, ['MOVE_POWER_UP_PUNCH'], 50)
     expect(bench).not.toBeNull()
     expect(isGoodCounter(s, 2, bench!, s.state.battlers[1]!.mon.hp, view.predictedAction)).toBe(true)
 
@@ -528,7 +529,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
       level: 50,
       moves: ['MOVE_CLOSE_COMBAT'],
     }
-    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_POWER_UP_PUNCH'])
     const s = session(
       [playerCelebrateLead, playerGengarCounter, playerGengarCounter, playerMachampCounter],
       [foeMachamp],
@@ -611,7 +612,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
       level: 50,
       moves: ['MOVE_CLOSE_COMBAT'],
     }
-    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_POWER_UP_PUNCH'])
     const s = session(
       [playerCelebrateLead, playerGengarCounter, playerGengarCounter, playerMachampCounter],
       [foeMachamp],
@@ -651,11 +652,11 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     expect(activeSlot).not.toBe(0)
 
     beginTurn(s)
-    // A different foe move before turn 2: Tackle (Normal) is immune on Gengar.
+    // A different foe move before turn 2: Rock Smash (Fighting) is immune on Gengar.
     const pp = s.state.sides[1].party[0]!.pp.map(() => 10)
-    patchMon(s.state, 1, 0, { moves: ['MOVE_TACKLE'], pp, hp: 192, maxHp: 192 })
+    patchMon(s.state, 1, 0, { moves: ['MOVE_ROCK_SMASH'], pp, hp: 192, maxHp: 192 })
     const view2 = readPredictions(s, DEFAULT_SAFETY_PCT)
-    expect(view2.predictedMoveId).toBe('MOVE_TACKLE')
+    expect(view2.predictedMoveId).toBe('MOVE_ROCK_SMASH')
     expect(view2.threatened).toBe(false)
 
     // Gate inputs for the new active mon: 2 * 88 = 176 < 192 (no two-hit KO)
@@ -672,8 +673,8 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
 
     const plan2 = planDoubleSwitch(s, view2, genes)
     expect(plan2).not.toBeNull()
-    expect(plan2!.secondMoveId).toBe('MOVE_TACKLE')
-    expect(plan2!.secondMoveId).not.toBe('MOVE_BODY_SLAM')
+    expect(plan2!.secondMoveId).toBe('MOVE_ROCK_SMASH')
+    expect(plan2!.secondMoveId).not.toBe('MOVE_POWER_UP_PUNCH')
     expect(plan2!.firstSlot).not.toBe(activeSlot)
 
     const trace2: PolicyTraceEntry[] = []
@@ -684,7 +685,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
   })
 
   it('case E: the gate-false path leaves the live session and RNG unchanged', () => {
-    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])
+    const foeMachamp = mon('SPECIES_MACHAMP', ['MOVE_POWER_UP_PUNCH'])
     const s1 = session(
       [playerCelebrateLead, playerGengarCounter, playerGengarCounter],
       [foeMachamp],

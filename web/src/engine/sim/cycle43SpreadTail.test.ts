@@ -91,6 +91,7 @@ interface Spec {
   maxHp?: number
   itemId?: string
   status1?: number
+  abilities?: SimBattleMon['abilities']
 }
 
 /** The three idle defenders get distinct Speed values (96/95/94) so the turn-order sort has no
@@ -110,6 +111,7 @@ function battle(specs: Spec[], rng: RandomSource, flags: number = BATTLE_TYPE_DO
           itemId: s.itemId ?? null,
           types: s.types ?? (i === 0 ? ['DRAGON', 'GROUND', 'MYSTERY'] : ['NORMAL', 'MYSTERY', 'MYSTERY']),
           status1: s.status1 ?? 0,
+          abilities: s.abilities ?? { ability: null, innates: [null, null, null] },
         }),
         0,
       ),
@@ -314,15 +316,17 @@ describe('(5) one damaging pass still fires the tail', () => {
   })
 
   it('Life Orb is still paid once when the second BOTH target is immune', () => {
-    // Normal vs Ghost is 0x: the resolver reports targetDamage 0 and draws no crit/roll (damageResolver.ts:290),
-    // so pass 2 consumes only its accuracy draw. damagedMons is set by pass 1 alone.
+    // Hyper Voice is Normal, which skips the type chart in C (battle_util.c:7989), so Ghost no
+    // longer makes it immune. Use Soundproof (abilities.cc:1025) on the second target instead:
+    // the resolver reports targetDamage 0 and draws no crit/roll (damageResolver.ts:290), so
+    // pass 2 consumes only its accuracy draw. damagedMons is set by pass 1 alone.
     const rng = scriptedRng([0, 1, 0, 0])
     const state = battle(
       [
         attacker0('MOVE_HYPER_VOICE', { itemId: 'ITEM_LIFE_ORB' }),
         idle(96),
         idle(95),
-        idle(94, { types: ['GHOST', 'MYSTERY', 'MYSTERY'] }),
+        idle(94, { types: ['GHOST', 'MYSTERY', 'MYSTERY'], abilities: { ability: 'ABILITY_SOUNDPROOF', innates: [null, null, null] } }),
       ],
       rng,
     )

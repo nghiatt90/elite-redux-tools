@@ -925,7 +925,11 @@ function scenarioIsGrounded(battler: BattlerBattleState, field: FieldBattleState
 }
 
 function resolveTypeEffectiveness(scenario: DamageCalcScenario, moveType: string, defenderTypes: string[], attackerHasMoldBreaker: boolean): number {
-  if (scenario.move.id === 'MOVE_STRUGGLE') return uq(1.0)
+  // CalcTypeEffectivenessMultiplier (src/battle_util.c:7989): `if (move != MOVE_STRUGGLE && moveType)`. TYPE_NORMAL
+  // is 0 (include/constants/pokemon.h:8, :31), so every Normal-type move is falsy and the ENTIRE type-chart fold
+  // -- including onTypeEffectiveness/onAfterTypeEffectiveness and the Ghost immunity -- is skipped: modifier stays
+  // UQ_4_12(1.0). So Normal is always neutral, e.g. Double Hit vs Rock/Ghost is 1.0 (not 0.5*0).
+  if (scenario.move.id === 'MOVE_STRUGGLE' || moveType === 'NORMAL') return uq(1.0)
   const { attacker, defender, move, field, typeChart } = scenario
   // isGrounded mirrors IsBattlerGroundedIgnoreType (:6699-6701), which checks
   // CheckGroundingEffects (:6672-6685) FIRST -- Iron Ball or Gravity forces

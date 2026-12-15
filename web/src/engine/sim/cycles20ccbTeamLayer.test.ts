@@ -104,7 +104,7 @@ describe('cycle cycles20ccb - counter: bench fast-heavy uses move priority', () 
     // Premise assertions: incoming high roll <= 50% current HP
     expect(s.state.sides[0].party[1]!.maxHp).toBe(145)
     const incomingBodySlam = rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 1)!
-    expect(highestRoll(incomingBodySlam)).toBe(5)
+    expect(highestRoll(incomingBodySlam)).toBe(18) // Normal skips the type chart (battle_util.c:7989)
     expect(highestRoll(incomingBodySlam) * 100).toBeLessThanOrEqual(50 * s.state.sides[0].party[1]!.hp)
 
     // Premise assertions: active mon does neither (only Celebrate, threatened)
@@ -157,7 +157,7 @@ describe('cycle cycles20ccb - counter: bench fast-heavy uses move priority', () 
     // Premise assertions: incoming high roll <= 50% current HP
     expect(s.state.sides[0].party[1]!.maxHp).toBe(145)
     const incomingBodySlam = rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 1)!
-    expect(highestRoll(incomingBodySlam)).toBe(5)
+    expect(highestRoll(incomingBodySlam)).toBe(18) // Normal skips the type chart (battle_util.c:7989)
     expect(highestRoll(incomingBodySlam) * 100).toBeLessThanOrEqual(50 * s.state.sides[0].party[1]!.hp)
 
     // Premise assertions: active mon does neither
@@ -220,7 +220,7 @@ describe('cycle cycles20ccb - counter: bench fast-heavy uses move priority', () 
     // Premise assertions: incoming high roll <= 50% current HP
     expect(s.state.sides[0].party[1]!.maxHp).toBe(145)
     const incomingBodySlam = rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 1)!
-    expect(highestRoll(incomingBodySlam)).toBe(5)
+    expect(highestRoll(incomingBodySlam)).toBe(18) // Normal skips the type chart (battle_util.c:7989)
     expect(highestRoll(incomingBodySlam) * 100).toBeLessThanOrEqual(50 * s.state.sides[0].party[1]!.hp)
 
     // Premise assertions: active mon does neither

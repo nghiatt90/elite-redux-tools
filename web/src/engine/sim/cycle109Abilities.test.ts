@@ -529,11 +529,13 @@ describe('Cycle 109 - Soothsayer type-effectiveness feed (abilities.cc:9449-9453
   })
 
   it('neutral (1.0 >= 1.0) also becomes 0.5, while a resisted 0.5 stays untouched', () => {
+    // Use a non-Normal neutral move: C skips the chart and its onAfterTypeEffectiveness loop
+    // for TYPE_NORMAL == 0 (battle_util.c:7989), so Soothsayer cannot fire on a Normal move.
     const state = soothsayerState('SPECIES_TREECKO')
-    const neutral = calcDamage(state, 'MOVE_TACKLE') // Normal vs Grass == 1.0
+    const neutral = calcDamage(state, 'MOVE_BITE') // Dark vs Grass == 1.0
     expect(neutral.result.typeEffectiveness).toBe(1024)
     state.battlers[1]!.volatiles.abilityState[0] = 4
-    expect(calcDamage(state, 'MOVE_TACKLE').result.typeEffectiveness).toBe(512)
+    expect(calcDamage(state, 'MOVE_BITE').result.typeEffectiveness).toBe(512)
 
     // Fire vs a Water defender is 0.5 (512): the `>= 1.0` gate skips it.
     const resisted = soothsayerState('SPECIES_MUDKIP')

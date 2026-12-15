@@ -233,14 +233,15 @@ describe('cycle ga9 - expectimax avoids the refused switch', () => {
 describe('cycle ga9 - role policy support hard switch is filtered too', () => {
   // Light Screen is already up so the support setter (step 1) is satisfied; there
   // is no pivot move, so step 3 is the only switch path. The Ghost bench Gengar is
-  // immune to the predicted Body Slam, so it "takes the predicted move better".
+  // immune to the predicted Fighting move, so it "takes the predicted move better".
   const supportSetup = (): BattleSession => {
     const s = session(
       [
         { species: 'SPECIES_SNORLAX', level: 50, moves: ['MOVE_LIGHT_SCREEN', 'MOVE_BODY_SLAM', 'MOVE_TOXIC'] },
         { species: 'SPECIES_GENGAR', level: 50, moves: ['MOVE_SHADOW_BALL'] },
       ],
-      [mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)],
+      // Fighting move: Gengar is immune, since Normal no longer is (battle_util.c:7989).
+      [mon('SPECIES_MACHAMP', ['MOVE_POWER_UP_PUNCH'])],
     )
     s.state.sides[0].statuses |= SIDE_STATUS_LIGHTSCREEN
     s.state.sides[0].timers.lightscreenTimer = 5

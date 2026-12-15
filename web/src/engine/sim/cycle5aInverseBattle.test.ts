@@ -114,9 +114,9 @@ function mon(overrides: Partial<SimBattleMon> = {}): SimBattleMon {
 function aiState(rng: RandomSource = createRandomSource(1)): BattleState {
   return createBattleState({
     battlers: [
-      // Attacker is Normal-typed; MOVE_TACKLE is NORMAL, so there is no STAB either.
-      createBattlerState(0, mon({ moves: ['MOVE_TACKLE', null, null, null], pp: [35, 0, 0, 0] }), 0),
-      // NORMAL -> GHOST is 0.0 in types.json and 2.0 in typesInverse.json.
+      // Fighting move into a Ghost defender: Fighting -> GHOST is 0.0 in types.json and
+      // 2.0 in typesInverse.json (Normal skips the chart entirely, battle_util.c:7989).
+      createBattlerState(0, mon({ moves: ['MOVE_KARATE_CHOP', null, null, null], pp: [35, 0, 0, 0] }), 0),
       createBattlerState(1, mon({ types: ['GHOST', 'MYSTERY', 'MYSTERY'] }), 0),
     ],
     rng,
@@ -147,7 +147,7 @@ describe('FLAG_SYS_INVERSE_BATTLE reaches the sim (cycle 5a)', () => {
     expect(aquaJetDamage(makeSession(true, 'NORMAL'))).toBe(19)
   })
 
-  it('3. AI_CheckBadMove scores a Normal move into a Ghost -20 normally and 0 inverse', () => {
+  it('3. AI_CheckBadMove scores a Fighting move into a Ghost -20 normally and 0 inverse', () => {
     // battle_ai_main.c:599-601: effectiveness x0 -> RETURN_SCORE_MINUS(20). Scores
     // start at 100 (setupAiScores), so 80 normal and 100 inverse where the chart is 2x.
     const normalState = aiState()

@@ -116,7 +116,8 @@ function counterFixture(
   const s = session([OUR_SNORLAX, OUR_MACHAMP, OUR_AGGRON], foeMons, 1, layer.replacement)
   patchMon(s.state, 1, 0, { hp: 150, maxHp: 150 })
   patchMon(s.state, 0, 0, { hp: 20 })
-  patchMon(s.state, 0, 2, { hp: 8 })
+  // 20 HP: the 18-max Body Slam still leaves Aggron alive (18/20 = 90% > the 3% safety line).
+  patchMon(s.state, 0, 2, { hp: 20 })
   return { layer, s }
 }
 
@@ -173,11 +174,11 @@ describe('cycle rp2 - sacrifice priority and the remembered counter', () => {
     const { layer, s } = counterFixture()
 
     // Trigger derivation: Aggron (slot 2) is a good counter (2 * 78 >= 150)
-    // that cannot enter safely (5 / 8 = 62.5% > 3%), so sacrifice fires. Our
+    // that cannot enter safely (18 / 20 = 90% > 3%) but survives the hit, so sacrifice fires. Our
     // Machamp (slot 1) is NOT a good counter, so it is not the designated one.
     const incoming = rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 2)!
-    expect(highestRoll(incoming)).toBe(5)
-    expect(highestRoll(incoming) * 100).toBeGreaterThan(3 * 8)
+    expect(highestRoll(incoming)).toBe(18) // Normal skips the type chart (battle_util.c:7989)
+    expect(highestRoll(incoming) * 100).toBeGreaterThan(3 * 20)
     const aggron = scoreBench(s, 2, ['MOVE_BODY_SLAM'], 3)!
     expect(aggron.lowestRoll).toBe(78)
     expect(2 * aggron.lowestRoll).toBeGreaterThanOrEqual(150)
@@ -188,9 +189,9 @@ describe('cycle rp2 - sacrifice priority and the remembered counter', () => {
     const choice = fireSacrifice(layer, s)
     expect(choice.action.action).toBe('USE_MOVE')
     // Normal scoring would send our Machamp (slot 1): its score is positive
-    // while the 8 HP Aggron's incoming fraction sinks its score below zero.
+    // while the 20 HP Aggron's incoming fraction sinks its score below zero.
     expect(machamp.meanRoll / 150 - highestRoll(rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 1)!) / 165).toBeGreaterThan(
-      aggron.meanRoll / 150 - 5 / 8,
+      aggron.meanRoll / 150 - 18 / 20,
     )
 
     runChoice(s, choice)

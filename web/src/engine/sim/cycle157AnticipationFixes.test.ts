@@ -17,7 +17,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createBattleState, createBattlerState } from './create'
-import { STATUS3_ON_AIR } from './constants'
+import { STATUS3_ON_AIR, STATUS4_ELECTRIFIED } from './constants'
 import { aiCheckBadMove } from './ai/aiCheckBadMove'
 import { createBridgeDamageResolver } from './damageResolver'
 import { loadSimData } from './driver/loadSimData'
@@ -200,10 +200,9 @@ describe('cycle 157 - AI_CheckBadMove Anticipation (battle_ai_main.c:727-730)', 
 // ---------------------------------------------------------------------------
 
 describe('cycle 157 - BattleScript_BideAttack accuracycheck (battle_scripts_1.s:7522)', () => {
-  // The snapshot chart has no type weak to NORMAL; this test needs Bide (NORMAL,
-  // PHYSICAL) to be 2x against a WATER defender, so only the NORMAL row's WATER
-  // entry is raised to 2.0. It does not touch NORMAL vs anything else, so the
-  // foe's Tackles against the NORMAL-typed user in turns 1-2 stay 1x.
+  // Bide (NORMAL) skips the type chart in C (battle_util.c:7989, TYPE_NORMAL == 0), so the
+  // fixture Electrifies the Bide user to make the release ELECTRIC (2x vs WATER). The chart
+  // stays the snapshot's real table (Electric vs Water 2.0); the foe's Tackles are unaffected.
   const BIDE_CHART: TypeChart = { ...SIM.typeChart, NORMAL: { ...SIM.typeChart.NORMAL, WATER: 2 } }
   // Tackle damage/time is cycle135b's setup: 2 turns of 19 damage = takenDmg 38.
   // Draws per Tackle: accuracy (0, hit), crit (1, no crit), roll (0, max roll).
@@ -236,6 +235,11 @@ describe('cycle 157 - BattleScript_BideAttack accuracycheck (battle_scripts_1.s:
     expect(state.battlers[0]!.takenDmg).toBe(38) // 19 + 19
     expect(rng.calls).toBe(6) // 3 draws per Tackle, nothing for Bide's turn 1-2
 
+    // CalcTypeEffectivenessMultiplier skips the whole fold for TYPE_NORMAL == 0 (battle_util.c:7989),
+    // so a plain Normal Bide is always 1.0x. ENDTURN_ELECTRIFY clears STATUS4_ELECTRIFIED each turn
+    // (endTurn.ts:2346-2347), so Electrify (battle_main.c:5196-5198) the Bide user right before the
+    // release: ELECTRIC vs WATER is 2.0x.
+    state.battlers[0]!.statuses4 |= STATUS4_ELECTRIFIED
     state.battlers[1]!.statuses3 |= STATUS3_ON_AIR
     const out = executeTurn(state, [useMove(1, 'MOVE_BIDE'), null], deps)
     expect(out.actions[0]!.missed).toBe(true)
@@ -256,6 +260,7 @@ describe('cycle 157 - BattleScript_BideAttack accuracycheck (battle_scripts_1.s:
     executeTurn(state, [useMove(1, 'MOVE_BIDE'), useMove(0, 'MOVE_TACKLE')], deps)
     setSingleUseAbilityCounter(state, 1, 'ABILITY_ANTICIPATION', 1, DATA_CONTEXT)
 
+    state.battlers[0]!.statuses4 |= STATUS4_ELECTRIFIED
     state.battlers[1]!.statuses3 |= STATUS3_ON_AIR
     const out = executeTurn(state, [useMove(1, 'MOVE_BIDE'), null], deps)
     expect(out.actions[0]!.missed).toBe(true)
@@ -264,7 +269,7 @@ describe('cycle 157 - BattleScript_BideAttack accuracycheck (battle_scripts_1.s:
   })
 
   it('negative: non-super-effective target -> the ordinary roll is drawn', () => {
-    // NORMAL vs NORMAL is 1.0 = 1024 < 2048, so the branch is false even with
+    // ELECTRIC vs NORMAL is 1.0 = 1024 < 2048, so the branch is false even with
     // the counter at 0. The else-if roll runs (1 draw) and misses on accuracy 0;
     // the counter stays 0.
     const rng = scriptedRng([...TACKLE_DRAWS, 0])
@@ -272,6 +277,7 @@ describe('cycle 157 - BattleScript_BideAttack accuracycheck (battle_scripts_1.s:
     executeTurn(state, [useMove(1, 'MOVE_BIDE'), useMove(0, 'MOVE_TACKLE')], deps)
     executeTurn(state, [useMove(1, 'MOVE_BIDE'), useMove(0, 'MOVE_TACKLE')], deps)
 
+    state.battlers[0]!.statuses4 |= STATUS4_ELECTRIFIED
     state.battlers[1]!.statuses3 |= STATUS3_ON_AIR
     const out = executeTurn(state, [useMove(1, 'MOVE_BIDE'), null], deps)
     expect(out.actions[0]!.missed).toBe(true)

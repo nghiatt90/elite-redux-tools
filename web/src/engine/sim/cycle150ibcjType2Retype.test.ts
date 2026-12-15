@@ -147,14 +147,14 @@ const FIRE = 'SPECIES_PONYTA' // pure Fire, no Fire-absorbing or -boosting slot
 // ---------------------------------------------------------------------------
 
 describe('cycle 150ibcj (1) - Normalize leaves the raw second type of Flying Press alone', () => {
-  it('Normalize + Flying Press into a pure Ghost deals the FLYING damage; the canceller keeps NORMAL', () => {
+  it('Normalize + Flying Press into a pure Ghost: NORMAL skips the chart and ties FLYING, keeping the primary', () => {
     const s = session({ species: 'SPECIES_MUDKIP', ability: 'ABILITY_NORMALIZE', moves: ['MOVE_FLYING_PRESS'] }, foeMon(GHOST))
     const result = calcFor(s, 'MOVE_FLYING_PRESS')
-    // Primary NORMAL vs Ghost is a flat 0, so the pick at fullDamageForRoll must fall
-    // through to the raw FLYING candidate, which is neutral against Ghost.
+    // CalcTypeEffectivenessMultiplier skips the chart for TYPE_NORMAL == 0 (battle_util.c:7989):
+    // primary NORMAL vs Ghost is 1.0, the raw FLYING candidate is also 1.0, and the tie keeps NORMAL.
     expect(result.isImmune).toBe(false)
     expect(result.rolls[15]).toBeGreaterThan(0)
-    expect(result.effectiveMoveType).toBe('FLYING')
+    expect(result.effectiveMoveType).toBe('NORMAL')
     expect(result.typeEffectiveness).toBe(uq(1.0))
     // Cmd_attackcanceler's GET_MOVE_TYPE: dynamicMoveType is set (Normalize answered
     // before :5202), so the type2 pick never runs and the retyped NORMAL survives.
@@ -166,13 +166,14 @@ describe('cycle 150ibcj (1) - Normalize leaves the raw second type of Flying Pre
     expect(calcFor(plain, 'MOVE_FLYING_PRESS').rolls).toEqual(result.rolls)
   })
 
-  it('negative: Normalize + Tackle (no second type) into the same Ghost is still a flat immunity', () => {
+  it('negative: Normalize + Tackle (no second type) into the same Ghost is neutral, not immune', () => {
     const s = session({ species: 'SPECIES_MUDKIP', ability: 'ABILITY_NORMALIZE', moves: ['MOVE_TACKLE'] }, foeMon(GHOST))
     const result = calcFor(s, 'MOVE_TACKLE')
-    // Normalize's onTypeEffectiveness (abilities.cc:1591-1594) only lifts modifiers that
-    // are non-zero and below 1.0; the 0x Ghost immunity stays 0.
-    expect(result.isImmune).toBe(true)
-    expect(result.rolls.every((d) => d === 0)).toBe(true)
+    // TYPE_NORMAL skips the entire type-chart fold (battle_util.c:7989), so even the
+    // 0x Ghost immunity never applies and Tackle deals neutral damage.
+    expect(result.isImmune).toBe(false)
+    expect(result.rolls.every((d) => d > 0)).toBe(true)
+    expect(result.typeEffectiveness).toBe(uq(1.0))
     expect(result.cancellerMoveType).toBe('NORMAL')
   })
 })

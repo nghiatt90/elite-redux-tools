@@ -412,8 +412,9 @@ describe('cycle s20g - support Baton Pass own-boost gate: check 2 (the turn-2 cl
   })
 
   it('8. a SWITCH sample is safe and does not block the boost', () => {
-    // Gengar is immune to Body Slam (Normal) and Mach Punch (Fighting), so the
+    // Gengar is immune to Karate Chop and Mach Punch (both Fighting), so the
     // ported AI's own "all bad moves" switch check sends Machamp to its bench
+    // (Normal cannot be immune: battle_util.c:7989 skips the chart for TYPE_NORMAL == 0),
     // (noSwitching: false is irrelevant to ShouldSwitch -- see aiShouldSwitch.ts
     // :602-624, the flag reads battleTypeFlags, not aiFlags -- but the record
     // asks for it, and the fixture really does switch). Check 1 skips SWITCH
@@ -421,7 +422,7 @@ describe('cycle s20g - support Baton Pass own-boost gate: check 2 (the turn-2 cl
     // and then sees the bench Snorlax slower than Gengar on turn 2.
     const s = session(
       supportTeam(['MOVE_CALM_MIND', 'MOVE_BATON_PASS', 'MOVE_SHADOW_BALL'], 'SPECIES_GENGAR'),
-      [mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM', 'MOVE_MACH_PUNCH']), mon('SPECIES_SNORLAX', ['MOVE_SHADOW_BALL'])],
+      [mon('SPECIES_MACHAMP', ['MOVE_KARATE_CHOP', 'MOVE_MACH_PUNCH']), mon('SPECIES_SNORLAX', ['MOVE_SHADOW_BALL'])],
       { noSwitching: false },
     )
     const predictions = predictAi(s, 3, 0)

@@ -629,13 +629,16 @@ describe('calculateMoveDamage -- Ring Target neutralizes only its holder\'s immu
 })
 
 describe('calculateMoveDamage -- onTypeEffectiveness/onAfterTypeEffectiveness are wired in (src/battle_util.c:7861-7913,7984-7992)', () => {
-  it("Scrappy (attacker's own onTypeEffectiveness) lets Normal moves hit a pure Ghost-type defender", async () => {
+  it("Scrappy (attacker's own onTypeEffectiveness) lets Fighting moves hit a pure Ghost-type defender", async () => {
     await import('./abilities/impl/index')
-    const baseline = calculateMoveDamage(scenario({ defender: battler('SPECIES_MISDREAVUS') })) // pure Ghost, Tackle is Normal
+    // CalcTypeEffectivenessMultiplier skips the whole fold for TYPE_NORMAL (battle_util.c:7989,
+    // TYPE_NORMAL == 0), so a Normal move is already 1.0x vs Ghost; Fighting still needs Scrappy.
+    const baseline = calculateMoveDamage(scenario({ move: moveData('MOVE_KARATE_CHOP'), defender: battler('SPECIES_MISDREAVUS') }))
     expect(baseline.isImmune).toBe(true)
 
     const withScrappy = calculateMoveDamage(
       scenario({
+        move: moveData('MOVE_KARATE_CHOP'),
         defender: battler('SPECIES_MISDREAVUS'),
         attacker: battler('SPECIES_GARCHOMP', { abilitySlots: { ability: 'ABILITY_SCRAPPY', innates: [null, null, null] } }),
       }),
@@ -647,7 +650,9 @@ describe('calculateMoveDamage -- onTypeEffectiveness/onAfterTypeEffectiveness ar
     await import('./abilities/impl/index')
     const wonderGuardDefender = battler('SPECIES_SKARMORY', { abilitySlots: { ability: 'ABILITY_WONDER_GUARD', innates: [null, null, null] } })
 
-    const neutralHit = calculateMoveDamage(scenario({ move: moveData('MOVE_TACKLE'), defender: wonderGuardDefender })) // Normal vs Steel/Flying: 0.5x
+    // Use a non-Normal neutral hit: battle_util.c:7989 skips the type chart (and its
+    // onAfterTypeEffectiveness loop) for TYPE_NORMAL == 0, so Normal cannot trigger Wonder Guard.
+    const neutralHit = calculateMoveDamage(scenario({ move: moveData('MOVE_BITE'), defender: wonderGuardDefender })) // Dark vs Steel/Flying: 1.0x
     expect(neutralHit.isImmune).toBe(true)
 
     const superEffectiveHit = calculateMoveDamage(scenario({ move: moveData('MOVE_FLAMETHROWER'), defender: wonderGuardDefender })) // Fire vs Steel: 2x
@@ -924,7 +929,9 @@ describe('calculateMoveDamage -- secondary-stat blend (CalculateStat cross-stat 
     // (the old bug's signature: an unscaled blend term keeps deltaBoosted equal to
     // deltaNeutral), not the exact stat-level ratio, so it stays robust to that noise.
     expect(deltaBoosted).toBeGreaterThan(deltaNeutral * 3)
-    expect(boostedWithJuggernaut).toBe(74)
+    // Normal skips the type chart (battle_util.c:7989, TYPE_NORMAL == 0), so Tackle is 1.0x
+    // against Steel/Flying rather than 0.5x; the same 1364 pre-stage sum therefore tops out at 147.
+    expect(boostedWithJuggernaut).toBe(147)
   })
 
   it('Momentum + Speed Force: a Speed-primary attacker also blending Speed into itself keeps the contribution (battle_util.c:7202-7207)', async () => {

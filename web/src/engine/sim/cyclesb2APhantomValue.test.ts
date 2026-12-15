@@ -214,7 +214,9 @@ describe('sbv2a movePlyValues', () => {
         { species: 'SPECIES_SNORLAX', level: 50, moves: ['MOVE_CELEBRATE'] },
         { species: 'SPECIES_SKARMORY', level: 50, moves: ['MOVE_CELEBRATE'], ability: 'ABILITY_KEEN_EYE' },
       ],
-      [mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])],
+      // Iron Head (Steel) is resisted by the Steel/Flying Skarmory bench; Normal cannot
+      // be resisted because battle_util.c:7989 skips the type chart for TYPE_NORMAL == 0.
+      [mon('SPECIES_MACHAMP', ['MOVE_IRON_HEAD'])],
     )
     const samples = sampleOpponent(s, DEFAULT_EXPECTIMAX.samples, SEED)
     const choices = legalChoices(s, 0)

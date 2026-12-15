@@ -100,10 +100,10 @@ function playTurn(s: BattleSession, role: RoleName, params: RoleParams, mem: Rol
 
 const playerOne = (moves: string[]): PlayerMonSpec[] => [{ species: 'SPECIES_SNORLAX', level: 50, moves }]
 
-/** Machamp's Body Slam onto our level-50 Hardy Snorlax: min 39, max 46 (the
- * same fixture and range call as cycles 945/946). Every threat threshold below
- * uses that 46. */
-const MACHAMP_BODY_SLAM_MAX = 46
+/** Machamp's Mach Punch (Fighting) onto our level-50 Hardy Snorlax: max 86.
+ * Normal can no longer be the immune fixture because battle_util.c:7989 skips
+ * the whole type chart for TYPE_NORMAL == 0; Fighting is immune on the Ghost bench. */
+const MACHAMP_MACH_PUNCH_MAX = 86
 
 describe('cycle 947 - support: switch when threatened, else fallback', () => {
   // A screen is patched up so rule 1 is already satisfied: these fixtures test
@@ -114,10 +114,10 @@ describe('cycle 947 - support: switch when threatened, else fallback', () => {
     const s = session(
       [
         { species: 'SPECIES_SNORLAX', level: 50, moves: ['MOVE_LIGHT_SCREEN', 'MOVE_BODY_SLAM', 'MOVE_TOXIC'] },
-        // Ghost bench: immune to the predicted Normal move (Body Slam).
+        // Ghost bench: immune to the predicted Fighting move (Mach Punch).
         { species: 'SPECIES_GENGAR', level: 50, moves: ['MOVE_SHADOW_BALL'] },
       ],
-      [mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])],
+      [mon('SPECIES_MACHAMP', ['MOVE_MACH_PUNCH'])],
     )
     s.state.sides[0].statuses |= SIDE_STATUS_LIGHTSCREEN
     s.state.sides[0].timers.lightscreenTimer = 5
@@ -126,12 +126,11 @@ describe('cycle 947 - support: switch when threatened, else fallback', () => {
 
   it('switches to the teammate that takes the predicted move better', () => {
     const s = setup()
-    // HP 80: Machamp's 46 crosses the default 50% line (4600 > 4000) without a
-    // KO. The bench Gengar takes 0 (Normal immunity) against our 46. Derive
-    // the 46 from the same sim range call first.
-    const incoming = aiDamageRolls(s.state, 'MOVE_BODY_SLAM', 1, 0, aiDamageDepsFor(data, s.state, s.inverseBattle))!
+    // HP 80: Machamp's 86 crosses the default 50% line (8600 > 4000) without a
+    // KO. The bench Gengar takes 0 (Fighting vs Ghost immunity) against our 86.
+    const incoming = aiDamageRolls(s.state, 'MOVE_MACH_PUNCH', 1, 0, aiDamageDepsFor(data, s.state, s.inverseBattle))!
     const high = (incoming.totalRolls ?? incoming.rolls)[15]!
-    expect(high).toBe(MACHAMP_BODY_SLAM_MAX)
+    expect(high).toBe(MACHAMP_MACH_PUNCH_MAX)
     expect(high * 100).toBeGreaterThan(50 * 80)
     patchMon(s.state, 0, 0, { hp: 80 })
     beginTurn(s)

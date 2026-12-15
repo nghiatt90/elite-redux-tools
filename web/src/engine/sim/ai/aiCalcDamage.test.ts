@@ -226,8 +226,10 @@ describe('aiCalcPartyMonDamage', () => {
 describe('aiGetTypeEffectiveness', () => {
   it('reports UQ_4_12(2.0) = 2048 for a super-effective matchup (Water into Ground/Rock defender)', () => {
     const s = state({}, { types: ['GROUND', 'ROCK', 'MYSTERY'] })
-    const { effectiveness } = aiGetTypeEffectiveness(s, 'MOVE_TACKLE', 0, 1, deps) // Normal move
-    expect(effectiveness).toBe(512) // sanity: Rock resists Normal (0.5x); Ground is neutral vs Normal
+    // C skips the type chart for TYPE_NORMAL == 0 (battle_util.c:7989), so sanity-check with
+    // a non-Normal resisted move instead: Fire vs Ground/Rock is 1*0.5 = 0.5.
+    const { effectiveness } = aiGetTypeEffectiveness(s, 'MOVE_EMBER', 0, 1, deps)
+    expect(effectiveness).toBe(512) // sanity: Rock resists Fire (0.5x); Ground is neutral vs Fire
     const waterMove = 'MOVE_WATER_SHURIKEN'
     const { effectiveness: waterEff } = aiGetTypeEffectiveness(s, waterMove, 0, 1, deps)
     expect(waterEff).toBe(4096) // Water is 2x vs Ground and 2x vs Rock -> 4x folded

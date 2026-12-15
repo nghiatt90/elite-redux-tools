@@ -617,7 +617,7 @@ describe('cycles20i: team layer voluntary switching', () => {
     // --- counter candidate refused by (b) ---
     // Player lead Gengar (faster than Snorlax) has Thunder Shock (deals minor damage, does not 2-hit KO Snorlax).
     // Bench mon Machamp has Close Combat (threatens 2-hit KO on foe Snorlax).
-    // Foe Snorlax has Pursuit (deals small damage to Gengar, <= 20% to Machamp) AND Giga Impact (Normal move: Gengar is immune; lethal to Machamp).
+    // Foe Snorlax has Pursuit (deals small damage to Gengar, <= 20% to Machamp) AND Focus Punch (Fighting move: Gengar is immune; lethal to Machamp). Normal cannot be the immune move because battle_util.c:7989 skips the type chart for TYPE_NORMAL == 0.
     const playerFastGhostLead: PlayerMonSpec = {
       species: 'SPECIES_GENGAR',
       level: 50,
@@ -628,17 +628,17 @@ describe('cycles20i: team layer voluntary switching', () => {
       level: 50,
       moves: ['MOVE_CLOSE_COMBAT'],
     }
-    const foeSnorlax = mon('SPECIES_SNORLAX', ['MOVE_PURSUIT', 'MOVE_GIGA_IMPACT'])
+    const foeSnorlax = mon('SPECIES_SNORLAX', ['MOVE_PURSUIT', 'MOVE_FOCUS_PUNCH'])
     const s3 = session([playerFastGhostLead, playerCounter], [foeSnorlax])
-    // Patch bench Machamp HP to 100 HP so Giga Impact KOs with >= 0.15, while Pursuit is <= 20%
-    patchMon(s3.state, 0, 1, { hp: 100 })
-    const benchMachampHp = 100
+    // Patch bench Machamp HP to 80 HP so Focus Punch KOs with >= 0.15, while Pursuit is <= 20%
+    patchMon(s3.state, 0, 1, { hp: 80 })
+    const benchMachampHp = 80
 
     const view3 = readPredictions(s3, 50)
     expect(view3.predictedMoveId).toBe('MOVE_PURSUIT')
     const pursuitBenchRange = rangeOnOurReserve(s3, 'MOVE_PURSUIT', 1)!
     expect((highestRoll(pursuitBenchRange) / benchMachampHp) * 100).toBeLessThanOrEqual(DEFAULT_TEAM_GENES.switchInSafety)
-    const gigaBenchRange = rangeOnOurReserve(s3, 'MOVE_GIGA_IMPACT', 1)!
+    const gigaBenchRange = rangeOnOurReserve(s3, 'MOVE_FOCUS_PUNCH', 1)!
     const gigaBenchKo = koProbability(damageDistribution(gigaBenchRange), benchMachampHp)
     expect(gigaBenchKo).toBeGreaterThanOrEqual(DEFAULT_TEAM_GENES.otherMoveKoRisk)
     expect(stayTest(s3, view3).stay).toBe(false)
@@ -650,7 +650,7 @@ describe('cycles20i: team layer voluntary switching', () => {
     const trace3: PolicyTraceEntry[] = []
     const choice3 = layerCounter.policy(s3, 1, trace3)
     expect(choice3?.switchTo).toBeUndefined()
-    // Refused by (b) because Giga Impact KOs Machamp!
+    // Refused by (b) because Focus Punch KOs Machamp!
     expect(trace3.some((t) => t.tags.includes('counter'))).toBe(false)
 
     // Positive control: same fixture with otherMoveKoRisk: 1.01 (only gene changed)

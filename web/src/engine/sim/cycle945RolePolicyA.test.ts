@@ -240,10 +240,11 @@ describe('cycle 945 - pivot', () => {
   })
 
   it('pivots on an "unable to damage" matchup even when safe', () => {
-    // Every damaging move is Normal and the target is a Ghost (immune), so the
-    // noDamage half of 'either' fires. Teleport is a status pivot move
-    // (EFFECT_SWITCH_ARGUMENT) and is legal, so it switches into slot 1.
-    const s = session(playerTwo(['MOVE_BODY_SLAM', 'MOVE_QUICK_ATTACK', 'MOVE_TELEPORT']), [
+    // Every damaging move is Fighting and the target is a Ghost (immune), so the
+    // noDamage half of 'either' fires. (Normal cannot be the immunity fixture:
+    // battle_util.c:7989 skips the type chart for TYPE_NORMAL == 0.) Teleport is a
+    // status pivot move (EFFECT_SWITCH_ARGUMENT) and is legal, so it switches into slot 1.
+    const s = session(playerTwo(['MOVE_BRICK_BREAK', 'MOVE_MACH_PUNCH', 'MOVE_TELEPORT']), [
       mon('SPECIES_GENGAR', ['MOVE_TACKLE']),
     ])
     beginTurn(s)
@@ -322,17 +323,18 @@ describe('cycle 945 - leadHazard', () => {
 
 describe('cycle 945 - predicted switch-in is the damage target', () => {
   it('picks the move that KOs the predicted switch-in instead of the active target', () => {
-    // Body Slam (85 Normal) is our best move against the active Machamp; against
+    // Close Combat (120 Fighting) is our best move against the active Machamp; against
     // a Ghost switch-in it is immune. Bite (60 Dark, 2x vs Ghost) KOs a 30-HP
-    // Gengar (min 74 from the fixture below).
-    // No switch: a lone Machamp, Body Slam wins on mean (69.0 vs 16.2).
-    const quiet = session(playerOne(['MOVE_BODY_SLAM', 'MOVE_BITE']), [mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])])
+    // Gengar (min 74 from the fixture below). (Body Slam, Normal, is no longer immune
+    // to Ghost: battle_util.c:7989 skips the type chart for TYPE_NORMAL == 0.)
+    // No switch: a lone Machamp, Close Combat wins on mean.
+    const quiet = session(playerOne(['MOVE_CLOSE_COMBAT', 'MOVE_BITE']), [mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])])
     beginTurn(quiet)
-    expect(moveId(chooseRoleAction(quiet, 'attacker', {}, memory()))).toBe('MOVE_BODY_SLAM')
+    expect(moveId(chooseRoleAction(quiet, 'attacker', {}, memory()))).toBe('MOVE_CLOSE_COMBAT')
 
     // Forced switch: Perish Song makes all 3 samples switch into slot 1.
     const s = session(
-      playerOne(['MOVE_BODY_SLAM', 'MOVE_BITE']),
+      playerOne(['MOVE_CLOSE_COMBAT', 'MOVE_BITE']),
       [mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM']), mon('SPECIES_GENGAR', ['MOVE_TACKLE'])],
       { noSwitching: false },
     )

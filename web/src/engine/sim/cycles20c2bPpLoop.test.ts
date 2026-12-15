@@ -4,7 +4,7 @@
 // docs/battle-sim/solver-v2-plan.md ("stopping only when both sides switched
 // every turn for 4 turns with no HP or PP change on either side").
 //
-// Every fixture makes Body Slam (or, in the Blood Shot landing case, Shadow
+// Every fixture makes Karate Chop (or, in the Blood Shot landing case, Shadow
 // Ball) immune on both of our mons, so only the status test can decide. The
 // status gates and their C citations are in teamLayer.ts's statusLandsOnUs.
 import { describe, expect, it } from 'vitest'
@@ -81,7 +81,7 @@ const onlyPurpose = (purpose: TeamPurpose): Record<TeamPurpose, boolean> => ({
   ppLoop: purpose === 'ppLoop',
 })
 
-// Fixtures. Ghost typing makes Body Slam (Normal) immune; the moves list only
+// Fixtures. Ghost typing makes Karate Chop (Fighting) immune; the moves list only
 // needs one damaging move so the attacker fallback has a legal choice.
 const OUR_DUSKNOIR: PlayerMonSpec = { species: 'SPECIES_DUSKNOIR', level: 50, moves: ['MOVE_SHADOW_BALL'] }
 const OUR_HONEDGE: PlayerMonSpec = { species: 'SPECIES_HONEDGE', level: 50, moves: ['MOVE_SHADOW_BALL'] }
@@ -123,27 +123,27 @@ const poisonDeps = (s: BattleSession) => aiDamageDepsFor(data, s.state, false)
 
 describe('cycle s20c2b - PP loop: a status move disqualifies a loop member', () => {
   it('does not loop when their Toxic can land', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_TOXIC']))
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_TOXIC']))
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     expect(canBePoisoned(s.state, 1, 0, 'MOVE_TOXIC', poisonDeps(s))).toBe(true)
     expect(decide(s)[0]).toBe('attacker')
   })
 
   it('loops when their Toxic cannot land: Steel/Ghost and Poison/Ghost pairs', () => {
-    const steel = session([OUR_HONEDGE, OUR_HONEDGE], foe(['MOVE_BODY_SLAM', 'MOVE_TOXIC']))
-    expectImmuneBoth(steel, 'MOVE_BODY_SLAM')
+    const steel = session([OUR_HONEDGE, OUR_HONEDGE], foe(['MOVE_KARATE_CHOP', 'MOVE_TOXIC']))
+    expectImmuneBoth(steel, 'MOVE_KARATE_CHOP')
     expect(canBePoisoned(steel.state, 1, 0, 'MOVE_TOXIC', poisonDeps(steel))).toBe(false)
     expect(decide(steel)).toEqual(['team', 'ppLoop'])
 
-    const poison = session([OUR_GENGAR, OUR_GENGAR], foe(['MOVE_BODY_SLAM', 'MOVE_TOXIC']))
-    expectImmuneBoth(poison, 'MOVE_BODY_SLAM')
+    const poison = session([OUR_GENGAR, OUR_GENGAR], foe(['MOVE_KARATE_CHOP', 'MOVE_TOXIC']))
+    expectImmuneBoth(poison, 'MOVE_KARATE_CHOP')
     expect(canBePoisoned(poison.state, 1, 0, 'MOVE_TOXIC', poisonDeps(poison))).toBe(false)
     expect(decide(poison)).toEqual(['team', 'ppLoop'])
   })
 
   it('loops once their Toxic has no PP left', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_TOXIC']))
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_TOXIC']))
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     expect(canBePoisoned(s.state, 1, 0, 'MOVE_TOXIC', poisonDeps(s))).toBe(true)
     // Toxic is the second move slot; zero it on both party copies and the live
     // battler's mon.
@@ -153,15 +153,15 @@ describe('cycle s20c2b - PP loop: a status move disqualifies a loop member', () 
   })
 
   it('loops when our mons already have a status', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_TOXIC']))
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_TOXIC']))
     for (const slot of [0, 1]) patchMon(s.state, 0, slot, { status1: STATUS1_BURN })
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     expect(decide(s)).toEqual(['team', 'ppLoop'])
   })
 
   it('does not loop when only the bench mon can be statused', () => {
-    const s = session([OUR_HONEDGE, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_TOXIC']))
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    const s = session([OUR_HONEDGE, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_TOXIC']))
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     const benchState = stateWithReserve(s.state, 0, s.state.sides[0].party[1]!, 1)
     expect(canBePoisoned(benchState, 1, 0, 'MOVE_TOXIC', aiDamageDepsFor(data, benchState, false))).toBe(true)
     expect(decide(s)[0]).toBe('attacker')
@@ -170,57 +170,57 @@ describe('cycle s20c2b - PP loop: a status move disqualifies a loop member', () 
 
 describe('cycle s20c2b - PP loop: the status effect table', () => {
   it('Yawn: loops, because a switch clears the drowsiness', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_YAWN']))
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_YAWN']))
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     expect(decide(s)).toEqual(['team', 'ppLoop'])
   })
 
   it('Will-O-Wisp: does not loop, but a Fire-immune pair loops', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_WILL_O_WISP']))
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_WILL_O_WISP']))
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     expect(decide(s)[0]).toBe('attacker')
 
-    const fire = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_WILL_O_WISP']))
+    const fire = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_WILL_O_WISP']))
     for (const slot of [0, 1]) patchMon(fire.state, 0, slot, { types: ['GHOST', 'FIRE'] })
-    expectImmuneBoth(fire, 'MOVE_BODY_SLAM')
+    expectImmuneBoth(fire, 'MOVE_KARATE_CHOP')
     expect(decide(fire)).toEqual(['team', 'ppLoop'])
   })
 
   it('Spore: does not loop, but a Grass pair loops by powder immunity', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_SPORE']))
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_SPORE']))
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     expect(decide(s)[0]).toBe('attacker')
 
-    const grass = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_SPORE']))
+    const grass = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_SPORE']))
     for (const slot of [0, 1]) patchMon(grass.state, 0, slot, { types: ['GHOST', 'GRASS'] })
-    expectImmuneBoth(grass, 'MOVE_BODY_SLAM')
+    expectImmuneBoth(grass, 'MOVE_KARATE_CHOP')
     expect(decide(grass)).toEqual(['team', 'ppLoop'])
   })
 
   it('Toxic Thread: does not loop, but the Honedge pair loops', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_TOXIC_THREAD']))
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_TOXIC_THREAD']))
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     expect(decide(s)[0]).toBe('attacker')
 
-    const steel = session([OUR_HONEDGE, OUR_HONEDGE], foe(['MOVE_BODY_SLAM', 'MOVE_TOXIC_THREAD']))
-    expectImmuneBoth(steel, 'MOVE_BODY_SLAM')
+    const steel = session([OUR_HONEDGE, OUR_HONEDGE], foe(['MOVE_KARATE_CHOP', 'MOVE_TOXIC_THREAD']))
+    expectImmuneBoth(steel, 'MOVE_KARATE_CHOP')
     expect(decide(steel)).toEqual(['team', 'ppLoop'])
   })
 
   it('Flash Freeze: does not loop, but an Ice pair loops', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_FLASH_FREEZE']))
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_FLASH_FREEZE']))
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     expect(decide(s)[0]).toBe('attacker')
 
-    const ice = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_FLASH_FREEZE']))
+    const ice = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_FLASH_FREEZE']))
     for (const slot of [0, 1]) patchMon(ice.state, 0, slot, { types: ['GHOST', 'ICE'] })
-    expectImmuneBoth(ice, 'MOVE_BODY_SLAM')
+    expectImmuneBoth(ice, 'MOVE_KARATE_CHOP')
     expect(decide(ice)).toEqual(['team', 'ppLoop'])
   })
 
   it('Blood Shot: Ghosts cannot bleed, but Normal-types can', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_BLOOD_SHOT']))
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_BLOOD_SHOT']))
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     expect(decide(s)).toEqual(['team', 'ppLoop'])
 
     const normal = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_SHADOW_BALL', 'MOVE_BLOOD_SHOT']))
@@ -230,26 +230,26 @@ describe('cycle s20c2b - PP loop: the status effect table', () => {
   })
 
   it('Psycho Shift: a healthy foe does not status us, a burned one does', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_PSYCHO_SHIFT']))
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_PSYCHO_SHIFT']))
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     expect(decide(s)).toEqual(['team', 'ppLoop'])
 
-    const burned = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM', 'MOVE_PSYCHO_SHIFT']))
+    const burned = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP', 'MOVE_PSYCHO_SHIFT']))
     patchMon(burned.state, 1, 0, { status1: STATUS1_BURN })
-    expectImmuneBoth(burned, 'MOVE_BODY_SLAM')
+    expectImmuneBoth(burned, 'MOVE_KARATE_CHOP')
     expect(decide(burned)[0]).toBe('attacker')
   })
 })
 
 describe('cycle s20c2b - PP loop: Gastro Acid suppression', () => {
   it('Toxic is blocked by an ability immunity that Gastro Acid suppresses', () => {
-    const toxic = session([OUR_IMMUNE, OUR_IMMUNE], foe(['MOVE_BODY_SLAM', 'MOVE_TOXIC']))
-    expectImmuneBoth(toxic, 'MOVE_BODY_SLAM')
+    const toxic = session([OUR_IMMUNE, OUR_IMMUNE], foe(['MOVE_KARATE_CHOP', 'MOVE_TOXIC']))
+    expectImmuneBoth(toxic, 'MOVE_KARATE_CHOP')
     expect(canBePoisoned(toxic.state, 1, 0, 'MOVE_TOXIC', poisonDeps(toxic))).toBe(false)
     expect(decide(toxic)).toEqual(['team', 'ppLoop'])
 
-    const acid = session([OUR_IMMUNE, OUR_IMMUNE], foe(['MOVE_BODY_SLAM', 'MOVE_GASTRO_ACID']))
-    expectImmuneBoth(acid, 'MOVE_BODY_SLAM')
+    const acid = session([OUR_IMMUNE, OUR_IMMUNE], foe(['MOVE_KARATE_CHOP', 'MOVE_GASTRO_ACID']))
+    expectImmuneBoth(acid, 'MOVE_KARATE_CHOP')
     const statuses3 = acid.state.battlers[0]!.statuses3
     expect(decide(acid)[0]).toBe('attacker')
     // The suppression probe is a copy: the live battler is untouched.

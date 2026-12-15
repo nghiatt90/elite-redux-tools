@@ -111,14 +111,14 @@ describe('cycle ga10 - the preserve rule refuses an unsafe teammate', () => {
   })
 
   it('switches to the acceptable teammate even when pickBenchSlot prefers another', () => {
-    // Bench: Aggron at 10 HP (Body Slam 5/10 = 50%, unsafe) and a full Machamp
+    // Bench: Aggron at 40 HP (Body Slam 18/40 = 45%, unsafe; Normal skips the chart, battle_util.c:7989) and a full Machamp
     // (58/165 = 35.2%, safe under 40). pickBenchSlot still prefers the Aggron.
     const s = session(
       [OUR_SNORLAX, OUR_AGGRON, OUR_MACHAMP],
       [mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)],
     )
     patchMon(s.state, 0, 0, { hp: 80 })
-    patchMon(s.state, 0, 1, { hp: 10 })
+    patchMon(s.state, 0, 1, { hp: 40 })
 
     const snorlaxRoll = highestRoll(
       aiDamageRolls(s.state, 'MOVE_BODY_SLAM', 1, 0, aiDamageDepsFor(data, s.state, false))!,
@@ -127,11 +127,11 @@ describe('cycle ga10 - the preserve rule refuses an unsafe teammate', () => {
     const machampRoll = highestRoll(rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 2)!)
     expect(snorlaxRoll).toBe(46)
     expect(snorlaxRoll * 100).toBeGreaterThan(50 * 80)
-    expect(aggronRoll).toBe(5)
+    expect(aggronRoll).toBe(18)
     expect(machampRoll).toBe(58)
-    expect(s.state.sides[0].party[1]!.hp).toBe(10)
+    expect(s.state.sides[0].party[1]!.hp).toBe(40)
     expect(s.state.sides[0].party[2]!.maxHp).toBe(165)
-    expect(aggronRoll * 100).toBeGreaterThan(40 * 10)
+    expect(aggronRoll * 100).toBeGreaterThan(40 * 40)
     expect(machampRoll * 100).toBeLessThanOrEqual(40 * 165)
     expect(pickBenchSlot(s, 'MOVE_BODY_SLAM')).toBe(1)
 
@@ -174,7 +174,7 @@ describe('cycle ga10 - the preserve rule refuses an unsafe teammate', () => {
     expect(snorlaxRoll).toBe(46)
     expect(snorlaxRoll).toBeGreaterThan(1)
     expect(machampRoll).toBe(58)
-    expect(aggronRoll).toBe(5)
+    expect(aggronRoll).toBe(18)
     // Replacement score: offense fraction - incoming fraction. Body Slam's mean
     // onto their Machamp is 53.1875/165 and Iron Head's is 84.6875/165.
     expect(53.1875 / 165 - machampRoll / 60).toBeGreaterThan(84.6875 / 165 - aggronRoll / 2)
@@ -190,7 +190,7 @@ describe('cycle ga10 - the preserve rule refuses an unsafe teammate', () => {
     expect(s.state.battlers[0]!.mon.speciesId).toBe('SPECIES_MACHAMP')
 
     // Turn 2: the preserve member is threatened, no bench mon is acceptable
-    // (Aggron 5/2 = 250%), so the role rule acts and there is no switch.
+    // (Aggron 18/2 = 900%), so the role rule acts and there is no switch.
     const trace2: PolicyTraceEntry[] = []
     const choice2 = layer.policy(s, 2, trace2)
     expect(trace2[0]!.tags).toEqual(['attacker', 'damage'])

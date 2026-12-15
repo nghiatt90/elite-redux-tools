@@ -107,12 +107,12 @@ describe('cycle s20cc - counter: the active mon decides over every move', () => 
     expect(s.state.battlers[1]!.mon.rawStats.spe).toBe(75)
 
     // The bench Aggron IS a qualifying candidate (it takes Body Slam for
-    // 5/145 = 3.45% and reaches 128 twice with Iron Head), so only the active
+    // 18/145 = 12.4% and reaches 128 twice with Iron Head), so only the active
     // gate can refuse the switch.
     const incoming = s.state.sides[0].party[1]!
     expect(incoming.maxHp).toBe(145)
     const bodySlamOnAggron = rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 1)!
-    expect(highestRoll(bodySlamOnAggron)).toBe(5)
+    expect(highestRoll(bodySlamOnAggron)).toBe(18) // Normal skips the type chart (battle_util.c:7989)
     expect(highestRoll(bodySlamOnAggron) * 100).toBeLessThanOrEqual(50 * incoming.maxHp)
     const benchState = stateWithReserve(s.state, 0, incoming, 1)
     const ironHead = aiDamageRolls(benchState, 'MOVE_IRON_HEAD', 0, 1, aiDamageDepsFor(data, benchState, false))!
@@ -285,9 +285,9 @@ describe('cycle s20cc - counter: the bench mon qualifies through its floor move'
     expect(2 * benchFloor).toBe(theirHp)
     expect(2 * lowestRoll(ironHead)).toBe(96)
     expect(2 * lowestRoll(ironHead)).toBeLessThan(theirHp)
-    // It takes Body Slam for 5/145 = 3.45%, under the default 50% line.
+    // It takes Body Slam for 18/145 = 12.4%, under the default 50% line (Normal skips the chart, battle_util.c:7989).
     const incoming = rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 1)!
-    expect(highestRoll(incoming)).toBe(5)
+    expect(highestRoll(incoming)).toBe(18) // Normal skips the type chart (battle_util.c:7989)
     expect(highestRoll(incoming) * 100).toBeLessThanOrEqual(50 * 145)
 
     const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { switchInSafety: 50 } })

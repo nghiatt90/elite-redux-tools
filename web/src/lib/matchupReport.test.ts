@@ -539,13 +539,16 @@ describe('buildMatchupReport', () => {
       // Re-measured directly rather than assumed: Body Slam is TYPE_NORMAL, Lunatone
       // is ROCK/PSYCHIC, and TYPE_NORMAL->TYPE_ROCK is 0.5 forward (types.json) and
       // 2.0 inverse (typesInverse.json) -- an unambiguous, easily-checked direction.
-      expect(movesById.get('MOVE_BODY_SLAM')?.type).toBe('TYPE_NORMAL')
+      // Normal skips the type chart in the damage engine (battle_util.c:7989, TYPE_NORMAL == 0),
+      // so use Flamethrower (Fire): 0.5x vs Lunatone's Rock forward, 2x inverse.
+      expect(movesById.get('MOVE_FLAMETHROWER')?.type).toBe('TYPE_FIRE')
       expect(speciesById.get('SPECIES_LUNATONE')?.types).toEqual(['TYPE_ROCK', 'TYPE_PSYCHIC'])
-      expect(typeChart.NORMAL.ROCK).toBe(0.5)
-      expect(inverseTypeChart.NORMAL.ROCK).toBe(2.0)
+      expect(typeChart.FIRE.ROCK).toBe(0.5)
+      expect(inverseTypeChart.FIRE.ROCK).toBe(2.0)
+      const fireMoves = movesForMon(trainerMon({ moves: ['MOVE_FLAMETHROWER', 'MOVE_NONE', 'MOVE_NONE', 'MOVE_NONE'] }), movesById)
 
       const withRealField = buildMatchupReport({
-        player: { speciesId: 'SPECIES_SNORLAX', battler: playerBattler, moves: playerMoves },
+        player: { speciesId: 'SPECIES_SNORLAX', battler: playerBattler, moves: fireMoves },
         trainer: tateAndLiza1,
         tier: 'ace',
         playerHighestLevel: 57,
@@ -559,7 +562,7 @@ describe('buildMatchupReport', () => {
       // re-derived from encounters.json independently -- otherwise the banner would
       // claim an inversion these numbers don't have).
       const withNeutralField = buildMatchupReport({
-        player: { speciesId: 'SPECIES_SNORLAX', battler: playerBattler, moves: playerMoves },
+        player: { speciesId: 'SPECIES_SNORLAX', battler: playerBattler, moves: fireMoves },
         trainer: tateAndLiza1,
         tier: 'ace',
         playerHighestLevel: 57,
@@ -571,15 +574,15 @@ describe('buildMatchupReport', () => {
 
       const lunatoneInverse = withRealField.mons.find((m) => m.speciesId === 'SPECIES_LUNATONE')!
       const lunatoneNeutral = withNeutralField.mons.find((m) => m.speciesId === 'SPECIES_LUNATONE')!
-      const bodySlamInverse = lunatoneInverse.yourMoves.find((m) => m.moveId === 'MOVE_BODY_SLAM')!
-      const bodySlamNeutral = lunatoneNeutral.yourMoves.find((m) => m.moveId === 'MOVE_BODY_SLAM')!
+      const flameInverse = lunatoneInverse.yourMoves.find((m) => m.moveId === 'MOVE_FLAMETHROWER')!
+      const flameNeutral = lunatoneNeutral.yourMoves.find((m) => m.moveId === 'MOVE_FLAMETHROWER')!
 
-      expect(bodySlamInverse.maxRollDamage).not.toBeNull()
-      expect(bodySlamNeutral.maxRollDamage).not.toBeNull()
+      expect(flameInverse.maxRollDamage).not.toBeNull()
+      expect(flameNeutral.maxRollDamage).not.toBeNull()
       // The load-bearing assertion: the SAME move against the SAME mon produces a
       // HIGHER max roll once the inverse chart is actually wired into the engine
       // call, not just reflected in the flag.
-      expect(bodySlamInverse.maxRollDamage!).toBeGreaterThan(bodySlamNeutral.maxRollDamage!)
+      expect(flameInverse.maxRollDamage!).toBeGreaterThan(flameNeutral.maxRollDamage!)
     },
   )
 

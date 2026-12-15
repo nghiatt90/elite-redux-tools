@@ -359,11 +359,11 @@ describe('EFFECT_BIDE (move Bide)', () => {
     expect(state.battlers[0]!.takenDmg).toBe(25)
   })
 
-  it('typecalc: Bide unleashing into a Ghost target deals 0 damage', () => {
+  it('typecalc: Bide unleashing into a Ghost target deals full damage (TYPE_NORMAL skips the chart)', () => {
     // BattleScript_BideAttack (data/battle_scripts_1.s:7516-7538):
     // runs accuracycheck, then typecalc, then copyword gBattleMoveDamage sBIDE_DMG, then adjustdamage, datahpupdate.
-    // Bide is Normal type; Gastly is Ghost/Poison (immune to Normal).
-    // Typecalc sets MOVE_RESULT_DOESNT_AFFECT_FOE, so datahpupdate skips the HP update (damage = 0).
+    // Bide is Normal type; CalcTypeEffectivenessMultiplier skips the whole fold for TYPE_NORMAL == 0
+    // (battle_util.c:7989), so Gastly's Ghost immunity is not applied (modifier = 1.0).
     const userMon = monFor('SPECIES_MUDKIP', {
       rawStats: { ...FAST_STATS },
       moves: ['MOVE_BIDE', null, null, null],
@@ -395,8 +395,8 @@ describe('EFFECT_BIDE (move Bide)', () => {
     const out3 = executeTurn(state, [useMove(1, 'MOVE_BIDE'), null], deps)
     expect(out3.actions[0].cancelledBy).toBeNull()
     expect(out3.actions[0].missed).toBe(false)
-    expect(out3.actions[0].targetDamage).toBe(0) // deals 0 damage due to type immunity
-    expect(state.battlers[1]!.mon.hp).toBe(100) // Gastly took no damage
+    expect(out3.actions[0].targetDamage).toBe(76) // 2 * takenDmg, with type effectiveness 1.0
+    expect(state.battlers[1]!.mon.hp).toBe(24) // Gastly took the full 76
   })
 
   it('adjustdamage: Bide unleashing into a Focus Sash target leaves it at 1 HP when doubled damage exceeds its HP', () => {

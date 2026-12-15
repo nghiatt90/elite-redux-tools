@@ -8,7 +8,7 @@
 // no Misty Terrain/Safeguard/ability protection, `CanPoisonType` needs
 // Corrosion or a like ability on the poisoner for a Steel target).
 //
-// Every fixture makes Body Slam (Normal) immune on our Ghost pair, so move
+// Every fixture makes Karate Chop (Fighting) immune on our Ghost pair, so move
 // damage is 0 and only the switch-in's fate decides. Loops are asserted as the
 // ppLoop purpose firing; no-loops as the active mon's 'attacker' role deciding.
 import { describe, expect, it } from 'vitest'
@@ -134,9 +134,9 @@ const ABILITY = (ability: string) => ({
 
 describe('cycle s20c2bc - PP loop: the hazard port decides the switch-in', () => {
   it('an ABILITY_IMMUNITY holder absorbs only on the probe and loops', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM']))
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP']))
     for (const slot of [0, 1]) patchMon(s.state, 0, slot, ABILITY('ABILITY_IMMUNITY'))
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     toxicSpikes(s)
     expect(benchGrounded(s)).toBe(true)
     expect(decide(s)).toEqual(['team', 'ppLoop'])
@@ -146,26 +146,26 @@ describe('cycle s20c2bc - PP loop: the hazard port decides the switch-in', () =>
   })
 
   it('a bench mon that already has a status stays eligible', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM']))
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP']))
     patchMon(s.state, 0, 1, { status1: STATUS1_BURN })
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     toxicSpikes(s)
     expect(benchGrounded(s)).toBe(true)
     expect(decide(s)).toEqual(['team', 'ppLoop'])
   })
 
   it('Heavy-Duty Boots fail IsBattlerAffectedByHazards, so the pair loops', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM']))
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP']))
     for (const slot of [0, 1]) patchMon(s.state, 0, slot, { itemId: 'ITEM_HEAVY_DUTY_BOOTS' })
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     toxicSpikes(s)
     expect(benchGrounded(s)).toBe(true)
     expect(decide(s)).toEqual(['team', 'ppLoop'])
   })
 
   it('Safeguard makes CanBePoisoned fail, so the pair loops', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM']))
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP']))
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     toxicSpikes(s)
     s.state.sides[0].statuses |= SIDE_STATUS_SAFEGUARD
     expect(benchGrounded(s)).toBe(true)
@@ -173,8 +173,8 @@ describe('cycle s20c2bc - PP loop: the hazard port decides the switch-in', () =>
   })
 
   it('Misty Terrain makes CanBePoisoned fail, so the pair loops', () => {
-    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM']))
-    expectImmuneBoth(s, 'MOVE_BODY_SLAM')
+    const s = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP']))
+    expectImmuneBoth(s, 'MOVE_KARATE_CHOP')
     toxicSpikes(s)
     s.state.field.statuses |= STATUS_FIELD_MISTY_TERRAIN
     expect(benchGrounded(s)).toBe(true)
@@ -182,15 +182,15 @@ describe('cycle s20c2bc - PP loop: the hazard port decides the switch-in', () =>
   })
 
   it('a plain grounded pair is poisoned and does not loop (1 or 2 layers)', () => {
-    const one = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM']))
-    expectImmuneBoth(one, 'MOVE_BODY_SLAM')
+    const one = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP']))
+    expectImmuneBoth(one, 'MOVE_KARATE_CHOP')
     toxicSpikes(one, 1)
     expect(benchGrounded(one)).toBe(true)
     expect(one.state.sides[0].party[1]!.status1).toBe(0)
     expect(decide(one)[0]).toBe('attacker')
 
-    const two = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM']))
-    expectImmuneBoth(two, 'MOVE_BODY_SLAM')
+    const two = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP']))
+    expectImmuneBoth(two, 'MOVE_KARATE_CHOP')
     toxicSpikes(two, 2)
     expect(benchGrounded(two)).toBe(true)
     expect(two.state.sides[0].party[1]!.status1).toBe(0)
@@ -198,19 +198,19 @@ describe('cycle s20c2bc - PP loop: the hazard port decides the switch-in', () =>
   })
 
   it('a Steel/Ghost pair is poisoned only when the foe has Corrosion', () => {
-    const corrosion = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM']))
+    const corrosion = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP']))
     for (const slot of [0, 1]) patchMon(corrosion.state, 0, slot, { types: ['STEEL', 'GHOST'] })
     patchMon(corrosion.state, 1, 0, ABILITY('ABILITY_CORROSION'))
-    expectImmuneBoth(corrosion, 'MOVE_BODY_SLAM')
+    expectImmuneBoth(corrosion, 'MOVE_KARATE_CHOP')
     toxicSpikes(corrosion)
     expect(benchGrounded(corrosion)).toBe(true)
     expect(corrosion.state.sides[0].party[1]!.types).toContain('STEEL')
     // CanPoisonType (battle_util.c, the ABILITY_CORROSION arm) lets it through.
     expect(decide(corrosion)[0]).toBe('attacker')
 
-    const plain = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_BODY_SLAM']))
+    const plain = session([OUR_DUSKNOIR, OUR_DUSKNOIR], foe(['MOVE_KARATE_CHOP']))
     for (const slot of [0, 1]) patchMon(plain.state, 0, slot, { types: ['STEEL', 'GHOST'] })
-    expectImmuneBoth(plain, 'MOVE_BODY_SLAM')
+    expectImmuneBoth(plain, 'MOVE_KARATE_CHOP')
     toxicSpikes(plain)
     expect(benchGrounded(plain)).toBe(true)
     expect(plain.state.sides[0].party[1]!.types).toContain('STEEL')

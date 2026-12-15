@@ -111,8 +111,10 @@ describe('createBridgeDamageResolver: null and zero semantics', () => {
   it('returns null for a status move', () => {
     expect(resolver().resolve(state(), 0, 1, action('MOVE_ACID_ARMOR')).targetDamage).toBeNull()
   })
-  it('returns zero, not null, for an immune target (Normal into Ghost)', () => {
-    const immune = resolver().resolve(state({}, { types: ['GHOST', 'MYSTERY', 'MYSTERY'] }), 0, 1, action('MOVE_TACKLE'))
+  it('returns zero, not null, for an immune target (Fighting into Ghost)', () => {
+    // C skips the type chart for TYPE_NORMAL == 0 (battle_util.c:7989), so Normal is never immune;
+    // Fighting vs Ghost is still 0x in the chart.
+    const immune = resolver().resolve(state({}, { types: ['GHOST', 'MYSTERY', 'MYSTERY'] }), 0, 1, action('MOVE_KARATE_CHOP'))
     expect(immune.targetDamage).toBe(0)
   })
 })

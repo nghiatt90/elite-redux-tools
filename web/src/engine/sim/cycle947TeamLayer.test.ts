@@ -131,8 +131,9 @@ const OUR_DONPHAN: PlayerMonSpec = { species: 'SPECIES_DONPHAN', level: 50, move
 // Their Machamp's Body Slam onto our level-50 Snorlax: 39..46 (cycle945/946's
 // fixture, same call). 46 is the highest roll every threat arithmetic below
 // uses on that pairing.
-// Onto our Aggron: 4..5 (1/4x), so 5/145 = 3.45% of its current HP.
-const BODY_SLAM_VS_AGGRON_MAX = 5
+// Onto our Aggron: max 18. Normal skips the type chart (battle_util.c:7989, TYPE_NORMAL == 0),
+// so Rock/Steel no longer quarter it; 18/145 = 12.4% of its current HP.
+const BODY_SLAM_VS_AGGRON_MAX = 18
 const AGGRON_MAX_HP = 145
 // Aggron's Iron Head onto their Machamp: 78..92 (Steel 1x into Fighting, STAB
 // 1.5). 2 * 78 = 156 is the "KO in two" line.
@@ -140,7 +141,7 @@ const AGGRON_IRON_HEAD_MIN = 78
 
 /** The counter fixture: our Snorlax is threatened (80 HP: 46*100 = 4600 >
  * 50*80 = 4000) and cannot KO in two; the Aggron bench takes Body Slam for
- * 3.45% of its current HP and KOs their Machamp in two (2 * 78 = 156 >= 150). */
+ * 12.4% of its current HP and KOs their Machamp in two (2 * 78 = 156 >= 150). */
 function counterSession(seed = 1): BattleSession {
   const s = session([OUR_SNORLAX, OUR_AGGRON], [mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)], {}, seed)
   patchMon(s.state, 0, 0, { hp: 80 })
@@ -249,7 +250,7 @@ describe('cycle 947 - team layer: replacement', () => {
     const punchOnDonphan = rangeOnOurReserve(s, 'MOVE_THUNDER_PUNCH', 1)!
     expect(bodySlamOnDonphan).toBe(31) // 31/165 = 18.8%
     expect(punchOnAggron).toBe(23) // 23/145 = 15.9%
-    expect(bodySlamOnAggron).toBe(BODY_SLAM_VS_AGGRON_MAX) // 5/145 = 3.45%
+    expect(bodySlamOnAggron).toBe(BODY_SLAM_VS_AGGRON_MAX) // 18/145 = 12.4%
     expect(punchOnDonphan.isImmune).toBe(true) // Ground: the AI will not choose it
     const offense = (slot: number, moveId: string): number => {
       const state = stateWithReserve(s.state, 0, s.state.sides[0].party[slot]!, slot)
@@ -299,8 +300,8 @@ describe('cycle 947 - team layer: replacement', () => {
     // Their Machamp has ONE move, so every candidate is predicted against the
     // same Body Slam and the per-candidate prediction leaves this fixture's
     // ordering alone. The preserve member is the HIGHER scorer here: Aggron
-    // (slot 2, Iron Head mean 84.6875 onto 165 HP, 5/145 = 3.45% incoming)
-    // scores 0.5133 - 0.0345 = 0.4788, while our Machamp (slot 1, Body Slam
+    // (slot 2, Iron Head mean 84.6875 onto 165 HP, 18/145 = 12.4% incoming)
+    // scores 0.5133 - 0.1241 = 0.3892, while our Machamp (slot 1, Body Slam
     // mean 53.1875, 58/165 = 35.2% incoming) scores 0.3223 - 0.3515 = -0.0292.
     const s = session([OUR_SNORLAX, OUR_MACHAMP, OUR_AGGRON], [mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)])
     const benchStateOf = (slot: number): BattleState =>
@@ -384,7 +385,7 @@ describe('cycle 947 - team layer: replacement', () => {
 
 describe('cycle 947 - team layer: counter', () => {
   it('switches when the teammate takes the predicted move under switchInSafety', () => {
-    // Aggron takes 5/145 = 3.45%, under the default 50% line, and KOs their
+    // Aggron takes 18/145 = 12.4%, under the default 50% line, and KOs their
     // 150 HP Machamp in two (2 * 78 = 156 >= 150).
     const s = counterSession()
     const layer = createTeamLayer({ roles: ['attacker', 'setupSweeper'] })
@@ -606,7 +607,7 @@ describe('cycle 947 - team layer: the switch mechanism', () => {
     // is Electric and Donphan is Ground: the range is immune, so the move would deal no HP
     // and never queue its switch (turn.ts:4798-4803), and pivotSwitchWorks refuses it.
     // Their Body Slam keeps the bench Aggron acceptable to the preserve rule
-    // (5/145 = 3.45%); the immunity under test is still Volt Switch's, Electric
+    // (18/145 = 12.4%); the immunity under test is still Volt Switch's, Electric
     // against Donphan's Ground typing.
     const s = session(
       [{ species: 'SPECIES_JOLTEON', level: 50, moves: ['MOVE_VOLT_SWITCH'] }, OUR_AGGRON],

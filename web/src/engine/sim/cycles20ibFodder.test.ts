@@ -83,7 +83,7 @@ const AGGRON_MAX_HP = 145
 describe('cycle s20ib - team layer fodder: a state, not a role', () => {
   it('case 1: good counter unsafe, weak active stays and attacks, faints, and counter enters', () => {
     // Snorlax (Body Slam) vs Machamp (Body Slam), bench Aggron (Iron Head).
-    // Aggron takes 5/145 max (500 > 435, so switchInSafety: 3 makes it unsafe).
+    // Aggron takes 18/145 max (1800 > 435, so switchInSafety: 3 makes it unsafe; Normal skips the chart: battle_util.c:7989).
     // Iron Head's lowest roll is 78, so foe HP 150 makes it a good counter (156 >= 150).
     const layer = createTeamLayer({
       roles: ['attacker', 'setupSweeper'],
@@ -94,9 +94,9 @@ describe('cycle s20ib - team layer fodder: a state, not a role', () => {
     patchMon(s.state, 0, 0, { hp: 20 })
 
     // Verify numbers with sim calls:
-    // Aggron incoming max roll = 5; 5 * 100 = 500 > 3 * 145 = 435 -> unsafe
+    // Aggron incoming max roll = 18; 18 * 100 = 1800 > 3 * 145 = 435 -> unsafe
     const incoming = rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 1)!
-    expect(highestRoll(incoming)).toBe(5)
+    expect(highestRoll(incoming)).toBe(18)
     expect(highestRoll(incoming) * 100).toBeGreaterThan(3 * AGGRON_MAX_HP)
 
     // Aggron offense lowest roll = 78; 2 * 78 = 156 >= 150 -> good counter
@@ -131,17 +131,17 @@ describe('cycle s20ib - team layer fodder: a state, not a role', () => {
   })
 
   it('case 5: counter that can enter safely switches to counter, no sacrifice tag', () => {
-    // Default switchInSafety: 20. Aggron takes 5/145 = 3.45% <= 20%, so it enters safely.
+    // Default switchInSafety: 20. Aggron takes 18/145 = 12.4% <= 20%, so it enters safely (Normal skips the chart, battle_util.c:7989).
     const layer = createTeamLayer({ roles: ['attacker', 'setupSweeper'] })
     const s = session([OUR_SNORLAX, OUR_AGGRON], [mon('SPECIES_MACHAMP', MACHAMP_BODY_SLAM)])
     patchMon(s.state, 1, 0, { hp: 150, maxHp: 150 })
     patchMon(s.state, 0, 0, { hp: 20 })
 
     beginTurn(s)
-    // Aggron's incoming highest roll is 5; 5 * 100 = 500 <= 20 * 145 = 2900,
+    // Aggron's incoming highest roll is 18; 18 * 100 = 1800 <= 20 * 145 = 2900,
     // so the predicted move costs at most 20% of its current HP.
     const incoming = rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 1)!
-    expect(highestRoll(incoming)).toBe(5)
+    expect(highestRoll(incoming)).toBe(18)
     expect(highestRoll(incoming) * 100).toBeLessThanOrEqual(20 * AGGRON_MAX_HP)
     // Iron Head's lowest roll is 78; 2 * 78 = 156 >= foe HP 150, a good counter.
     const scored = scoreBench(s, 1, ['MOVE_BODY_SLAM'], 20)!
@@ -165,10 +165,10 @@ describe('cycle s20ib - team layer fodder: a state, not a role', () => {
     patchMon(s.state, 0, 0, { hp: 20 })
 
     beginTurn(s)
-    // Aggron's incoming highest roll is 5; 5 * 100 = 500 > 3 * 145 = 435,
+    // Aggron's incoming highest roll is 18; 18 * 100 = 1800 > 3 * 145 = 435,
     // so it cannot enter safely at switchInSafety: 3.
     const incoming = rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 1)!
-    expect(highestRoll(incoming)).toBe(5)
+    expect(highestRoll(incoming)).toBe(18)
     expect(highestRoll(incoming) * 100).toBeGreaterThan(3 * AGGRON_MAX_HP)
     // Iron Head's lowest roll is 78; 2 * 78 = 156 < foe HP 165, so Aggron is
     // an unsafe switch-in that is not even a good counter: sacrifice cannot fire.

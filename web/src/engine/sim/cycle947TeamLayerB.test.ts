@@ -180,7 +180,7 @@ const OUR_BENCH_PIKACHU: PlayerMonSpec = { species: 'SPECIES_PIKACHU', level: 50
 
 const foePhysical = (): TrainerMonData[] => [mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])]
 const foeSpecial = (): TrainerMonData[] => [mon('SPECIES_MACHAMP', ['MOVE_THUNDERBOLT'])]
-const foeBodySlam = (): TrainerMonData[] => [mon('SPECIES_SNORLAX', ['MOVE_BODY_SLAM'])]
+const foeBodySlam = (): TrainerMonData[] => [mon('SPECIES_SNORLAX', ['MOVE_KARATE_CHOP'])] // Fighting: immune on our Ghost pair (Normal skips the chart: battle_util.c:7989)
 
 describe('cycle 947b - team layer: entry ability', () => {
   it('switches in an Intimidate teammate against a physical move, not a special one', () => {
@@ -386,17 +386,18 @@ describe('cycle 947b - team layer: support', () => {
 describe('cycle 947b - team layer: PP loop', () => {
   it('alternates two mons that both take nothing, and drains their PP', () => {
     const s = session([OUR_GENGAR, OUR_GENGAR], [foeBodySlam()[0]!, foeBodySlam()[0]!])
-    // Preconditions: their only move is Normal and both our mons are Ghost, so
-    // the damage is zero on the active and on the bench.
+    // Preconditions: their only move is Fighting and both our mons are Ghost, so
+    // the damage is zero on the active and on the bench. (Normal cannot replace it:
+    // battle_util.c:7989 skips the type chart for TYPE_NORMAL == 0.)
     const activeRange = aiDamageRolls(
       s.state,
-      'MOVE_BODY_SLAM',
+      'MOVE_KARATE_CHOP',
       1,
       0,
       aiDamageDepsFor(data, s.state, false),
     )!
     expect(activeRange.isImmune).toBe(true)
-    expect(rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 1)!.isImmune).toBe(true)
+    expect(rangeOnOurReserve(s, 'MOVE_KARATE_CHOP', 1)!.isImmune).toBe(true)
 
     const layer = createTeamLayer({
       roles: ['attacker', 'attacker'],
@@ -511,9 +512,9 @@ describe('cycle 947b - team layer: PP loop', () => {
     // The active Gengar takes nothing, but the bench Pikachu takes more than
     // the 25% line, so there is no second mon to alternate with.
     expect(
-      aiDamageRolls(s.state, 'MOVE_BODY_SLAM', 1, 0, aiDamageDepsFor(data, s.state, false))!.isImmune,
+      aiDamageRolls(s.state, 'MOVE_KARATE_CHOP', 1, 0, aiDamageDepsFor(data, s.state, false))!.isImmune,
     ).toBe(true)
-    const benchRange = rangeOnOurReserve(s, 'MOVE_BODY_SLAM', 1)!
+    const benchRange = rangeOnOurReserve(s, 'MOVE_KARATE_CHOP', 1)!
     expect(benchRange.isImmune).toBe(false)
     const benchHp = s.state.sides[0].party[1]!.hp
     expect(highestRoll(benchRange) * 100).toBeGreaterThan(PP_LOOP_LITTLE_PCT * benchHp)
