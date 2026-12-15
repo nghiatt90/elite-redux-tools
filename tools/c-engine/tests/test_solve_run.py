@@ -1,0 +1,385 @@
+"""Tests for tools/c-engine/solve_run.py with a fake stage runner.
+
+Run: python3 -I -m pytest tools/c-engine/tests/test_solve_run.py -q
+No node and no C engine are needed: the fake runner writes the fixture/report
+files each CLI or cbridge_pick.py is expected to write.
+"""
+import copy
+import json
+import os
+import sys
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CENGINE = os.path.dirname(HERE)
+sys.path.insert(0, CENGINE)
+
+import solve_run  # noqa: E402
+
+
+class _Handle:
+    def __init__(self, rc):
+        self._rc = rc
+
+    def wait(self):
+        return self._rc
+
+
+def _flags(cmd):
+    out = {}
+    i = 0
+    while i < len(cmd):
+        tok = cmd[i]
+        if tok.startswith("--"):
+            name = tok[2:]
+            if i + 1 < len(cmd) and not cmd[i + 1].startswith("--"):
+                out[name] = cmd[i + 1]
+                i += 2
+                continue
+        i += 1
+    return out
+
+
+def _script_of(cmd):
+    for tok in cmd:
+        base = os.path.basename(tok)
+        if base in (
+            "runFixtureCli.mjs",
+            "searchFixtureLeadsCli.mjs",
+            "searchFixtureSetsCli.mjs",
+            "searchFixtureRolesCli.mjs",
+            "cbridge_pick.py",
+        ):
+            return base
+    return ""
+
+
+def _write(path, obj):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(obj, f, indent=2)
+
+
+class FakeRunner:
+    def __init__(self, n_fights=3, omit_report=(), fail=None, pick_report=None):
+        self.n_fights = n_fights
+        self.omit_report = set(omit_report)
+        self.fail = fail
+        self.pick_report = pick_report
+        self.calls = []
+        self.fix_outputs = {}
+
+    def __call__(self, cmd, log_path):
+        flags = _flags(cmd)
+        script = _script_of(cmd)
+        self.calls.append({"cmd": list(cmd), "log": log_path, "script": script, "flags": flags})
+        os.makedirs(os.path.dirname(os.path.abspath(log_path)), exist_ok=True)
+        with open(log_path, "w") as f:
+            f.write("fake %s\n" % script)
+
+        if self.fail is not None:
+            rc = self.fail(cmd, flags, script, log_path)
+            if rc:
+                return _Handle(rc)
+
+        if script == "runFixtureCli.mjs":
+            fights = [
+                {
+                    "trainer": "TRAINER_%d" % i,
+                    "kind": "attack",
+                    "lead": 0,
+                    "team": [{"species": "SPECIES_%d" % i, "role": "attacker"}],
+                }
+                for i in range(self.n_fights)
+            ]
+            _write(flags["out"], {"source": "fixture", "fights": fights})
+        elif script.startswith("searchFixture"):
+            with open(flags["fixture"]) as f:
+                inp = json.load(f)
+            stage = script[len("searchFixture"):-len("Cli.mjs")].lower()
+            fights = [int(x) for x in flags["fights"].split(",")]
+            fix = copy.deepcopy(inp)
+            for i in fights:
+                changed = copy.deepcopy(inp["fights"][i])
+                changed["lead"] = changed.get("lead", 0) + 1
+                changed["fake_stage"] = stage
+                fix["fights"][i] = changed
+            self.fix_outputs[flags["out"]] = fix
+            _write(flags["out"], fix)
+            report = [
+                {
+                    "fight": i,
+                    "trainer": inp["fights"][i].get("trainer"),
+                    "kind": inp["fights"][i].get("kind"),
+                }
+                for i in fights
+                if i not in self.omit_report
+            ]
+            _write(flags["report"], report)
+        elif script == "cbridge_pick.py":
+            with open(flags["fixtures"]) as f:
+                inp = json.load(f)
+            out = copy.deepcopy(inp)
+            out["source"] = (out.get("source") or "") + "+cbridge_pick"
+            _write(flags["out"], out)
+            if self.pick_report is not None:
+                report = self.pick_report
+            else:
+                report = [
+                    {
+                        "fight": i,
+                        "trainer": fight.get("trainer"),
+                        "kind": fight.get("kind"),
+                        "evaluated": True,
+                        "picked": 0,
+                        "scores": [{"candidate": 0, "wins": 7, "clean": 10}],
+                    }
+                    for i, fight in enumerate(inp.get("fights", []))
+                ]
+            _write(flags["report"], report)
+        return _Handle(0)
+
+
+def _fixture(path, fights, source="base"):
+    _write(path, {"source": source, "fights": fights})
+    return path
+
+
+def _fight(i):
+    return {"trainer": "TRAINER_%d" % i, "kind": "attack", "lead": 0,
+            "team": [{"species": "SPECIES_%d" % i, "role": "attacker"}]}
+
+
+def _dummy(dist, names):
+    dist.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        (dist / name).write_text("// fake CLI\n")
+
+
+def _use_runner(monkeypatch, runner):
+    monkeypatch.setattr(solve_run, "run", runner)
+
+
+def test_chunk_split_7_into_3_and_2_into_5(tmp_path, monkeypatch):
+    assert solve_run.chunk_fights(7, 3) == [[0, 3, 6], [1, 4], [2, 5]]
+    assert [c for c in solve_run.chunk_fights(2, 5) if c] == [[0], [1]]
+
+    dist = tmp_path / "dist"
+    _dummy(dist, ["searchFixtureLeadsCli.mjs"])
+
+    work = tmp_path / "work7"
+    work.mkdir()
+    _fixture(work / "fixture.json", [_fight(i) for i in range(7)])
+    runner7 = FakeRunner()
+    _use_runner(monkeypatch, runner7)
+    solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                    "--dist", str(dist), "--chunks", "3", "--stages", "leads"])
+    leads7 = [c for c in runner7.calls if c["script"] == "searchFixtureLeadsCli.mjs"]
+    assert [c["flags"]["fights"] for c in leads7] == ["0,3,6", "1,4", "2,5"]
+
+    work2 = tmp_path / "work2"
+    work2.mkdir()
+    _fixture(work2 / "fixture.json", [_fight(i) for i in range(2)])
+    runner2 = FakeRunner()
+    _use_runner(monkeypatch, runner2)
+    solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work2),
+                    "--dist", str(dist), "--chunks", "5", "--stages", "leads"])
+    leads2 = [c for c in runner2.calls if c["script"] == "searchFixtureLeadsCli.mjs"]
+    assert len(leads2) == 2
+    assert [c["flags"]["fights"] for c in leads2] == ["0", "1"]
+
+
+def test_merge_uses_reported_fights_and_suffixes_source(tmp_path, monkeypatch, capsys):
+    dist = tmp_path / "dist"
+    _dummy(dist, ["searchFixtureLeadsCli.mjs"])
+    work = tmp_path / "work"
+    work.mkdir()
+    fights = [_fight(i) for i in range(3)]
+    _fixture(work / "fixture.json", fights, source="base")
+    _write(str(work / "timings.json"), {"fixture": 1.25})
+
+    # Chunk 0 gets fights [0, 2] but reports only fight 0; fight 2's fix output
+    # must be ignored because the report does not name it.
+    runner = FakeRunner(omit_report={2})
+    _use_runner(monkeypatch, runner)
+    solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                    "--dist", str(dist), "--chunks", "2", "--games", "4",
+                    "--seed-offset", "77", "--stages", "leads"])
+
+    with open(work / "fixture-leads.json") as f:
+        merged = json.load(f)
+    fix0_path = str(work / "leads" / "fix_0.json")
+    fix1_path = str(work / "leads" / "fix_1.json")
+    fix0 = runner.fix_outputs[fix0_path]
+    fix1 = runner.fix_outputs[fix1_path]
+    rep0 = json.load(open(work / "leads" / "rep_0.json"))
+    rep1 = json.load(open(work / "leads" / "rep_1.json"))
+    assert [r["fight"] for r in rep0] == [0]
+    assert [r["fight"] for r in rep1] == [1]
+    assert merged["fights"][0] == fix0["fights"][0]
+    assert merged["fights"][1] == fix1["fights"][1]
+    assert merged["fights"][2] == fights[2]
+    assert merged["fights"][2] != fix0["fights"][2]
+    assert merged["source"] == "base+leads games=4 seed-offset=77"
+
+    with open(work / "timings.json") as f:
+        timings = json.load(f)
+    assert timings["fixture"] == 1.25
+    assert isinstance(timings["leads"], float) and timings["leads"] >= 0.0
+    out = capsys.readouterr().out
+    assert any(line.startswith("leads ") and line.endswith("s") for line in out.splitlines())
+
+
+def test_resume_skips_existing_fixture_and_leads(tmp_path, monkeypatch, capsys):
+    work = tmp_path / "work"
+    work.mkdir()
+    # fixture.json and fixture-leads.json pre-written; leads skipped so its CLI
+    # need not exist in dist.
+    fights = [_fight(i) for i in range(2)]
+    _fixture(work / "fixture.json", fights, source="base")
+    _write(str(work / "fixture-leads.json"), {"source": "base+leads", "fights": fights})
+    _write(str(work / "timings.json"), {"fixture": 1.5, "leads": 2.5})
+    dist = tmp_path / "dist"
+    _dummy(dist, ["searchFixtureSetsCli.mjs", "searchFixtureRolesCli.mjs"])
+
+    runner = FakeRunner()
+    _use_runner(monkeypatch, runner)
+    solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                    "--dist", str(dist), "--chunks", "1"])
+
+    scripts = [c["script"] for c in runner.calls]
+    assert "runFixtureCli.mjs" not in scripts
+    assert "searchFixtureLeadsCli.mjs" not in scripts
+    assert "searchFixtureSetsCli.mjs" in scripts
+    assert "searchFixtureRolesCli.mjs" in scripts
+    assert "cbridge_pick.py" in scripts
+
+    out = capsys.readouterr().out
+    assert "skip fixture (exists)" in out
+    assert "skip leads (exists)" in out
+
+    with open(work / "timings.json") as f:
+        timings = json.load(f)
+    assert timings["fixture"] == 1.5
+    assert timings["leads"] == 2.5
+    for stage in ("sets", "roles", "pick"):
+        assert isinstance(timings[stage], float) and timings[stage] >= 0.0
+    assert (work / "fixture-picked.json").exists()
+    assert (work / "summary.json").exists()
+
+
+def test_failed_chunk_exits_1_and_stops_later_stages(tmp_path, monkeypatch, capsys):
+    work = tmp_path / "work"
+    work.mkdir()
+    _fixture(work / "fixture.json", [_fight(i) for i in range(4)])
+    dist = tmp_path / "dist"
+    _dummy(dist, [
+        "searchFixtureLeadsCli.mjs",
+        "searchFixtureSetsCli.mjs",
+        "searchFixtureRolesCli.mjs",
+    ])
+
+    def fail(cmd, flags, script, log_path):
+        if script == "searchFixtureLeadsCli.mjs" and os.path.basename(flags["out"]) == "fix_1.json":
+            return 1
+        return 0
+
+    runner = FakeRunner(fail=fail)
+    _use_runner(monkeypatch, runner)
+    with pytest.raises(SystemExit) as ei:
+        solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                        "--dist", str(dist), "--chunks", "2", "--stages",
+                        "leads,sets,roles,pick"])
+    assert ei.value.code == 1
+    err = capsys.readouterr().err
+    expected_log = str(work / "leads" / "log_1.txt")
+    assert expected_log in err
+    assert not (work / "fixture-leads.json").exists()
+    assert not (work / "timings.json").exists()
+    scripts = [c["script"] for c in runner.calls]
+    assert "searchFixtureSetsCli.mjs" not in scripts
+    assert "searchFixtureRolesCli.mjs" not in scripts
+    assert "cbridge_pick.py" not in scripts
+
+
+def test_summary_uses_picked_score_and_pass_thresholds(tmp_path, monkeypatch, capsys):
+    work = tmp_path / "work"
+    work.mkdir()
+    _write(str(work / "fixture-picked.json"), {"source": "picked", "fights": []})
+    report = [
+        {
+            "fight": 0, "trainer": "TRAINER_A", "kind": "attack",
+            "evaluated": True, "picked": 1,
+            "scores": [
+                {"candidate": 0, "wins": 3, "clean": 9},
+                {"candidate": 1, "wins": 7, "clean": 10},
+            ],
+        },
+        {
+            "fight": 1, "trainer": "TRAINER_B", "kind": "stall",
+            "evaluated": True, "picked": 0,
+            "scores": [{"candidate": 0, "wins": 6, "clean": 10}],
+        },
+        {
+            "fight": 2, "trainer": "TRAINER_C", "kind": "attack",
+            "evaluated": True, "picked": 0,
+            "scores": [{"candidate": 0, "wins": 7, "clean": 9}],
+        },
+    ]
+    _write(str(work / "pick-report.json"), report)
+    _write(str(work / "timings.json"), {"fixture": 1.25, "leads": 2.5})
+
+    runner = FakeRunner()
+    _use_runner(monkeypatch, runner)
+    solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                    "--dist", str(tmp_path / "dist"), "--stages", "pick"])
+
+    assert runner.calls == []
+    out = capsys.readouterr().out
+    assert "skip pick (exists)" in out
+    assert "passes 1/3" in out
+
+    with open(work / "summary.json") as f:
+        summary = json.load(f)
+    assert summary["passes"] == 1
+    assert summary["total"] == 3
+    assert summary["timings"] == {"fixture": 1.25, "leads": 2.5}
+    assert summary["fights"] == [
+        {"fight": 0, "trainer": "TRAINER_A", "kind": "attack",
+         "wins": 7, "clean": 10, "pass": True},
+        {"fight": 1, "trainer": "TRAINER_B", "kind": "stall",
+         "wins": 6, "clean": 10, "pass": False},
+        {"fight": 2, "trainer": "TRAINER_C", "kind": "attack",
+         "wins": 7, "clean": 9, "pass": False},
+    ]
+
+
+def test_missing_cli_exits_1_with_build_message(tmp_path, monkeypatch, capsys):
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    work = tmp_path / "work"
+    work.mkdir()
+    runner = FakeRunner()
+    _use_runner(monkeypatch, runner)
+
+    with pytest.raises(SystemExit) as ei:
+        solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                        "--dist", str(dist)])
+    assert ei.value.code == 1
+    err = capsys.readouterr().err
+    expected = "missing %s: run npm --prefix web run solver:build" % (dist / "runFixtureCli.mjs")
+    assert expected in err
+    assert runner.calls == []
+
+    # A skipped fixture stage does not check its CLI; leads does check its own.
+    _fixture(work / "fixture.json", [_fight(0)])
+    with pytest.raises(SystemExit) as ei:
+        solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                        "--dist", str(dist), "--stages", "leads"])
+    assert ei.value.code == 1
+    err = capsys.readouterr().err
+    expected = "missing %s: run npm --prefix web run solver:build" % (
+        dist / "searchFixtureLeadsCli.mjs")
+    assert expected in err
+    assert runner.calls == []
