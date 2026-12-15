@@ -69,8 +69,8 @@ import {
   isIronFistBoosted,
   resolveEffectiveMoveType,
 } from './abilities/dispatchCalc'
-import { battlerHasAbility } from './abilities/dispatch'
-import type { AbilitySlots } from './abilities/dispatch'
+import { battlerHasAbility, type AbilitySlots } from './abilities/dispatch'
+import { isBurnedForAttack } from './burnAtkDrop'
 import type { BattleConstants, BattlerBattleState, BattleStatKey, DamageContext, FieldBattleState } from './types'
 
 export interface MoveData {
@@ -506,14 +506,7 @@ function buildCalcStatInputs(opts: ComputeStatOptions): CalcStatInputs {
           violentRush: false,
           showdownMode: false,
           readiedAction: false,
-          // CalculateStat's burn arm checks `!IgnoresBurnAtkDrop(battler)`
-          // (src/battle_util.c:7135), which is any
-          // RETURN_ABILITY_IF_FLAG(battler, FALSE, negatesBurnAtkDrop) ability
-          // (:7095-7098) -- e.g. Guts (src/abilities.cc:1293).
-          isBurned:
-            battler.condition.status1.has('STATUS1_BURN') &&
-            move.effect !== 'EFFECT_FACADE' &&
-            !hasFlag(battler.abilitySlots, 'negatesBurnAtkDrop'),
+          isBurned: isBurnedForAttack(battler.condition.status1.has('STATUS1_BURN'), move.effect, battler.abilitySlots),
         })
       : stat === 'spatk'
         ? spAttackPreModify({ rapidResponse: false, isFrostbitten: battler.condition.status1.has('STATUS1_FROSTBITE') && move.effect !== 'EFFECT_FACADE' })

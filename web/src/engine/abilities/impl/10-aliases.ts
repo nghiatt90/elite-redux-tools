@@ -345,9 +345,8 @@ export const ALIAS_ABILITIES: AbilityImpl[] = [
   {
     id: 'ABILITY_IRON_GIANT',
     src: 'src/abilities.cc:8472',
-    // noBurnDamage: abilityHooks.json bitfields -- aliasDefensiveMultiplier does
-    // not carry flags across, so this needs its own copy (see endTurn.ts).
-    // negatesBurnAtkDrop (src/abilities.cc:8506) feeds IgnoresBurnAtkDrop (:7095-7098).
+    // noBurnDamage + negatesBurnAtkDrop (src/abilities.cc:8506 -> IgnoresBurnAtkDrop
+    // :7095-7098), from abilityHooks.json bitfields (alias doesn't carry them; endTurn.ts).
     flags: { breakable: true, noBurnDamage: true, negatesBurnAtkDrop: true },
     onChooseOffensiveStat: aliasChooseOffensiveStat('ABILITY_JUGGERNAUT'),
     onDefensiveMultiplier: aliasDefensiveMultiplier('ABILITY_HEATPROOF'),
@@ -737,9 +736,8 @@ export const ALIAS_ABILITIES: AbilityImpl[] = [
   {
     id: 'ABILITY_THERMAL_ENTROPY',
     src: 'src/abilities.cc:12383',
-    // noBurnDamage: abilityHooks.json bitfields -- aliasDefensiveMultiplier does
-    // not carry flags across, so this needs its own copy (see endTurn.ts).
-    // negatesBurnAtkDrop (src/abilities.cc:12409) feeds IgnoresBurnAtkDrop (:7095-7098).
+    // noBurnDamage + negatesBurnAtkDrop (src/abilities.cc:12409 -> IgnoresBurnAtkDrop
+    // :7095-7098), from abilityHooks.json bitfields (alias doesn't carry them; endTurn.ts).
     flags: { breakable: true, noBurnDamage: true, negatesBurnAtkDrop: true },
     onDefensiveMultiplier: aliasDefensiveMultiplier('ABILITY_HEATPROOF'),
   },
