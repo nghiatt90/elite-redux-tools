@@ -15,13 +15,15 @@ import { changeBattlerForm, getMegaEvolutionSpecies } from '../formChange'
 import { createRandomSource } from '../rng'
 import type { BattleState, SimPartyMon } from '../state'
 import { TOTAL_SPEED_FULL, getBattlerTotalSpeedStat } from '../turnOrder'
-import type { StatKey } from '../../types'
+import { STAT_KEYS, type StatKey } from '../../types'
 import { buildPlayerParty, type PlayerMonSpec } from './buildParty'
 import { fightSpecFor, type FightSpec } from './fightSpec'
 import { levelCapForTrainer } from './fights'
 import type { SimDataBundle, TrainerData } from './loadSimData'
+import type { PolicyComparisonFight } from './policyComparison'
 import { boostStatsOf, stateWithReserve } from './rolePolicy'
 import { aiDamageDepsFor, createSession, turnOrderFor, type BattleSession } from './session'
+import type { MonCandidates } from './setBuilderV2'
 import { EV_TEMPLATES, ITEM_POOL, candidateMoves } from './solver'
 
 export interface MoveFoeMatchup {
@@ -67,7 +69,7 @@ interface TableModifier {
   statBoosts: ReadonlyMap<number, number>
 }
 
-const PRESETS: readonly VariantPreset[] = [
+export const PRESETS: readonly VariantPreset[] = [
   { nature: 'NATURE_ADAMANT', evs: EV_TEMPLATES.atkSpe! },
   { nature: 'NATURE_MODEST', evs: EV_TEMPLATES.spaSpe! },
 ]
@@ -414,6 +416,173 @@ function bestItemAndScoreForFight(
     }
   }
   return { itemIndex: bestIdx, item: ITEM_POOL[bestIdx]!, score: bestScore }
+}
+
+/** Ranks every `ITEM_POOL` item by its table score against one fight, highest first.
+ * Ties keep `ITEM_POOL` order. */
+export function rankItemsForFight(
+  fightByItem: readonly (readonly FoeMatchupEntry[])[],
+  moves: readonly (string | null)[],
+): { item: string; score: number }[] {
+  return ITEM_POOL.map((item, i) => ({
+    item,
+    score: fightTableScore(fightByItem[i]!, moves),
+    order: i,
+  }))
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .map(({ item, score }) => ({ item, score }))
+}
+
+export interface MonCandidatesBuild {
+  candidates: MonCandidates
+  moveScores: Record<string, number>
+}
+
+function sameMonMember(
+  a: PolicyComparisonFight['team'][number],
+  b: PolicyComparisonFight['team'][number],
+): boolean {
+  if (
+    a.species !== b.species ||
+    a.ability !== b.ability ||
+    a.nature !== b.nature ||
+    a.moves.length !== b.moves.length
+  ) {
+    return false
+  }
+  for (let k = 0; k < a.moves.length; k++) {
+    if (a.moves[k] !== b.moves[k]) return false
+  }
+  for (const key of STAT_KEYS) {
+    if ((a.evs[key] ?? 0) !== (b.evs[key] ?? 0)) return false
+  }
+  return true
+}
+
+/** Builds the v2 candidate lists for every party slot of `fights[0].team`. All
+ * fights share one team except for held items. */
+export function buildMonCandidates(
+  data: SimDataBundle,
+  fights: readonly PolicyComparisonFight[],
+  options: { L: number },
+): MonCandidatesBuild[] {
+  if (fights.length === 0) {
+    throw new Error('buildMonCandidates: fights must not be empty')
+  }
+  const first = fights[0]!
+  for (let f = 1; f < fights.length; f++) {
+    const fight = fights[f]!
+    if (fight.team.length !== first.team.length) {
+      throw new Error(`buildMonCandidates: fight ${f} has a different team size`)
+    }
+    for (let i = 0; i < first.team.length; i++) {
+      if (!sameMonMember(first.team[i]!, fight.team[i]!)) {
+        throw new Error(`buildMonCandidates: fight ${f} slot ${i} differs from fight 0`)
+      }
+    }
+  }
+
+  const ctxs = fights.map((f) => resolveFightContext(data, f.trainer))
+  const minLevelCap = Math.min(...ctxs.map((c) => c.levelCap))
+  const out: MonCandidatesBuild[] = []
+
+  for (let i = 0; i < first.team.length; i++) {
+    const mon = first.team[i]!
+    const species = data.speciesById.get(mon.species)
+    if (!species) {
+      throw new Error(`buildMonCandidates: unknown species ${mon.species}`)
+    }
+    const rawAbilities = (species.abilities ?? []) as (string | null)[]
+    const abilities = [...new Set(
+      rawAbilities.filter((a): a is string => Boolean(a) && a !== 'ABILITY_NONE'),
+    )]
+
+    const pool = candidateMoves(data, mon.species, minLevelCap, 999, { wide: true })
+    const damagingPool = pool.filter((m) => isDamagingMove(data, m))
+    const nonDamaging = pool.filter((m) => !isDamagingMove(data, m))
+
+    const firstAbility = abilities[0]
+    const ability = mon.ability ?? firstAbility
+    if (!ability) {
+      throw new Error(`buildMonCandidates: species ${mon.species} has no ability`)
+    }
+    const variant: Variant = { ability, nature: mon.nature, evs: mon.evs }
+
+    const carried = mon.moves.filter((m): m is string => m !== null)
+    const damagingPoolSet = new Set(damagingPool)
+    const tableMoves = [
+      ...damagingPool,
+      ...carried.filter((m) => isDamagingMove(data, m) && !damagingPoolSet.has(m)),
+    ]
+    const { table } = buildVariantTable(data, ctxs, mon.species, variant, tableMoves, EMPTY_MODIFIER)
+
+    const itemIdx: number[] = []
+    for (let f = 0; f < fights.length; f++) {
+      const it = fights[f]!.team[i]!.item
+      let idx = it === null ? -1 : ITEM_POOL.indexOf(it)
+      if (idx === -1) {
+        const best = rankItemsForFight(table[f]!, mon.moves)[0]!
+        idx = ITEM_POOL.indexOf(best.item)
+      }
+      itemIdx.push(idx)
+    }
+
+    const totalScore = (moves: readonly (string | null)[]): number => {
+      let total = 0
+      for (let f = 0; f < fights.length; f++) {
+        total += fightTableScore(table[f]![itemIdx[f]!]!, moves)
+      }
+      return total
+    }
+
+    const carriedSet = new Set(carried)
+    const baseScore = totalScore(carried)
+    const moveScores: Record<string, number> = {}
+    for (const m of damagingPool) {
+      if (carriedSet.has(m)) continue
+      moveScores[m] = totalScore([...carried, m]) - baseScore
+    }
+
+    const damagingOutside = damagingPool.filter((m) => !carriedSet.has(m))
+    const damagingOrder = new Map(damagingOutside.map((m, idx) => [m, idx]))
+    const damagingKept = damagingOutside
+      .slice()
+      .sort((a, b) => moveScores[b]! - moveScores[a]! || damagingOrder.get(a)! - damagingOrder.get(b)!)
+      .slice(0, options.L)
+    const nonDamagingKept = nonDamaging.filter((m) => !carriedSet.has(m))
+    const shortlist = [...damagingKept, ...nonDamagingKept]
+
+    const tieScore: number[] = []
+    for (let k = 0; k < 4; k++) {
+      const move = mon.moves[k]
+      if (move && isDamagingMove(data, move)) {
+        const without = carried.slice()
+        const pos = without.indexOf(move)
+        if (pos >= 0) without.splice(pos, 1)
+        tieScore[k] = baseScore - totalScore(without)
+      } else {
+        tieScore[k] = 0
+      }
+    }
+
+    const items = table.map((fightTable) =>
+      rankItemsForFight(fightTable, mon.moves).slice(0, 6).map((r) => r.item),
+    )
+    const presets = PRESETS.map((p) => ({ nature: p.nature, evs: { ...p.evs } }))
+
+    out.push({
+      candidates: {
+        shortlist,
+        tieScore,
+        items,
+        abilities,
+        presets,
+      },
+      moveScores,
+    })
+  }
+
+  return out
 }
 
 /** Best item per fight and the summed table score of `moves`. Exposed so a test can
