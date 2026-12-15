@@ -13,6 +13,7 @@ import { readPredictions } from './driver/rolePolicy'
 import { beginTurn, createSession, groundingFor, type BattleSession } from './driver/session'
 import { acceptableSwitchIn, createTeamLayer, isGoodCounter, scoreBench } from './driver/teamLayer'
 import { createRandomSource } from './rng'
+import { applySwitchInAbilities } from './switchInAbility'
 
 const data = loadSimData()
 
@@ -106,6 +107,7 @@ interface PosSpec {
   ourLead: number
   ourHp: Record<number, number>
   foeActiveSlot?: number
+  foeEntry?: boolean
   foeHp?: Record<number, number>
   foePpSpent?: string[]
   megaFoe?: boolean
@@ -127,6 +129,14 @@ function buildPosition(fight: PolicyComparisonFight, spec: PosSpec): BattleSessi
   })
   if (spec.foeActiveSlot !== undefined && spec.foeActiveSlot !== 0) {
     s.state.battlers[1] = createBattlerState(1, toBattleMon(s.state.sides[1].party[spec.foeActiveSlot]!), spec.foeActiveSlot)
+    if (spec.foeEntry !== false) {
+      // The real game runs the entering foe's abilities, for example base Rayquaza's Air Lock -> Air Blower Tailwind (switchInAbility.ts:1458-1486).
+      applySwitchInAbilities(s.state, 1, {
+        grounding: s.turnDeps.grounding,
+        dataContext: data.dataContext,
+        statStageRatios: data.statStageRatios,
+      }, [])
+    }
   }
   if (spec.megaFoe) {
     const deps = {
@@ -382,11 +392,9 @@ describe('cyclerpa: one sacrifice per foe, and a sacrifice counter must survive 
     patchMon(s.state, 0, 5, { hp: 0 })
     patchMon(s.state, 1, 5, { hp: 254 })
     const sent = layer.replacement(s.state, 0)
-    // Mr Mime (slot 3) was the designated counter before the per-candidate check; the AI would use
-    // Dragon Ascent on it (does not survive, does not outspeed). Starmie-Mega (slot 2) still
-    // outspeeds its own predicted move (Draconic Fangs), so it is designated instead.
-    expect(sent).not.toBe(3)
-    expect(sent).toBe(2)
+    // With Rayquaza's entry Tailwind up, Kingdra and Starmie no longer outspeed their own predicted move;
+    // Scyther-Mega still does, so it is designated.
+    expect(sent).toBe(4)
   })
 
   it('still sacrifices for a counter that survives (Drake, Kingdra alive)', () => {
@@ -438,6 +446,6 @@ describe('cyclerpa: one sacrifice per foe, and a sacrifice counter must survive 
     patchMon(s.state, 0, 5, { hp: 0 })
     patchMon(s.state, 1, 5, { hp: 254 })
     const sent = layer.replacement(s.state, 0)
-    expect(sent).toBe(3)
+    expect(sent).toBe(4)
   })
 })
