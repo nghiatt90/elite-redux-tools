@@ -74,6 +74,21 @@ export function pickKStar(
   return best
 }
 
+/** Copy of a genome with every member's utility flag set. The pass plays games
+ * with utility on so a low-value move shows up as a loss. */
+export function withUtilityOn(genome: Genome): Genome {
+  return {
+    ...genome,
+    members: genome.members.map((member) => ({
+      ...member,
+      params: { ...member.params },
+      utility: true,
+    })),
+    purposeOrder: [...genome.purposeOrder],
+    purposeFlags: { ...genome.purposeFlags },
+  }
+}
+
 export async function runPhantomPass(
   input: PhantomPassInput,
   deps: Pick<TrialDeps, 'evaluate' | 'now'>,
@@ -108,16 +123,7 @@ export async function runPhantomPass(
     shortlist.push(moveId)
   }
 
-  const utilityOn: Genome[] = input.genomes.map((genome) => ({
-    ...genome,
-    members: genome.members.map((member) => ({
-      ...member,
-      params: { ...member.params },
-      utility: true,
-    })),
-    purposeOrder: [...genome.purposeOrder],
-    purposeFlags: { ...genome.purposeFlags },
-  }))
+  const utilityOn: Genome[] = input.genomes.map((genome) => withUtilityOn(genome))
 
   const makeJobs = (kStar: number | null, moves: string[]): TrialGameJob[] => {
     const jobs: TrialGameJob[] = []
@@ -189,6 +195,11 @@ export async function runPhantomPass(
       gains[moveId] = (gains[moveId] ?? 0) + (sums.gains[moveId] ?? 0)
     }
     gainDecisions += sums.decisions
+  }
+  if (gainDecisions !== decisions) {
+    throw new Error(
+      `runPhantomPass: gain batch decisions ${gainDecisions} != loss batch decisions ${decisions}`,
+    )
   }
 
   const meanGain: Record<string, number> = {}

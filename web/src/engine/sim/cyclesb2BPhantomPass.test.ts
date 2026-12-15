@@ -89,6 +89,7 @@ describe('sbv2b phantom pass', () => {
     const result = await runPhantomPass(passInput(fight), deps)
     expect(result.meanLoss[0]).toBe(0)
     expect(result.kStar === 0 || result.meanLoss[result.kStar!]! < 0).toBe(true)
+    expect(Math.max(...result.meanLoss.filter(Number.isFinite))).toBeGreaterThan(0)
 
     const genome = handTaggedGenome(setup)
     const seed = gameSeed(1, 1)
@@ -100,6 +101,7 @@ describe('sbv2b phantom pass', () => {
     }
     const single = playTrialGame(data, job)
     expect(single.phantom?.chosenCounts[0]).toBe(0)
+    expect(single.phantom!.chosenCounts.reduce((a, b) => a + b, 0)).toBeGreaterThan(0)
   })
 
   it('(a2) pickKStar tie rules', () => {
