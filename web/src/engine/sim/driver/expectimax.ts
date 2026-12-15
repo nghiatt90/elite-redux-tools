@@ -1203,13 +1203,13 @@ function applyChoice(session: BattleSession, choice: PlayerChoice, battlerId = 0
   if (battler) battler.monToSwitchIntoId = choice.switchTo ?? PARTY_SIZE
 }
 
-interface OpponentSample {
+export interface OpponentSample {
   action: ChosenAction | null
   action3: ChosenAction | null
   seed: number
 }
 
-function sampleOpponent(session: BattleSession, count: number, seedBase: number): OpponentSample[] {
+export function sampleOpponent(session: BattleSession, count: number, seedBase: number): OpponentSample[] {
   const samples: OpponentSample[] = []
   for (let k = 0; k < count; k++) {
     const seed = (seedBase + k * 0x9e3779b1) >>> 0
@@ -1316,6 +1316,17 @@ function rankCandidateChoice(
     sum += evaluateState(next.state, leafOptions)
   }
   return sum / samples.length
+}
+
+export function rankChoiceWithSamples(
+  session: BattleSession,
+  battlerId: number,
+  choice: PlayerChoice,
+  samples: OpponentSample[],
+  options: ExpectimaxOptions,
+): number {
+  const { action: otherAction, switchTo: otherSwitchTo } = getOtherBattlerPolicyAction(session, battlerId === 0 ? 2 : 0)
+  return rankCandidateChoice(session, battlerId, choice, samples, options, otherAction, otherSwitchTo)
 }
 
 function pruneBattlerChoices(
