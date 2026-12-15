@@ -16,6 +16,7 @@ export default defineConfig({
         trialWorker: 'src/engine/sim/driver/trialWorker.ts',
         runFixtureCli: 'src/engine/sim/driver/runFixtureCli.ts',
         evalFixtureCli: 'src/engine/sim/driver/evalFixtureCli.ts',
+        searchFixtureLeadsCli: 'src/engine/sim/driver/searchFixtureLeadsCli.ts',
       },
       output: { entryFileNames: '[name].mjs', format: 'es' },
     },
