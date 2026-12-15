@@ -1318,6 +1318,171 @@ function ruleSacrifice(
   return { choice, counterSlot: designatedCounter.slot }
 }
 
+/** One sweep-race score: how many of the target foes our slot beats one-on-one,
+ * and the sum of our remaining HP fractions over those won races. */
+export interface SweepValue {
+  slot: number
+  wins: number
+  hpAfter: number
+}
+
+/** One foe's row of a sweep race. `ourHits`/`theirHits` are Infinity when the
+ * side cannot deal damage; `movedFirst` is the speed/priority comparison on a
+ * deterministic clone; `hpAfter` is our remaining HP fraction after the race
+ * (0 when the race is lost). */
+export interface SweepRace {
+  foeIdx: number
+  foeSpeciesId: string
+  ourHits: number
+  theirHits: number
+  movedFirst: boolean
+  won: boolean
+  hpAfter: number
+}
+
+/** One-on-one damage races between our party slot `slot` and each living foe
+ * party index in `foeSlots`, on probe sessions that substitute the combatants
+ * onto the live field (keeping weather, screens and Tailwind as they are).
+ * Each race is independent and starts from our mon's current HP. MODEL CHOICE:
+ * a heuristic score for protecting the win condition, not a game rule. */
+export function sweepRaces(
+  session: BattleSession,
+  slot: number,
+  foeSlots: readonly number[],
+): SweepRace[] {
+  const state = session.state
+  const ourMon = state.sides[0].party[slot]
+  if (!ourMon || ourMon.speciesId === null || ourMon.hp <= 0) return []
+  const ourActive = state.battlers[0]?.partyIndex
+  const theirActive = state.battlers[1]?.partyIndex
+  const rows: SweepRace[] = []
+  for (const foeIdx of foeSlots) {
+    const foeMon = state.sides[1].party[foeIdx]
+    if (!foeMon || foeMon.speciesId === null || foeMon.hp <= 0) continue
+    let probeState = state
+    if (ourActive !== slot) probeState = stateWithReserve(probeState, 0, ourMon, slot)
+    if (theirActive !== foeIdx) probeState = stateWithReserve(probeState, 1, foeMon, foeIdx)
+    const probe: BattleSession = { ...session, state: probeState }
+    // `bestReserveMove` and `rangeOnOurReserve` substitute our mon at battler 0
+    // and read battler 1, which is the substituted foe on this probe.
+    const ourOffense = bestReserveMove(probe, slot)
+    const ourDmg = ourOffense ? ourOffense.mean : 0
+    let theirDmg = 0
+    let foeBestHigh = -1
+    let foeBestMoveId: string | null = null
+    for (let i = 0; i < foeMon.moves.length; i++) {
+      const moveId = foeMon.moves[i]
+      const pp = foeMon.pp[i]
+      if (!moveId || !(pp > 0)) continue
+      const range = rangeOnOurReserve(probe, moveId, slot)
+      if (!range || range.isImmune) continue
+      const high = highestRoll(range)
+      if (high > foeBestHigh) {
+        foeBestHigh = high
+        foeBestMoveId = moveId
+      }
+    }
+    if (foeBestHigh > theirDmg) theirDmg = foeBestHigh
+    const ourHits = ourDmg > 0 ? Math.ceil(foeMon.hp / ourDmg) : Infinity
+    const theirHits = theirDmg > 0 ? Math.ceil(ourMon.hp / theirDmg) : Infinity
+    let movedFirst: boolean
+    if (foeBestMoveId === null) {
+      movedFirst = true
+    } else {
+      const speedProbe = cloneSession(probe, SPEED_PROBE_SEED)
+      const theirAction = buildMoveAction(
+        speedProbe.state,
+        speedProbe.data,
+        1,
+        foeBestMoveId,
+        speedProbe.turnDeps.damage,
+      )
+      const moves = evaluateMoves(speedProbe, null).filter(
+        (info) => info.range !== null && !info.range.isImmune,
+      )
+      movedFirst = moves.some((info) => outspeeds(speedProbe, info.choice.action, theirAction))
+    }
+    const won =
+      ourHits < theirHits ||
+      (ourHits === theirHits && Number.isFinite(ourHits) && movedFirst)
+    const hpAfter = won
+      ? Math.max(0, ourMon.hp - (movedFirst ? ourHits - 1 : ourHits) * theirDmg) / ourMon.maxHp
+      : 0
+    rows.push({
+      foeIdx,
+      foeSpeciesId: foeMon.speciesId,
+      ourHits,
+      theirHits,
+      movedFirst,
+      won,
+      hpAfter,
+    })
+  }
+  return rows
+}
+
+/** The sweep score of our party slot `slot` against `foeSlots`: races won and
+ * the summed remaining HP fraction over the won races. A missing, speciesless
+ * or fainted slot returns `{ slot, wins: 0, hpAfter: 0 }`. */
+export function sweepValue(
+  session: BattleSession,
+  slot: number,
+  foeSlots: readonly number[],
+): SweepValue {
+  let wins = 0
+  let hpAfter = 0
+  for (const race of sweepRaces(session, slot, foeSlots)) {
+    if (!race.won) continue
+    wins++
+    hpAfter += race.hpAfter
+  }
+  return { slot, wins, hpAfter }
+}
+
+/** The party slot to protect as the team's win condition: the living slot with
+ * the highest `sweepValue` wins, then highest `hpAfter`, then higher
+ * `sacrificePriority` (a higher key is sacrificed later, so it is more
+ * valuable), then lower slot. The threat itself (their active mon) is excluded
+ * from the foe slots. MODEL CHOICE: this heuristic only picks whom to protect;
+ * later rollouts decide whether a plan works. */
+export function winConditionSlot(session: BattleSession, genes: TeamGenes): number | null {
+  const { state } = session
+  const theirActive = state.battlers[1]?.partyIndex
+  const foeSlots: number[] = []
+  for (let foeIdx = 0; foeIdx < state.sides[1].party.length; foeIdx++) {
+    const foe = state.sides[1].party[foeIdx]
+    if (!foe || foe.speciesId === null || foe.hp <= 0) continue
+    if (foeIdx === theirActive) continue
+    foeSlots.push(foeIdx)
+  }
+  let best: SweepValue | null = null
+  for (let slot = 0; slot < state.sides[0].party.length; slot++) {
+    const mon = state.sides[0].party[slot]
+    if (!mon || mon.speciesId === null || mon.hp <= 0) continue
+    const value = sweepValue(session, slot, foeSlots)
+    if (best === null) {
+      best = value
+      continue
+    }
+    if (value.wins !== best.wins) {
+      if (value.wins > best.wins) best = value
+      continue
+    }
+    if (value.hpAfter !== best.hpAfter) {
+      if (value.hpAfter > best.hpAfter) best = value
+      continue
+    }
+    const valuePriority = genes.sacrificePriority[value.slot] ?? value.slot
+    const bestPriority = genes.sacrificePriority[best.slot] ?? best.slot
+    if (valuePriority !== bestPriority) {
+      if (valuePriority > bestPriority) best = value
+      continue
+    }
+    if (value.slot < best.slot) best = value
+  }
+  return best === null ? null : best.slot
+}
+
 /** Whether our active mon "does neither": no move KOes in two AND no move
  * outspeeds with heavy damage, with `view.threatened` keeping a slower active
  * mon eligible for a switch. Decision 14's active-mon gate, shared by the
@@ -1927,11 +2092,15 @@ export function createTeamLayer(config: {
   roles: RoleName[]
   roleParams?: RoleParams[]
   genes?: Partial<TeamGenes>
+  chip?: boolean
 }): {
   policy: (session: BattleSession, turn: number, trace: PolicyTraceEntry[]) => PlayerChoice | null
   replacement: (state: BattleState, battlerId: number) => number
   genes: TeamGenes
 } {
+  // Read by the chip branch in a later task; false keeps today's behaviour.
+  const chip = config.chip ?? false
+  void chip
   const genes: TeamGenes = {
     purposeOrder: [...(config.genes?.purposeOrder ?? DEFAULT_TEAM_GENES.purposeOrder)],
     purposeFlags: { ...DEFAULT_TEAM_GENES.purposeFlags, ...config.genes?.purposeFlags },
