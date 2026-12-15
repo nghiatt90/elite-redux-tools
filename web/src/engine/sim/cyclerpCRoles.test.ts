@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
+import { createRandomSource } from './rng'
 import type { PlayerMonSpec } from './driver/buildParty'
 import { loadSimData } from './driver/loadSimData'
 import {
@@ -11,6 +12,8 @@ import {
   type PolicyComparisonFight,
   type PolicyComparisonFixture,
 } from './driver/policyComparison'
+import { chooseRoleAction } from './driver/rolePolicy'
+import { createSession } from './driver/session'
 import { roleTagsFor } from './driver/trialSolve'
 
 const data = loadSimData()
@@ -159,5 +162,47 @@ describe('cyclerpC: no attacker role on a mon with no damaging move', () => {
     expect(tags[3]).toEqual({ role: 'staller' })
     expect(tags[4]).toEqual({ role: 'staller' })
     expect(tags[5]).toEqual({ role: 'attacker' })
+  })
+
+  it('(7) a status-only leadHazard mon with fallbackRole attacker stalls once hazards are up', () => {
+    const setup = buildFightSetup(data, glaciaStall)
+    const slot = setup.party.findIndex((m) => m.speciesId === 'SPECIES_TANGROWTH')
+    const session = createSession({
+      data: setup.data,
+      playerParty: setup.party,
+      opponentTrainer: setup.trainer,
+      tier: setup.tier,
+      leadIndex: slot,
+      rng: createRandomSource(0),
+      format: setup.fightSpec.format,
+      inverseBattle: setup.fightSpec.inverseBattle,
+      battleEvents: setup.fightSpec.battleEvents,
+      startFieldEffects: setup.fightSpec.startFieldEffects,
+    })
+
+    const withAttacker = chooseRoleAction(session, 'leadHazard', { fallbackRole: 'attacker' })
+    const withStaller = chooseRoleAction(session, 'leadHazard', { fallbackRole: 'staller' })
+    expect(withAttacker).toEqual(withStaller)
+  })
+
+  it('(8) a status-only support mon with fallbackRole attacker stalls once support is done', () => {
+    const setup = buildFightSetup(data, glaciaStall)
+    const slot = setup.party.findIndex((m) => m.speciesId === 'SPECIES_TANGROWTH')
+    const session = createSession({
+      data: setup.data,
+      playerParty: setup.party,
+      opponentTrainer: setup.trainer,
+      tier: setup.tier,
+      leadIndex: slot,
+      rng: createRandomSource(0),
+      format: setup.fightSpec.format,
+      inverseBattle: setup.fightSpec.inverseBattle,
+      battleEvents: setup.fightSpec.battleEvents,
+      startFieldEffects: setup.fightSpec.startFieldEffects,
+    })
+
+    const withAttacker = chooseRoleAction(session, 'support', { fallbackRole: 'attacker' })
+    const withStaller = chooseRoleAction(session, 'support', { fallbackRole: 'staller' })
+    expect(withAttacker).toEqual(withStaller)
   })
 })
