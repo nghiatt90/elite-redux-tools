@@ -190,4 +190,61 @@ describe('sbv2a movePlyValues', () => {
       check(s, 1, ['MOVE_THUNDERBOLT'])
     })
   })
+
+  it('(f) writes both un-shared battler and party move/pp arrays', () => {
+    const s = session(playerOne(['MOVE_BODY_SLAM', 'MOVE_CELEBRATE']), celebrateFoe)
+    const b = s.state.battlers[0]!
+    b.mon.moves = [...b.mon.moves]
+    b.mon.pp = [...b.mon.pp]
+    const partySlot = s.state.sides[0].party[b.partyIndex]!
+    expect(b.mon.moves).not.toBe(partySlot.moves)
+    expect(b.mon.pp).not.toBe(partySlot.pp)
+    const [base, masked, phantom] = run(s, [
+      { slot: -1, moveId: null },
+      { slot: 0, moveId: null },
+      { slot: 1, moveId: 'MOVE_GIGA_IMPACT' },
+    ])
+    expect(masked).toBeLessThan(base!)
+    expect(phantom).toBeGreaterThan(base!)
+  })
+
+  it('(g) switches are excluded from the max', () => {
+    const s = session(
+      [
+        { species: 'SPECIES_SNORLAX', level: 50, moves: ['MOVE_CELEBRATE'] },
+        { species: 'SPECIES_SKARMORY', level: 50, moves: ['MOVE_CELEBRATE'], ability: 'ABILITY_KEEN_EYE' },
+      ],
+      [mon('SPECIES_MACHAMP', ['MOVE_BODY_SLAM'])],
+    )
+    const samples = sampleOpponent(s, DEFAULT_EXPECTIMAX.samples, SEED)
+    const choices = legalChoices(s, 0)
+    const switches = choices.filter((c) => c.action.action === 'SWITCH')
+    const moves = choices.filter((c) => c.action.action === 'USE_MOVE')
+    expect(switches.length).toBeGreaterThan(0)
+    const bestSwitch = Math.max(
+      ...switches.map((c) => rankChoiceWithSamples(s, 0, c, samples, DEFAULT_EXPECTIMAX)),
+    )
+    const bestMove = Math.max(
+      ...moves.map((c) => rankChoiceWithSamples(s, 0, c, samples, DEFAULT_EXPECTIMAX)),
+    )
+    expect(bestSwitch).toBeGreaterThan(bestMove)
+    expect(run(s, [{ slot: -1, moveId: null }])[0]).toBe(bestMove)
+  })
+
+  it('(h) Disable rewrites disabledMove when the disabled slot is replaced', () => {
+    const s = session(playerOne(['MOVE_BODY_SLAM', 'MOVE_EARTHQUAKE']), celebrateFoe)
+    const vol = s.state.battlers[0]!.volatiles
+    vol.disabledMove = 'MOVE_BODY_SLAM'
+    vol.disableTimer = 3
+    const samples = sampleOpponent(s, DEFAULT_EXPECTIMAX.samples, SEED)
+    const real = run(s, [{ slot: 0, moveId: 'MOVE_PLAY_ROUGH' }])[0]
+    const phantomValue = directValue(handBuilt(s, 0, 'MOVE_PLAY_ROUGH'), samples, 'MOVE_PLAY_ROUGH')
+    expect(phantomValue).toBeGreaterThan(real!)
+    const otherMax = Math.max(
+      ...legalChoices(s, 0)
+        .filter((c) => c.action.action === 'USE_MOVE')
+        .map((c) => rankChoiceWithSamples(s, 0, c, samples, DEFAULT_EXPECTIMAX)),
+    )
+    expect(real).toBe(otherMax)
+  })
 })
