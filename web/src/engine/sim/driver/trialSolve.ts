@@ -5,7 +5,14 @@
 
 import rolePolicyFixture from '../../../../../docs/battle-sim/role-policy-test-fights.json'
 import type { PlayerMonSpec } from './buildParty'
-import { DEFAULT_EXPECTIMAX, playExpectimaxBattle, type ExpectimaxOptions } from './expectimax'
+import {
+  DEFAULT_EXPECTIMAX,
+  playExpectimaxBattle,
+  type ExpectimaxOptions,
+  type PlayerChoice,
+} from './expectimax'
+import { movePlyValues, type SlotVariant } from './phantomValue'
+import type { BattleSession } from './session'
 import type { SimDataBundle } from './loadSimData'
 import {
   buildFightSetup,
@@ -47,10 +54,31 @@ export type TrialPlayerConfig =
   | { kind: 'role'; genome: Genome }
   | { kind: 'expectimax'; options: ExpectimaxOptions; lead: number }
 
+export interface PhantomJob {
+  /** Party slot in the fight's team (setup.party index). */
+  mon: number
+  /** Outside moves to value (gain sweep); ignored when kStar is null. */
+  shortlist: string[]
+  /** null = loss sweep; a slot = gain sweep into that slot. */
+  kStar: number | null
+  seed: number
+}
+
+export interface PhantomSums {
+  /** Length 4, per slot: sum over decisions of (full - masked); 0 for an empty slot. */
+  losses: number[]
+  /** Per shortlist move: sum over decisions of (phantom in kStar - full). */
+  gains: Record<string, number>
+  decisions: number
+  /** Length 4: how often the policy's returned choice used the move in that slot. */
+  chosenCounts: number[]
+}
+
 export interface TrialGameJob {
   fight: PolicyComparisonFight
   player: TrialPlayerConfig
   seed: number
+  phantom?: PhantomJob
 }
 
 export interface TrialGameResult {
@@ -58,6 +86,7 @@ export interface TrialGameResult {
   remainingFoeHp: number
   fitness: number
   seconds: number
+  phantom?: PhantomSums
 }
 
 export interface TrialInputs {
@@ -387,9 +416,67 @@ export function playTrialGame(
   const started = performance.now()
 
   if (job.player.kind === 'role') {
+    const phantomJob = job.phantom
+    let phantomSums: PhantomSums | undefined
+    let onDecision:
+      | ((session: BattleSession, turn: number, choice: PlayerChoice | null) => void)
+      | undefined
+    if (phantomJob) {
+      const sums: PhantomSums = {
+        losses: [0, 0, 0, 0],
+        gains: Object.fromEntries(phantomJob.shortlist.map((moveId) => [moveId, 0])),
+        decisions: 0,
+        chosenCounts: [0, 0, 0, 0],
+      }
+      phantomSums = sums
+      onDecision = (session, turn, choice) => {
+        const active = session.state.battlers[0]
+        if (!active || active.mon.hp <= 0 || active.partyIndex !== phantomJob.mon) return
+        const seed = (phantomJob.seed + turn * 0x9e3779b1) >>> 0
+        const moves = active.mon.moves
+        let variants: SlotVariant[]
+        let slots: number[] = []
+        if (phantomJob.kStar === null) {
+          for (let k = 0; k < 4; k++) {
+            if (moves[k] != null) slots.push(k)
+          }
+          variants = [
+            { slot: -1, moveId: null },
+            ...slots.map((k) => ({ slot: k, moveId: null })),
+          ]
+        } else {
+          variants = [
+            { slot: -1, moveId: null },
+            ...phantomJob.shortlist.map((moveId) => ({ slot: phantomJob.kStar!, moveId })),
+          ]
+        }
+        const values = movePlyValues(session, session.data, 0, variants, { seed })
+        if (!Number.isFinite(values[0])) return
+        const vFull = values[0]!
+        if (phantomJob.kStar === null) {
+          for (let i = 0; i < slots.length; i++) {
+            sums.losses[slots[i]!] = (sums.losses[slots[i]!] ?? 0) + (vFull - values[i + 1]!)
+          }
+        } else {
+          for (let i = 0; i < phantomJob.shortlist.length; i++) {
+            const moveId = phantomJob.shortlist[i]!
+            sums.gains[moveId] = (sums.gains[moveId] ?? 0) + (values[i + 1]! - vFull)
+          }
+        }
+        sums.decisions += 1
+        if (choice && choice.action.action === 'USE_MOVE') {
+          const chosenId = choice.action.chosenMove?.id ?? choice.action.moveToBeUsed?.id ?? null
+          if (chosenId !== null) {
+            const slot = moves.findIndex((moveId) => moveId === chosenId)
+            if (slot >= 0) sums.chosenCounts[slot] = (sums.chosenCounts[slot] ?? 0) + 1
+          }
+        }
+      }
+    }
     const record = playComparisonGame(setup, 'role', job.seed, {
       ...decodeGenome(job.player.genome),
       maxTurns: 200,
+      ...(onDecision ? { onDecision } : {}),
     })
     const seconds = (performance.now() - started) / 1000
     return {
@@ -397,6 +484,7 @@ export function playTrialGame(
       remainingFoeHp: sumRemainingHpFraction(record.opponentPartyHp, record.opponentPartyMaxHp),
       fitness: gradedFitness(record),
       seconds,
+      ...(phantomSums ? { phantom: phantomSums } : {}),
     }
   }
 

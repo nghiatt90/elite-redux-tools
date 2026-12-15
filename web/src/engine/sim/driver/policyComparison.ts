@@ -626,6 +626,9 @@ export interface ComparisonGameOptions {
   roleParams?: RoleParams[]
   genes?: Partial<TeamGenes>
   leadIndex?: number
+  /** Called after the inner policy returns its choice and before that choice is
+   * returned, with the live session (after `beginTurn`). Must not mutate. */
+  onDecision?: (session: BattleSession, turn: number, choice: PlayerChoice | null) => void
 }
 
 export interface ComparisonGameRecord {
@@ -805,6 +808,14 @@ export function playComparisonGame(
     if (turn === 1) opponentPartyMaxHp = partyMaxHp(session, 1)
     return inner(session, turn, trace)
   }
+  const withDecision = (inner: PolicyFn): PolicyFn =>
+    options.onDecision
+      ? (session, turn, trace) => {
+          const c = inner(session, turn, trace)
+          options.onDecision!(session, turn, c)
+          return c
+        }
+      : inner
 
   const started = performance.now()
   let result: PolicyBattleResult
@@ -816,13 +827,16 @@ export function playComparisonGame(
     })
     result = playPolicyBattle({
       ...common,
-      policy: captureMaxHp(observer.wrap(layer.policy)),
+      policy: captureMaxHp(observer.wrap(withDecision(layer.policy))),
       playerReplacement: layer.replacement,
     })
   } else {
     const policy: PolicyFn = (session, turn) =>
       chooseExpectimaxAction(session, DEFAULT_EXPECTIMAX, (seed * 31 + turn) >>> 0)
-    result = playPolicyBattle({ ...common, policy: captureMaxHp(observer.wrap(policy)) })
+    result = playPolicyBattle({
+      ...common,
+      policy: captureMaxHp(observer.wrap(withDecision(policy))),
+    })
   }
   const ms = performance.now() - started - observer.teamCounters.probeMs
 
