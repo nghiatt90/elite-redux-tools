@@ -52,7 +52,7 @@ import { canBeBurned, canBeParalyzed, canBleed, canGetFrostbite, withMyceliumMig
 import { blocksStatusMove, buildTurnOrderContext } from '../turn'
 import { getMoveSpeed, type ChosenAction } from '../turnOrder'
 import type { PlayerChoice } from './expectimax'
-import { legalChoices } from './expectimax'
+import { evaluateState, legalChoices } from './expectimax'
 import type { PolicyTraceEntry } from './policyBattle'
 import type { AiPrediction } from './policyInputs'
 import { predictAi } from './policyInputs'
@@ -1340,6 +1340,39 @@ export interface SweepRace {
   hpAfter: number
 }
 
+/** Living foe party indices, ascending. When `includeActive` is false, skip
+ * the foe's currently active party slot. */
+export function livingFoeSlots(state: BattleState, includeActive: boolean): number[] {
+  const theirActive = state.battlers[1]?.partyIndex
+  const slots: number[] = []
+  for (let foeIdx = 0; foeIdx < state.sides[1].party.length; foeIdx++) {
+    const foe = state.sides[1].party[foeIdx]
+    if (!foe || foe.speciesId === null || foe.hp <= 0) continue
+    if (!includeActive && foeIdx === theirActive) continue
+    slots.push(foeIdx)
+  }
+  return slots
+}
+
+function foeBestMove(
+  s: BattleSession,
+): { action: ChosenAction; moveId: string; high: number } | null {
+  const deps = aiDamageDepsFor(s.data, s.state, s.inverseBattle)
+  let best: { action: ChosenAction; moveId: string; high: number } | null = null
+  for (const choice of legalChoices(s, 1)) {
+    if (choice.action.action !== 'USE_MOVE') continue
+    const moveId = moveIdOf(choice)
+    if (!moveId) continue
+    const range = aiDamageRolls(s.state, moveId, 1, 0, deps)
+    if (!range || range.isImmune) continue
+    const high = highestRoll(range)
+    if (best === null || high > best.high) {
+      best = { action: choice.action, moveId, high }
+    }
+  }
+  return best
+}
+
 /** One-on-one damage races between our party slot `slot` and each living foe
  * party index in `foeSlots`, on probe sessions that substitute the combatants
  * onto the live field (keeping weather, screens and Tailwind as they are).
@@ -1363,45 +1396,34 @@ export function sweepRaces(
     if (ourActive !== slot) probeState = stateWithReserve(probeState, 0, ourMon, slot)
     if (theirActive !== foeIdx) probeState = stateWithReserve(probeState, 1, foeMon, foeIdx)
     const probe: BattleSession = { ...session, state: probeState }
-    // `bestReserveMove` and `rangeOnOurReserve` substitute our mon at battler 0
-    // and read battler 1, which is the substituted foe on this probe.
-    const ourOffense = bestReserveMove(probe, slot)
-    const ourDmg = ourOffense ? ourOffense.mean : 0
-    let theirDmg = 0
-    let foeBestHigh = -1
-    let foeBestMoveId: string | null = null
-    for (let i = 0; i < foeMon.moves.length; i++) {
-      const moveId = foeMon.moves[i]
-      const pp = foeMon.pp[i]
-      if (!moveId || !(pp > 0)) continue
-      const range = rangeOnOurReserve(probe, moveId, slot)
-      if (!range || range.isImmune) continue
-      const high = highestRoll(range)
-      if (high > foeBestHigh) {
-        foeBestHigh = high
-        foeBestMoveId = moveId
+    const speedProbe = cloneSession(probe, SPEED_PROBE_SEED)
+
+    const foeBest = foeBestMove(speedProbe)
+    const theirDmg = foeBest ? foeBest.high : 0
+    const theirAction = foeBest ? foeBest.action : null
+    const theirHits = theirDmg > 0 ? Math.ceil(ourMon.hp / theirDmg) : Infinity
+
+    const ourMoves = evaluateMoves(speedProbe, null).filter(
+      (info) => info.range !== null && !info.range.isImmune,
+    )
+    let ourHits = Infinity
+    let movedFirst = theirAction === null
+    let anyMove = false
+    for (const m of ourMoves) {
+      const mean = meanRoll(m.range!)
+      const hits = mean > 0 ? Math.ceil(foeMon.hp / mean) : Infinity
+      const first = theirAction === null || outspeeds(speedProbe, m.choice.action, theirAction)
+      if (
+        !anyMove ||
+        hits < ourHits ||
+        (hits === ourHits && first && !movedFirst)
+      ) {
+        anyMove = true
+        ourHits = hits
+        movedFirst = first
       }
     }
-    if (foeBestHigh > theirDmg) theirDmg = foeBestHigh
-    const ourHits = ourDmg > 0 ? Math.ceil(foeMon.hp / ourDmg) : Infinity
-    const theirHits = theirDmg > 0 ? Math.ceil(ourMon.hp / theirDmg) : Infinity
-    let movedFirst: boolean
-    if (foeBestMoveId === null) {
-      movedFirst = true
-    } else {
-      const speedProbe = cloneSession(probe, SPEED_PROBE_SEED)
-      const theirAction = buildMoveAction(
-        speedProbe.state,
-        speedProbe.data,
-        1,
-        foeBestMoveId,
-        speedProbe.turnDeps.damage,
-      )
-      const moves = evaluateMoves(speedProbe, null).filter(
-        (info) => info.range !== null && !info.range.isImmune,
-      )
-      movedFirst = moves.some((info) => outspeeds(speedProbe, info.choice.action, theirAction))
-    }
+
     const won =
       ourHits < theirHits ||
       (ourHits === theirHits && Number.isFinite(ourHits) && movedFirst)
@@ -1447,14 +1469,7 @@ export function sweepValue(
  * later rollouts decide whether a plan works. */
 export function winConditionSlot(session: BattleSession, genes: TeamGenes): number | null {
   const { state } = session
-  const theirActive = state.battlers[1]?.partyIndex
-  const foeSlots: number[] = []
-  for (let foeIdx = 0; foeIdx < state.sides[1].party.length; foeIdx++) {
-    const foe = state.sides[1].party[foeIdx]
-    if (!foe || foe.speciesId === null || foe.hp <= 0) continue
-    if (foeIdx === theirActive) continue
-    foeSlots.push(foeIdx)
-  }
+  const foeSlots = livingFoeSlots(state, false)
   let best: SweepValue | null = null
   for (let slot = 0; slot < state.sides[0].party.length; slot++) {
     const mon = state.sides[0].party[slot]
@@ -1481,6 +1496,349 @@ export function winConditionSlot(session: BattleSession, genes: TeamGenes): numb
     if (value.slot < best.slot) best = value
   }
   return best === null ? null : best.slot
+}
+
+/** MODEL CHOICE: candidate count, rollout turn cap and rollout RNG seeds. */
+export const CHIP_K = 3
+export const CHIP_TURN_CAP = 8
+export const CHIP_SEED_AI = 0x4348
+export const CHIP_SEED_WORST = 0x4349
+
+/** Least-useful living party slots (excluding `winCon`, including active) to
+ * consider as chip fodder, sorted by `sweepValue` ascending then
+ * `compareSacrificeRank` ascending. */
+export function chipCandidates(
+  session: BattleSession,
+  genes: TeamGenes,
+  winCon: number,
+  k = CHIP_K,
+): number[] {
+  const { state } = session
+  const foeSlots = livingFoeSlots(state, false)
+  const scored: SweepValue[] = []
+  for (let slot = 0; slot < state.sides[0].party.length; slot++) {
+    if (slot === winCon) continue
+    const mon = state.sides[0].party[slot]
+    if (!mon || mon.speciesId === null || mon.hp <= 0) continue
+    scored.push(sweepValue(session, slot, foeSlots))
+  }
+  scored.sort((a, b) => {
+    if (a.wins !== b.wins) return a.wins - b.wins
+    if (a.hpAfter !== b.hpAfter) return a.hpAfter - b.hpAfter
+    return compareSacrificeRank(a.slot, b.slot, genes)
+  })
+  return scored.slice(0, k).map((v) => v.slot)
+}
+
+/** All permutations of `candidates` in lexicographic position order. */
+export function chipOrders(candidates: readonly number[]): number[][] {
+  if (candidates.length === 0) return []
+  if (candidates.length === 1) return [[candidates[0]!]]
+  const result: number[][] = []
+  for (let i = 0; i < candidates.length; i++) {
+    const rest = [...candidates.slice(0, i), ...candidates.slice(i + 1)]
+    for (const tail of chipOrders(rest)) {
+      result.push([candidates[i]!, ...tail])
+    }
+  }
+  return result
+}
+
+/** The foe's legal `USE_MOVE` action with the highest max roll against our
+ * current battler 0, or null when no damaging move qualifies. */
+export function worstFoeAction(session: BattleSession): ChosenAction | null {
+  return foeBestMove(session)?.action ?? null
+}
+
+export type RolloutMode = 'ai' | 'worst'
+export type RolloutStop = 'threatFainted' | 'winConFainted' | 'threatLeft' | 'turnCap' | 'battleEnd'
+
+export interface RolloutEnd {
+  session: BattleSession
+  turns: number
+  stop: RolloutStop
+  sent: number[]
+  firstChoice: PlayerChoice | null
+}
+
+export interface RolloutOptions {
+  winCon: number
+  mode: RolloutMode
+  seed: number
+  maxTurns: number
+  replacement: (state: BattleState, battlerId: number) => number
+  choose: (clone: BattleSession, turn: number) => PlayerChoice | null
+}
+
+/** Shared rollout loop for chip orders and the baseline. Never mutates `session`. */
+export function runRollout(session: BattleSession, opts: RolloutOptions): RolloutEnd {
+  const threatSlot = session.state.battlers[1]!.partyIndex
+  const clone = cloneSession({ ...session, playerReplacement: opts.replacement }, opts.seed)
+  const startIdx = clone.state.battlers[0]?.partyIndex
+  const sent: number[] = startIdx !== undefined ? [startIdx] : []
+  let firstChoice: PlayerChoice | null = null
+  let turns = 0
+  let stop: RolloutStop
+
+  while (true) {
+    if (clone.state.battleOutcome) {
+      stop = 'battleEnd'
+      break
+    }
+    if ((clone.state.sides[1].party[threatSlot]?.hp ?? 0) <= 0) {
+      stop = 'threatFainted'
+      break
+    }
+    if ((clone.state.sides[0].party[opts.winCon]?.hp ?? 0) <= 0) {
+      stop = 'winConFainted'
+      break
+    }
+    if (clone.state.battlers[1]?.partyIndex !== threatSlot) {
+      stop = 'threatLeft'
+      break
+    }
+    if (turns === opts.maxTurns) {
+      stop = 'turnCap'
+      break
+    }
+
+    beginTurn(clone)
+    const choice = opts.choose(clone, turns + 1)
+    if (turns === 0) firstChoice = choice
+    if (clone.state.battlers[0]) {
+      clone.state.battlers[0].monToSwitchIntoId = choice?.switchTo ?? PARTY_SIZE
+    }
+    const fixed = opts.mode === 'worst' ? (worstFoeAction(clone) ?? undefined) : undefined
+    stepTurn(clone, choice ? choice.action : null, fixed)
+    turns++
+
+    const afterIdx = clone.state.battlers[0]?.partyIndex
+    if (afterIdx !== undefined && afterIdx !== sent[sent.length - 1]) {
+      sent.push(afterIdx)
+    }
+  }
+
+  return { session: clone, turns, stop, sent, firstChoice }
+}
+
+/** Faint-replacement callback for a chip order: first living slot in `order`,
+ * then `winCon`, then `firstLiveReplacement`. */
+export function chipReplacement(
+  order: readonly number[],
+  winCon: number,
+): (state: BattleState, battlerId: number) => number {
+  return (state, battlerId) => {
+    const activeIdx = state.battlers[battlerId]?.partyIndex
+    const party = state.sides[0].party
+    for (const slot of order) {
+      if (slot === activeIdx) continue
+      const mon = party[slot]
+      if (mon && mon.speciesId !== null && mon.hp > 0) return slot
+    }
+    const winConMon = party[winCon]
+    if (winCon !== activeIdx && winConMon && winConMon.speciesId !== null && winConMon.hp > 0) {
+      return winCon
+    }
+    return firstLiveReplacement(state, battlerId)
+  }
+}
+
+/** Roll out one chip order with each mon playing only its role (never calling
+ * the team layer). Returns null when `order` is empty or `order[0]` cannot
+ * be switched in on turn 1. */
+export function rolloutOrder(
+  session: BattleSession,
+  order: readonly number[],
+  winCon: number,
+  roles: readonly RoleName[],
+  roleParams: readonly RoleParams[] | undefined,
+  mode: RolloutMode,
+  seed: number,
+  maxTurns = CHIP_TURN_CAP,
+): RolloutEnd | null {
+  if (order.length === 0) return null
+  const firstSlot = order[0]!
+  const activeIdx = session.state.battlers[0]?.partyIndex
+  if (firstSlot !== activeIdx) {
+    const canSwitchFirst = legalChoices(session, 0).some(
+      (c) => c.action.action === 'SWITCH' && c.switchTo === firstSlot,
+    )
+    if (!canSwitchFirst) return null
+  }
+
+  let memoryOwner: BattlerState | null = null
+  let memory: RoleMemory = { turn: 0, lastMove: null }
+
+  return runRollout(session, {
+    winCon,
+    mode,
+    seed,
+    maxTurns,
+    replacement: chipReplacement(order, winCon),
+    choose: (clone, turn) => {
+      const active = clone.state.battlers[0]
+      if (!active || active.mon.hp <= 0) return null
+      if (turn === 1 && firstSlot !== active.partyIndex) {
+        return (
+          legalChoices(clone, 0).find(
+            (c) => c.action.action === 'SWITCH' && c.switchTo === firstSlot,
+          ) ?? null
+        )
+      }
+      if (active !== memoryOwner) {
+        memoryOwner = active
+        memory = { turn: 0, lastMove: null }
+      }
+      const pi = active.partyIndex
+      return chooseRoleAction(clone, roles[pi] ?? 'attacker', roleParams?.[pi] ?? {}, memory, [])
+    },
+  })
+}
+
+/** Roll out today's `chip: false` team layer as the baseline for a chip plan. */
+export function rolloutBaseline(
+  session: BattleSession,
+  roles: readonly RoleName[],
+  roleParams: readonly RoleParams[] | undefined,
+  genes: TeamGenes,
+  winCon: number,
+  mode: RolloutMode,
+  seed: number,
+  maxTurns = CHIP_TURN_CAP,
+): RolloutEnd & { trace: PolicyTraceEntry[] } {
+  const layer = createTeamLayer({
+    roles: [...roles],
+    roleParams: roleParams ? [...roleParams] : undefined,
+    genes,
+  })
+  const trace: PolicyTraceEntry[] = []
+  const end = runRollout(session, {
+    winCon,
+    mode,
+    seed,
+    maxTurns,
+    replacement: layer.replacement,
+    choose: (clone) => layer.policy(clone, clone.state.turnCount + 1, trace),
+  })
+  return { ...end, trace }
+}
+
+export type ChipScore = readonly [
+  resolved: number,
+  winConWins: number,
+  winConHp: number,
+  othersAlive: number,
+  evaluation: number,
+]
+
+export function scoreRollout(end: RolloutEnd, winCon: number, threatSlot: number): ChipScore {
+  const { state } = end.session
+  const threatHp = state.sides[1].party[threatSlot]?.hp ?? 0
+  const winConMon = state.sides[0].party[winCon]
+  const winConAlive = winConMon !== undefined && winConMon.speciesId !== null && winConMon.hp > 0
+  const resolved = threatHp <= 0 && winConAlive ? 1 : 0
+  const winConWins = sweepValue(end.session, winCon, livingFoeSlots(state, true)).wins
+  const winConHp =
+    winConMon && winConMon.maxHp > 0 ? Math.max(0, winConMon.hp) / winConMon.maxHp : 0
+  let othersAlive = 0
+  for (let slot = 0; slot < state.sides[0].party.length; slot++) {
+    if (slot === winCon) continue
+    const mon = state.sides[0].party[slot]
+    if (mon && mon.speciesId !== null && mon.hp > 0) othersAlive++
+  }
+  const evaluation = evaluateState(state, { preserveSlot: winCon, preserveWeight: 1 })
+  return [resolved, winConWins, winConHp, othersAlive, evaluation]
+}
+
+export function compareChipScore(a: ChipScore, b: ChipScore): number {
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return a[i]! - b[i]!
+  }
+  return 0
+}
+
+export function scoreOrder(
+  session: BattleSession,
+  order: readonly number[],
+  winCon: number,
+  roles: readonly RoleName[],
+  roleParams?: readonly RoleParams[],
+  maxTurns = CHIP_TURN_CAP,
+): {
+  ai: ChipScore
+  worst: ChipScore
+  score: ChipScore
+  aiEnd: RolloutEnd
+  worstEnd: RolloutEnd
+} | null {
+  const aiEnd = rolloutOrder(
+    session,
+    order,
+    winCon,
+    roles,
+    roleParams,
+    'ai',
+    CHIP_SEED_AI,
+    maxTurns,
+  )
+  if (aiEnd === null) return null
+  const worstEnd = rolloutOrder(
+    session,
+    order,
+    winCon,
+    roles,
+    roleParams,
+    'worst',
+    CHIP_SEED_WORST,
+    maxTurns,
+  )
+  if (worstEnd === null) return null
+  const threatSlot = session.state.battlers[1]!.partyIndex
+  const ai = scoreRollout(aiEnd, winCon, threatSlot)
+  const worst = scoreRollout(worstEnd, winCon, threatSlot)
+  const score = compareChipScore(ai, worst) <= 0 ? ai : worst
+  return { ai, worst, score, aiEnd, worstEnd }
+}
+
+export function scoreBaseline(
+  session: BattleSession,
+  roles: readonly RoleName[],
+  roleParams: readonly RoleParams[] | undefined,
+  genes: TeamGenes,
+  winCon: number,
+  maxTurns = CHIP_TURN_CAP,
+): {
+  ai: ChipScore
+  worst: ChipScore
+  score: ChipScore
+  aiEnd: RolloutEnd & { trace: PolicyTraceEntry[] }
+  worstEnd: RolloutEnd & { trace: PolicyTraceEntry[] }
+} {
+  const aiEnd = rolloutBaseline(
+    session,
+    roles,
+    roleParams,
+    genes,
+    winCon,
+    'ai',
+    CHIP_SEED_AI,
+    maxTurns,
+  )
+  const worstEnd = rolloutBaseline(
+    session,
+    roles,
+    roleParams,
+    genes,
+    winCon,
+    'worst',
+    CHIP_SEED_WORST,
+    maxTurns,
+  )
+  const threatSlot = session.state.battlers[1]!.partyIndex
+  const ai = scoreRollout(aiEnd, winCon, threatSlot)
+  const worst = scoreRollout(worstEnd, winCon, threatSlot)
+  const score = compareChipScore(ai, worst) <= 0 ? ai : worst
+  return { ai, worst, score, aiEnd, worstEnd }
 }
 
 /** Whether our active mon "does neither": no move KOes in two AND no move
