@@ -13,6 +13,7 @@ export interface GaMember {
   role: RoleName
   params: RoleParams
   sacrificePriority: number
+  utility?: boolean
 }
 
 export interface Genome {
@@ -117,13 +118,17 @@ function cloneMember(member: GaMember): GaMember {
     role: member.role,
     params: { ...member.params },
     sacrificePriority: member.sacrificePriority,
+    ...(member.utility === undefined ? {} : { utility: member.utility }),
   }
 }
 
 export function decodeGenome(genome: Genome): DecodedGenome {
   return {
     roles: genome.members.map((member) => member.role),
-    roleParams: genome.members.map((member) => ({ ...member.params })),
+    roleParams: genome.members.map((member) => ({
+      ...member.params,
+      ...(member.utility ? { utility: true } : {}),
+    })),
     genes: {
       purposeOrder: [...genome.purposeOrder],
       purposeFlags: { ...genome.purposeFlags },
@@ -138,7 +143,11 @@ export function decodeGenome(genome: Genome): DecodedGenome {
 export function genomeKey(genome: Genome): string {
   const members = genome.members.map((member) => {
     const canonical = canonicalRoleParams(member.role, member.params)
-    return [member.role, PARAM_KEY_ORDER.map((key) => canonical[key] ?? null)]
+    const effectiveUtility =
+      member.utility === true &&
+      member.role !== 'staller' &&
+      !((member.role === 'leadHazard' || member.role === 'support') && canonical.fallbackRole === 'staller')
+    return [member.role, PARAM_KEY_ORDER.map((key) => canonical[key] ?? null), effectiveUtility]
   })
   // The raw priorities are not a gene: teamLayer.ts only orders slots by them
   // (compareSacrificeRank), so two sets that give the same order play the same.
@@ -281,7 +290,7 @@ function adjacentValue<T>(values: readonly T[], current: T, rng: () => number): 
   return rng() < 0.5 ? values[idx - 1]! : values[idx + 1]!
 }
 
-type MutationKind = 'role' | 'param' | 'lead' | 'priority' | 'team'
+type MutationKind = 'role' | 'param' | 'lead' | 'priority' | 'team' | 'utility'
 
 export function mutateGenome(
   genome: Genome,
@@ -305,6 +314,7 @@ export function mutateGenome(
   const kinds: MutationKind[] = ['param', 'priority', 'team']
   if (roleEligibleSlots.length > 0) kinds.push('role')
   if (next.members.length > 1) kinds.push('lead')
+  kinds.push('utility')
 
   const kind = kinds[Math.floor(rng() * kinds.length)]!
 
@@ -368,6 +378,12 @@ export function mutateGenome(
       } else {
         next.otherMoveKoRisk = adjacentValue(OTHER_MOVE_KO_RISK_VALUES, next.otherMoveKoRisk, rng)
       }
+      return next
+    }
+    case 'utility': {
+      const slot = Math.floor(rng() * next.members.length)
+      const member = next.members[slot]!
+      member.utility = !(member.utility === true)
       return next
     }
   }
@@ -442,6 +458,7 @@ export function randomGenome(space: readonly GaSlotSpace[], rng: () => number): 
       role,
       params: canonicalRoleParams(role, rawParams),
       sacrificePriority: rng(),
+      utility: rng() < 0.5,
     }
   })
 

@@ -113,6 +113,9 @@ export interface RoleParams {
   /** support: true (the default) keeps the support effect first; false takes an
    * attacker KO before any support effect. */
   supportOverKo?: boolean
+  /** attacker: run the utility step (status, hazards, recovery) before the
+   * damaging move. Default false. Set from the GaMember gene, not a GA param spec. */
+  utility?: boolean
 }
 
 /** Per-battler state the caller owns and persists across turns. `lastMove` is
@@ -1160,16 +1163,67 @@ function moveFailsNow(session: BattleSession, info: MoveChoiceInfo, memory: Role
   return false
 }
 
+function pickStatusMove(session: BattleSession, moves: MoveChoiceInfo[]): MoveChoiceInfo | undefined {
+  for (const info of moves) {
+    if (!info.moveId) continue
+    const effect = session.data.dataContext.move(info.moveId)?.effect ?? null
+    if (effect && STATUS_EFFECTS.has(effect) && statusMoveWorks(session, info.moveId, effect)) {
+      return info
+    }
+  }
+  return undefined
+}
+
+function pickHazardMove(
+  session: BattleSession,
+  moves: MoveChoiceInfo[],
+  targetLayers: number,
+): MoveChoiceInfo | undefined {
+  for (const hazard of HAZARD_EFFECTS) {
+    const target = Math.min(targetLayers, hazard.max)
+    if (hazardCount(session, hazard.effect) >= target) continue
+    const move = moves.find(
+      (info) => info.moveId !== '' && session.data.dataContext.move(info.moveId)?.effect === hazard.effect,
+    )
+    if (move) return move
+  }
+  return undefined
+}
+
+function pickRecoveryMove(session: BattleSession, moves: MoveChoiceInfo[]): MoveChoiceInfo | undefined {
+  const battler = session.state.battlers[0]
+  if (!battler) return undefined
+  const deps = aiDamageDepsFor(session.data, session.state, session.inverseBattle)
+  let restChoice: MoveChoiceInfo | undefined
+  for (const info of moves) {
+    if (!info.moveId) continue
+    const effect = session.data.dataContext.move(info.moveId)?.effect ?? null
+    if (!effect || !RECOVERY_EFFECTS.has(effect) || !recoveryMoveWorks(session, info.moveId, effect, battler, deps)) {
+      continue
+    }
+    if (effect === 'EFFECT_REST') {
+      // MODEL CHOICE: Rest puts the user to sleep for 3 turns, so choose it
+      // only when no other usable recovery move exists.
+      if (!restChoice) restChoice = info
+    } else {
+      return info
+    }
+  }
+  return restChoice
+}
+
 /** attacker: Fake Out on its first turn in; else a guaranteed KO, highest
  * accuracy first then the highest lowest roll (a priority KO first when slower
- * and threatened); else the best accuracy-weighted damage (decision 14, plan
- * :329). The last fallback skips moves certain to fail (`moveFailsNow`). */
+ * and threatened); else optional utility step; else the best accuracy-weighted
+ * damage (decision 14, plan :329). The last fallback skips moves certain to
+ * fail (`moveFailsNow`). */
 function chooseAttacker(
   session: BattleSession,
   view: PredictionView,
   targetSlot: number | null,
   hp: number,
   memory: RoleMemory,
+  utility = false,
 ): RoleDecision {
   const moves = evaluateMoves(session, targetSlot)
   const active = session.state.battlers[0]
@@ -1214,6 +1268,48 @@ function chooseAttacker(
       if (striking.length > 0) return { choice: bestByDamage(striking).choice, tag: 'damage' }
     }
     return { choice: bestGuaranteedKo(kos).choice, tag: 'ko' }
+  }
+
+  // MODEL CHOICE: the order (status, hazards, recovery), the 2HKO gate, the
+  // 2-bench-mon gate and the default heal threshold are policy choices, not
+  // game facts.
+  if (utility && !view.koThreat) {
+    const utilityMoves = moves.filter((info) => !info.blocked)
+    // Note: statusMoveWorks checks the active foe (battler 1), while `hp` may
+    // be a predicted switch-in's (`targetHp(session, slot)`). Accepted
+    // approximation.
+    const hasTwoHko = moves.some(
+      (info) =>
+        hasDamage(info.range) &&
+        !info.range.isImmune &&
+        moveWorksThisTurn(session, info) &&
+        2 * lowestRoll(info.range) >= hp,
+    )
+    if (!hasTwoHko) {
+      const status = pickStatusMove(session, utilityMoves)
+      if (status) return { choice: status.choice, tag: 'utility-status' }
+    }
+
+    const foeActiveSlot = session.state.battlers[1]?.partyIndex
+    let foeLivingBench = 0
+    const foeParty = session.state.sides[1].party
+    for (let slot = 0; slot < foeParty.length; slot++) {
+      if (slot === foeActiveSlot) continue
+      const entry = foeParty[slot]
+      if (entry && entry.speciesId !== null && entry.hp > 0) {
+        foeLivingBench++
+      }
+    }
+    if (foeLivingBench >= 2) {
+      const hazard = pickHazardMove(session, utilityMoves, 1)
+      if (hazard) return { choice: hazard.choice, tag: 'utility-hazard' }
+    }
+
+    const activeMon = active?.mon
+    if (activeMon && activeMon.hp * 100 < DEFAULT_HEAL_THRESHOLD * activeMon.maxHp) {
+      const heal = pickRecoveryMove(session, utilityMoves)
+      if (heal) return { choice: heal.choice, tag: 'utility-heal' }
+    }
   }
 
   const damaging = moves.filter((info) => hasDamage(info.range))
@@ -1416,7 +1512,7 @@ function choosePivot(
       }
     }
   }
-  return chooseAttacker(session, view, targetSlot, hp, memory)
+  return chooseAttacker(session, view, targetSlot, hp, memory, params.utility === true)
 }
 
 /** The current layer count on the OPPOSING side (we lay hazards on sides[1]).
@@ -1539,7 +1635,7 @@ function chooseSetupSweeper(
     const boost = moves.find((info) => isUsableBoostMove(session, info))
     if (boost) return { choice: boost.choice, tag: 'setup' }
   }
-  return chooseAttacker(session, view, targetSlot, hp, memory)
+  return chooseAttacker(session, view, targetSlot, hp, memory, params.utility === true)
 }
 
 /** leadHazard: lay hazards while below the target layers and not threatened
@@ -1555,21 +1651,14 @@ function chooseLeadHazard(
 ): RoleDecision {
   if (!view.koThreat) {
     const moves = evaluateMoves(session, targetSlot).filter((info) => !info.blocked)
-    const targetLayers = params.targetLayers ?? 1
-    for (const hazard of HAZARD_EFFECTS) {
-      const target = Math.min(targetLayers, hazard.max)
-      if (hazardCount(session, hazard.effect) >= target) continue
-      const move = moves.find(
-        (info) => info.moveId !== '' && session.data.dataContext.move(info.moveId)?.effect === hazard.effect,
-      )
-      if (move) return { choice: move.choice, tag: 'hazard' }
-    }
+    const hazard = pickHazardMove(session, moves, params.targetLayers ?? 1)
+    if (hazard) return { choice: hazard.choice, tag: 'hazard' }
   }
   if ((params.fallbackRole ?? 'attacker') === 'staller') {
     const staller = chooseStaller(session, view, targetSlot, hp, params, memory)
     return { choice: staller.choice, tag: 'staller', subTag: staller.tag }
   }
-  return chooseAttacker(session, view, targetSlot, hp, memory)
+  return chooseAttacker(session, view, targetSlot, hp, memory, params.utility === true)
 }
 
 /** staller: status the target when it has none; heal below the threshold
@@ -1594,13 +1683,8 @@ function chooseStaller(
   // 1. Status the target when it has none and the move works on it. Skipped
   //    when a sample can KO us: a status move would not save the turn then.
   if (!view.koThreat) {
-    for (const info of moves) {
-      if (!info.moveId) continue
-      const effect = session.data.dataContext.move(info.moveId)?.effect ?? null
-      if (effect && STATUS_EFFECTS.has(effect) && statusMoveWorks(session, info.moveId, effect)) {
-        return { choice: info.choice, tag: 'status' }
-      }
-    }
+    const status = pickStatusMove(session, moves)
+    if (status) return { choice: status.choice, tag: 'status' }
   }
 
   // 2. Heal below the threshold.
@@ -1608,25 +1692,8 @@ function chooseStaller(
   const mon = battler?.mon
   const healThreshold = params.healThreshold ?? DEFAULT_HEAL_THRESHOLD
   if (battler && mon && mon.hp * 100 < healThreshold * mon.maxHp) {
-    const deps = aiDamageDepsFor(session.data, session.state, session.inverseBattle)
-    let restChoice: MoveChoiceInfo | undefined
-    for (const info of moves) {
-      if (!info.moveId) continue
-      const effect = session.data.dataContext.move(info.moveId)?.effect ?? null
-      if (!effect || !RECOVERY_EFFECTS.has(effect) || !recoveryMoveWorks(session, info.moveId, effect, battler, deps)) {
-        continue
-      }
-      if (effect === 'EFFECT_REST') {
-        // MODEL CHOICE: Rest puts the user to sleep for 3 turns, so choose it
-        // only when no other usable recovery move exists.
-        if (!restChoice) restChoice = info
-      } else {
-        return { choice: info.choice, tag: 'heal' }
-      }
-    }
-    if (restChoice) {
-      return { choice: restChoice.choice, tag: 'heal' }
-    }
+    const heal = pickRecoveryMove(session, moves)
+    if (heal) return { choice: heal.choice, tag: 'heal' }
     // Wish: BattleScript_EffectWish, :6306-6313. Cmd_trywish case 0 fails
     // while wishCounter != 0 (battle_script_commands.c:11784-11793).
     const wish = findEffect('EFFECT_WISH')
@@ -1675,7 +1742,7 @@ function chooseStaller(
     }
   }
 
-  return chooseAttacker(session, view, targetSlot, hp, memory)
+  return chooseAttacker(session, view, targetSlot, hp, memory, false)
 }
 
 /** The support's first effect to set, in decision 14's priority order:
@@ -2119,7 +2186,7 @@ function chooseSupport(
   // supportOverKo false: an attacker KO comes before any support effect. The
   // gene defaults to true, so existing measurements keep the effect first.
   if ((params.supportOverKo ?? true) === false && guaranteedKoMoves(session, moves, hp).length > 0) {
-    return chooseAttacker(session, view, targetSlot, hp, memory)
+    return chooseAttacker(session, view, targetSlot, hp, memory, params.utility === true)
   }
 
   // 1. Set the effect.
@@ -2162,7 +2229,7 @@ function chooseSupport(
     const staller = chooseStaller(session, view, targetSlot, hp, params, memory)
     return { choice: staller.choice, tag: 'staller', subTag: staller.tag }
   }
-  return chooseAttacker(session, view, targetSlot, hp, memory)
+  return chooseAttacker(session, view, targetSlot, hp, memory, params.utility === true)
 }
 
 function decide(
@@ -2188,7 +2255,7 @@ function decide(
       return chooseSupport(session, view, slot, hp, params, memory)
     case 'attacker':
     default:
-      return chooseAttacker(session, view, slot, hp, memory)
+      return chooseAttacker(session, view, slot, hp, memory, params.utility === true)
   }
 }
 
