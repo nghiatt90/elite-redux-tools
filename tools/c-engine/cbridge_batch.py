@@ -1,6 +1,10 @@
 """N games of one TS policy config on one fight on the real C engine, in parallel, with a 95% Wilson interval.
 
-  python3 -I tools/c-engine/cbridge_batch.py <fight 0..5> <ga|role|expectimax> <games> [first game=1] [workers=8]
+  CBRIDGE_FIXTURE=<path> selects the fixture JSON (absolute, or relative to the repo root); unset reads
+  docs/battle-sim/role-policy-test-fights.json. Each game starts at the fight's own level cap and records it as
+  "level" in its per-game JSON.
+
+  python3 -I tools/c-engine/cbridge_batch.py <fight index> <ga|role|expectimax> <games> [first game=1] [workers=8]
 
 Per-game records: $CBRIDGE_OUT (default ~/er-c-engine/cbridge-runs)/f<F>_<config>_g<NNN>.json; summary lines appended to
 cbridge-runs/summary.jsonl. Unmapped C fields are printed with the number of games each was seen in.

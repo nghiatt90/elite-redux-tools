@@ -6,8 +6,11 @@ Both scripts must import from tracked code under tools/c-engine with no absolute
 home path. Running a battle needs a built ROM outside the repo, so this only
 checks importability and the pure helpers (seed_of, wilson, FIGHTS).
 """
+import importlib
+import json
 import os
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CENGINE = os.path.dirname(HERE)
@@ -31,6 +34,35 @@ def test_wilson():
 
 def test_fights():
     assert len(cbridge.FIGHTS) == 6
+
+
+def test_fixture_env_override():
+    old = os.environ.pop("CBRIDGE_FIXTURE", None)
+    path = None
+    try:
+        reloaded = importlib.reload(cbridge)
+        assert len(reloaded.FIGHTS) == 6
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"fights": [{"trainer": "TRAINER_SIDNEY"}, {"trainer": "TRAINER_PHOEBE"}]}, f)
+            path = f.name
+        os.environ["CBRIDGE_FIXTURE"] = path
+        reloaded = importlib.reload(cbridge)
+        assert len(reloaded.FIGHTS) == 2
+    finally:
+        if path is not None:
+            os.unlink(path)
+        if old is None:
+            os.environ.pop("CBRIDGE_FIXTURE", None)
+        else:
+            os.environ["CBRIDGE_FIXTURE"] = old
+        importlib.reload(cbridge)
+
+
+def test_pack_team_uses_start_level():
+    text = open(os.path.join(CENGINE, "cbridge.py")).read()
+    assert "pack_team(team, 80" not in text
+    assert 'level = start["level"]' in text
+    assert "pack_team(team, level" in text
 
 
 def test_no_absolute_home_path():

@@ -8,14 +8,22 @@ a policy switch / pivot uses the policy's slot, a faint asks the bridge for the 
 
 Game-play logic is cplay_c.py (ga-live/cplay, 2026-12-04) with the Node side swapped for the in-repo bridge server.
 
-  python3 -I tools/c-engine/cbridge.py <fight 0..5> <ga|role|expectimax> <game number> [dump turns, comma-separated]
+  CBRIDGE_FIXTURE=<path> selects the fixture JSON (absolute, or relative to the repo root); unset reads
+  docs/battle-sim/role-policy-test-fights.json. The fight's own level cap (the bridge's start "level") is used
+  for the player team, and written to each out record as "level".
+
+  python3 -I tools/c-engine/cbridge.py <fight index> <ga|role|expectimax> <game number> [dump turns, comma-separated]
 """
 import json, os, struct, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import REPO
 os.environ.setdefault("ER_LEVEL", "80")
 from snap import (Eng, A, snapshot, poll, S, HARN, pack_team, ordered_team, TRAINER_ID, REV_M, REV_S, F_HBE, F_PMCB2, F_ACTION, F_MOVE,
-                  F_TURNSEL, F_BMCB2, KA, KB, KDOWN, FIGHTS)
+                  F_TURNSEL, F_BMCB2, KA, KB, KDOWN, FIGHTS as SNAP_FIGHTS)
+
+_FIXTURE = os.environ.get("CBRIDGE_FIXTURE")
+FIGHTS = (json.load(open(_FIXTURE if os.path.isabs(_FIXTURE) else os.path.join(REPO, _FIXTURE)))["fights"]
+          if _FIXTURE else SNAP_FIGHTS)
 from policy import pick_slot, decode_party
 from eng import BPI, MOVECUR, ENEMY, OUTCOME
 
@@ -186,13 +194,14 @@ class Game:
         e = self.e
         t0 = time.perf_counter()
         start = self.ask(dict(type="start", fight=self.fi, config=self.config, seed=self.seed))
+        level = start["level"]
         fight = dict(FIGHTS[self.fi], lead=start["lead"])
         team = ordered_team(fight)
         assert [m["species"] for m in team] == start["team"], (team, start)
         e.cmd("loadfile " + S + "/built_patched/boot.state")
         e.init_pick()
         e.set_pref([])
-        e.cmd("wblob %x %s" % (HARN, pack_team(team, 80, TRAINER_ID[fight["trainer"]], 2, self.seed).hex()))
+        e.cmd("wblob %x %s" % (HARN, pack_team(team, level, TRAINER_ID[fight["trainer"]], 2, self.seed).hex()))
         e.cmd("w32 %x 1" % HARN)
         code, ev = self.run_frames(None)
         res = None
@@ -258,7 +267,7 @@ class Game:
         mine, foe = decode_party(e), decode_party(e, ENEMY)
         e.close()
         out = dict(fight=self.fi, trainer=FIGHTS[self.fi]["trainer"], kind=FIGHTS[self.fi]["kind"], config=self.config, game=self.g,
-                   seed=self.seed, lead=start["lead"], expectimax=start.get("expectimax"), result=res, turns=turn, wall=round(time.perf_counter() - t0, 2),
+                   seed=self.seed, lead=start["lead"], level=level, expectimax=start.get("expectimax"), result=res, turns=turn, wall=round(time.perf_counter() - t0, 2),
                    bridge_s=round(self.bridge_ms / 1000, 2), counters=self.c,
                    clean=res in ("win", "loss") and not any(v for k, v in self.c.items() if k not in ("noPrompt", "struggle")),
                    ours=[[REV_S.get(p["species"]), p["hp"], p["mhp"]] for p in mine if p["species"]],

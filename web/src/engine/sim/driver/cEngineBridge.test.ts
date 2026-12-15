@@ -3,7 +3,15 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { diffSnapshot, unconvertedTsPaths, type CSnapshot } from '../../../../../tools/c-engine/ts/bridge'
-import { baseSpeciesLookup, cPartyOrder, createCBridgeGame, sessionFromSnapshot, unmappedFields } from './cEngineBridge'
+import {
+  baseSpeciesLookup,
+  bridgeFixturePath,
+  cPartyOrder,
+  createCBridgeGame,
+  sessionFromSnapshot,
+  startLevel,
+  unmappedFields,
+} from './cEngineBridge'
 import { loadSimData } from './loadSimData'
 import { buildFightSetup, type PolicyComparisonFixture } from './policyComparison'
 import type { Genome } from './roleGa'
@@ -29,6 +37,23 @@ const t8 = snapAt(8)
 type Snap = { battlers: Array<{ partyIndex: number; mon: Record<string, unknown> }>; sides: Array<{ party: Array<{ species: string; hp: number; pp: number[] } | null> }> }
 
 describe('cEngineBridge', () => {
+  it('bridgeFixturePath defaults to the E4 fixture and resolves CBRIDGE_FIXTURE from the repo root', () => {
+    expect(bridgeFixturePath({}, '/r')).toBe('/r/docs/battle-sim/role-policy-test-fights.json')
+    expect(bridgeFixturePath({ CBRIDGE_FIXTURE: 'docs/battle-sim/other.json' }, '/r')).toBe('/r/docs/battle-sim/other.json')
+    expect(bridgeFixturePath({ CBRIDGE_FIXTURE: 'fixtures/x.json' }, '/r')).toBe('/r/fixtures/x.json')
+    expect(bridgeFixturePath({ CBRIDGE_FIXTURE: '/tmp/abs.json' }, '/r')).toBe('/tmp/abs.json')
+  })
+
+  it('startLevel returns 80 for every default fixture fight', () => {
+    expect(fixture.fights.map((f) => startLevel(data, f))).toEqual([80, 80, 80, 80, 80, 80])
+  })
+
+  it('startLevel throws for a fight without a level cap', () => {
+    expect(() => startLevel(data, { ...fight, trainer: 'TRAINER_NOT_A_TRAINER' })).toThrow(
+      'buildFightSetup: unknown trainer TRAINER_NOT_A_TRAINER',
+    )
+  })
+
   it('C party order is the lead first, the rest in fixture order', () => {
     expect(cPartyOrder(6, 4)).toEqual([4, 0, 1, 2, 3, 5])
     expect(cPartyOrder(6, 0)).toEqual([0, 1, 2, 3, 4, 5])

@@ -1,14 +1,16 @@
 // Long-lived JSON-lines server for tools/c-engine's policy driver: one request
-// per stdin line, one response per stdout line. Run from the repo root (data,
-// fixture and genomes are read relative to the working directory):
+// per stdin line, one response per stdout line. Run from the repo root (data
+// and genomes are read relative to the working directory). CBRIDGE_FIXTURE
+// selects the fixture JSON (absolute, or relative to the repo root); unset
+// reads docs/battle-sim/role-policy-test-fights.json.
 //
 //   npm --prefix web run solver:build
 //   node web/dist-solver/cEngineBridgeServer.mjs
 //
 // Requests:
 //   {"type":"start","fight":0,"config":"ga"|"role"|"expectimax","seed":N}
-//       -> {"lead":L,"cOrder":[...],"team":[species in C order],"expectimax":{effective options}|null}
-//          (options only for config "expectimax")
+//       -> {"lead":L,"cOrder":[...],"team":[species in C order],"level":CAP,"expectimax":{effective options}|null}
+//          ("level" is the fight's level cap; options only for config "expectimax")
 //   {"type":"turn","turn":T,"tenure":K,"snap":{...}}
 //       -> CTurnAnswer + "unmapped":[fields first seen this game]
 //   {"type":"replace","snap":{...}} -> {"slot":S,"unmapped":[...]}
@@ -26,7 +28,17 @@ import {
   unconvertedTsPaths,
   type CSnapshot,
 } from '../../../../../tools/c-engine/ts/bridge'
-import { baseSpeciesLookup, createCBridgeGame, sessionFromSnapshot, unmappedFields, type CBridgeConfig, type CBridgeGame, type UnmappedField } from './cEngineBridge'
+import {
+  baseSpeciesLookup,
+  bridgeFixturePath,
+  createCBridgeGame,
+  sessionFromSnapshot,
+  startLevel,
+  unmappedFields,
+  type CBridgeConfig,
+  type CBridgeGame,
+  type UnmappedField,
+} from './cEngineBridge'
 import { loadSimData } from './loadSimData'
 import { buildFightSetup, fightKey, type PolicyComparisonFixture } from './policyComparison'
 import type { Genome } from './roleGa'
@@ -36,7 +48,7 @@ import { createRandomSource } from '../rng'
 const root = process.cwd()
 const data = loadSimData({ dataDir: process.env.ER_DATA_DIR ?? resolve(root, 'data/v2.65beta') })
 const baseSpecies = baseSpeciesLookup(data)
-const fixture = JSON.parse(readFileSync(resolve(root, 'docs/battle-sim/role-policy-test-fights.json'), 'utf8')) as PolicyComparisonFixture
+const fixture = JSON.parse(readFileSync(bridgeFixturePath(process.env, root), 'utf8')) as PolicyComparisonFixture
 const GENOME_DIR = process.env.GA_GENOME_DIR ?? resolve(root, 'docs/battle-sim/ga-experiment-1-fixed2')
 
 let game: CBridgeGame | null = null
@@ -70,6 +82,7 @@ function handle(q: Record<string, unknown>): unknown {
         lead: game.lead,
         cOrder: game.cOrder,
         team: game.cOrder.map((i) => fight.team[i]!.species),
+        level: startLevel(data, fight),
         expectimax: game.expectimax,
       }
     }

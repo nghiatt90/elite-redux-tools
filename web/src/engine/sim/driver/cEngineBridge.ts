@@ -10,6 +10,7 @@
 // The converter is tools/c-engine/ts/bridge.ts; the policies are the same
 // entry points playComparisonGame uses (createTeamLayer, chooseExpectimaxAction).
 
+import { resolve } from 'node:path'
 import {
   applySnapshot,
   formatPath,
@@ -46,6 +47,20 @@ export function baseSpeciesLookup(data: SimDataBundle): BaseSpeciesLookup {
     if (typeof s.id === 'string' && typeof from === 'string') out.set(s.id, from)
   }
   return out
+}
+
+/** Fixture JSON the bridge server reads: `CBRIDGE_FIXTURE` (absolute, or
+ * relative to the repo root `root`), else the default E4 fixture. */
+export function bridgeFixturePath(env: Record<string, string | undefined>, root: string): string {
+  const raw = env.CBRIDGE_FIXTURE
+  if (raw === undefined || raw === '') return resolve(root, 'docs/battle-sim/role-policy-test-fights.json')
+  return resolve(root, raw)
+}
+
+/** Level cap the bridge starts `fight` at, via buildFightSetup so a fight
+ * without a cap throws the same error. */
+export function startLevel(data: SimDataBundle, fight: PolicyComparisonFight): number {
+  return buildFightSetup(data, fight).levelCap
 }
 
 /** Fixture slot of each C party slot: the lead first, the rest in fixture order. */
