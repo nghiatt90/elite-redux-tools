@@ -13,6 +13,16 @@ import type { MoveBehaviors } from '../basePower'
 import type { AbilitySlots } from '../abilities/dispatch'
 import { calcStat } from '../stats'
 import { uq } from '../fixed'
+import { buildFieldBattleState } from './bridge'
+import { WEATHER_STRONG_WINDS } from './constants'
+import { createBattlerState } from './create'
+import { toBattleMon } from './driver/battleFormat'
+import { loadSimData } from './driver/loadSimData'
+import { buildFightSetup, type PolicyComparisonFight } from './driver/policyComparison'
+import { aiDamageDepsFor, createSession, groundingFor } from './driver/session'
+import { weatherHasEffect } from './fieldEndTurn'
+import { megaEvolveBattler } from './formChange'
+import { createRandomSource } from './rng'
 
 const DATA_DIR = join(import.meta.dirname, '..', '..', '..', '..', 'data', 'v2.65beta')
 const read = <T,>(name: string) => JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as T
@@ -308,5 +318,79 @@ describe('calculateMoveDamage -- WEATHER_STRONG_WINDS in the type fold', () => {
     const clear = calculateMoveDamage(scenario({ move: iceShard, defender: battler('SPECIES_GARCHOMP'), field: fieldState({ weather: 'NONE' }) }))
     expect(winds.typeEffectiveness).toBe(uq(4.0))
     expect(clear.typeEffectiveness).toBe(uq(4.0))
+  })
+
+  it('strong winds does not weaken super-effective hits on Flying when weatherHasEffect is false', () => {
+    const suppressed = calculateMoveDamage(
+      scenario({
+        move: rockThrow,
+        defender: battler('SPECIES_RAYQUAZA_MEGA'),
+        field: fieldState({ weather: 'STRONG_WINDS', weatherHasEffect: false }),
+      }),
+    )
+    const clear = calculateMoveDamage(
+      scenario({
+        move: rockThrow,
+        defender: battler('SPECIES_RAYQUAZA_MEGA'),
+        field: fieldState({ weather: 'NONE' }),
+      }),
+    )
+    expect(suppressed.typeEffectiveness).toBe(clear.typeEffectiveness)
+    expect(suppressed.typeEffectiveness).toBe(uq(2.0))
+  })
+
+  it("Mega Rayquaza's own strong winds still has effect after it Mega Evolves out of Air Lock", () => {
+    const simData = loadSimData()
+    const drakeFight: PolicyComparisonFight = {
+      trainer: 'TRAINER_DRAKE',
+      kind: 'attack',
+      lead: 0,
+      team: [
+        {
+          species: 'SPECIES_GARCHOMP',
+          ability: 'ABILITY_ROUGH_SKIN',
+          item: 'ITEM_CHOICE_BAND',
+          nature: 'NATURE_ADAMANT',
+          evs: { atk: 252, spe: 252, hp: 4 },
+          moves: ['MOVE_ROCK_THROW', 'MOVE_ICE_SHARD', 'MOVE_TACKLE', 'MOVE_EARTHQUAKE'],
+          role: 'attacker',
+        },
+      ],
+    }
+    const setup = buildFightSetup(simData, drakeFight)
+    const s = createSession({
+      data: simData,
+      playerParty: setup.party,
+      opponentTrainer: setup.trainer,
+      tier: setup.tier,
+      rng: createRandomSource(1),
+      leadIndex: 0,
+      format: setup.fightSpec.format,
+      inverseBattle: setup.fightSpec.inverseBattle,
+      battleEvents: setup.fightSpec.battleEvents,
+      startFieldEffects: setup.fightSpec.startFieldEffects,
+    })
+    s.state.battlers[1] = createBattlerState(1, toBattleMon(s.state.sides[1].party[5]!), 5)
+    expect(s.state.battlers[1]!.mon.speciesId).toBe('SPECIES_RAYQUAZA')
+    const megaDeps = {
+      dataContext: simData.dataContext,
+      grounding: groundingFor(simData, s.state),
+      hazardTypes: { typeChart: simData.typeChart, inverseTypeChart: simData.inverseTypeChart, inverseBattle: false },
+      statStageRatios: simData.statStageRatios,
+    }
+    megaEvolveBattler(s.state, 1, megaDeps, [])
+    expect(s.state.battlers[1]!.mon.speciesId).toBe('SPECIES_RAYQUAZA_MEGA')
+
+    if ((s.state.field.weather & WEATHER_STRONG_WINDS) === 0) {
+      s.state.field.weather = WEATHER_STRONG_WINDS
+    }
+
+    const grounding = groundingFor(simData, s.state)
+    expect(weatherHasEffect(s.state, grounding)).toBe(true)
+
+    const bridgeDeps = aiDamageDepsFor(simData, s.state, s.inverseBattle)
+    const built = buildFieldBattleState(s.state, { attackerId: 0, defenderId: 1 }, bridgeDeps)
+    expect(built.field.weather).toBe('STRONG_WINDS')
+    expect(built.field.weatherHasEffect).toBe(true)
   })
 })

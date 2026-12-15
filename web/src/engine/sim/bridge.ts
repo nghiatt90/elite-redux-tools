@@ -58,6 +58,7 @@ import type { GroundingContext } from './grounding'
 // Only isGravityActive: the full grounding port belongs to the simulator's own
 // consumers, not to BattlerBattleState.isGrounded -- see that field's comment.
 import { isGravityActive } from './grounding'
+import { weatherHasEffect } from './fieldEndTurn'
 import { battlerHasSimAbility } from './statBuffs'
 import { findAbilitySlot } from './statusEffects'
 // Full GetSingleUseAbilityCounter (battle_util.c:3948-3954): resolves the ability
@@ -651,6 +652,7 @@ export function buildFieldBattleState(state: BattleState, roles: CalculationRole
       isInverseRoomActive: inverseRoom,
       isInverseBattleFlagSet: deps.inverseBattle,
       isWonderRoomActive: wonderRoom,
+      weatherHasEffect: weatherHasEffect(state, deps.grounding),
     },
     gaps,
   }

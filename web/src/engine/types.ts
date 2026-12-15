@@ -323,6 +323,8 @@ export interface FieldBattleState extends ConditionFieldContext {
    * into one caller-supplied fact, same precedent as gravityActive/
    * isInverseRoomActive above. */
   isWonderRoomActive: boolean
+  /** false when Cloud Nine, Air Lock, Clueless or Clear Skies suppresses weather (C WEATHER_HAS_EFFECT); undefined means true */
+  weatherHasEffect?: boolean
 }
 
 /** natures.json's full shape, as emitted by erdata.natures.battle_constants_to_dict(). */

@@ -466,7 +466,8 @@ function resolveTypeEffectivenessComponent(
   else if (ignoreTypeImmunity && modifier === 0) modifier = uq(1.0)
   // battle_util.c:7881-7884 (MulByTypeEffectiveness): under WEATHER_STRONG_WINDS a
   // Flying defending type's component >= 2.0 becomes 1.0, per type, before the per-type product.
-  // WEATHER_HAS_EFFECT not modelled in the calc, same as every other calc-level weather check, multiHit.ts:69-72.
+  // WEATHER_HAS_EFFECT is passed in by the caller through FieldBattleState.weatherHasEffect
+  // (the web calculator leaves it undefined, so it counts as true).
   if (strongWindsActive && defType === 'FLYING' && modifier >= uq(2.0)) modifier = uq(1.0)
   return modifier
 }
