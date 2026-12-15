@@ -420,4 +420,24 @@ describe('cyclerpa: one sacrifice per foe, and a sacrifice counter must survive 
     layer.policy(s, 3, trace)!
     expect(trace[0]?.tags).toEqual(['team', 'sacrifice'])
   })
+
+  it('Drake: with no counter surviving its own move, the sacrifice still fires for the best-scored one', () => {
+    const s = buildPosition(attackFight('TRAINER_DRAKE', DRAKE_ATTACK, DRAKE_ITEMS), {
+      ourLead: 5, ourHp: { 0: 0, 1: 0, 2: 0, 5: 50 }, foeActiveSlot: 5, foeHp: { 0: 0, 5: 282 }, megaFoe: true,
+    })
+    const layer = makeLayer(DRAKE_ATTACK)
+    const { choice, trace } = callPolicy(layer, s, 2)
+    expect(fired(trace)).toBe(true)
+    expect(choice).toBeDefined()
+
+    const genes = decodeGenome(DRAKE_ATTACK).genes
+    const mrMime = scoreBench(s, 3, ['MOVE_DRAGON_ASCENT'], genes.switchInSafety)!
+    expect(mrMime.incomingFraction).toBeGreaterThanOrEqual(1)
+    expect(mrMime.outspeeds).toBe(false)
+
+    patchMon(s.state, 0, 5, { hp: 0 })
+    patchMon(s.state, 1, 5, { hp: 254 })
+    const sent = layer.replacement(s.state, 0)
+    expect(sent).toBe(3)
+  })
 })

@@ -1231,6 +1231,7 @@ function ruleSacrifice(
 
   const predictedMoveIds = view.predictedMoveId ? [view.predictedMoveId] : []
   const goodUnsafeCounters: BenchScore[] = []
+  const ownFailedCounters: BenchScore[] = []
 
   for (const slot of livingBenchSlots(session)) {
     const score = scoreBench(session, slot, predictedMoveIds, genes.switchInSafety)
@@ -1243,16 +1244,17 @@ function ruleSacrifice(
         // A good counter can enter safely: sacrifice does not fire (counter handles it).
         return null
       }
-      // The free entry faces the move the AI picks against the counter, not the active mon's predicted move.
+      // Prefer counters that survive or outspeed the move the AI would use on them; fall back to the others when none does.
       const own = scoreBench(session, slot, predictedAgainstCandidate(session, session.state, slot), genes.switchInSafety)
-      if (!own || (own.incomingFraction >= 1 && !own.outspeeds)) continue
-      goodUnsafeCounters.push(score)
+      if (!own || (own.incomingFraction >= 1 && !own.outspeeds)) ownFailedCounters.push(score)
+      else goodUnsafeCounters.push(score)
     }
   }
 
-  if (goodUnsafeCounters.length === 0) return null
+  const counters = goodUnsafeCounters.length > 0 ? goodUnsafeCounters : ownFailedCounters
+  if (counters.length === 0) return null
 
-  const designatedCounter = pickBestBench(goodUnsafeCounters)!
+  const designatedCounter = pickBestBench(counters)!
   const pool = livingBenchSlots(session).filter((slot) => slot !== designatedCounter.slot)
 
   // Fodder ability exception: a pool slot whose ability or innate shows a gain
