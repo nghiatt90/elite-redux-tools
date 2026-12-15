@@ -43,3 +43,6 @@ uv.lock.bak
 !/web/src/data/
 .playwright-mcp/
 dist-solver/
+
+# Memories
+.memsearch/
