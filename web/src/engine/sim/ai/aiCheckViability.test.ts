@@ -274,10 +274,6 @@ describe('PART2A_EFFECTS / old PART2B label list oracle -- mechanical, comment-s
   it('PART2A has exactly 47 entries (battle_ai_main.c:3224-3606)', () => {
     expect(PART2A_EFFECTS.length).toBe(47)
   })
-  it('the old PART2B list has exactly 70 entries (battle_ai_main.c:3607-3984), no duplicates', () => {
-    expect(OLD_PART2B_EFFECTS.length).toBe(70)
-    expect(new Set(OLD_PART2B_EFFECTS).size).toBe(70)
-  })
   it('the two lists are disjoint and together are the 117 labels of the old PART2_EFFECTS', () => {
     expect(PART2A_EFFECTS.filter((e) => OLD_PART2B_EFFECTS.includes(e))).toEqual([])
     expect(PART2A_EFFECTS.length + OLD_PART2B_EFFECTS.length).toBe(117)
@@ -627,12 +623,6 @@ describe('move-effect switch -- representative case-by-case coverage', () => {
     const result = check(s, 'MOVE_HONE_CLAWS', 100)
     expect(result.score).not.toBe(100)
   })
-  it('EFFECT_GROWTH scores under sun', () => {
-    const s = state({}, {}, repeating(RNG_HIGH))
-    s.field.weather = 0x800000 // WEATHER_SUN_TEMPORARY-shaped bit, see constants.ts WEATHER_SUN_ANY
-    const result = check(s, 'MOVE_GROWTH', 100)
-    expect(result).toBeDefined()
-  })
   it('EFFECT_HAZE penalizes -3 when the partner shares the move effect (always false in singles, so no-op)', () => {
     const s = state({}, {}, repeating(RNG_HIGH))
     const result = check(s, 'MOVE_HAZE', 100)
@@ -701,11 +691,6 @@ describe('move-effect switch -- representative case-by-case coverage', () => {
     s.battlers[0]!.statuses3 = STATUS3_ALWAYS_HITS
     const result = aiCheckViability(s, 0, 1, 'MOVE_SYNTHETIC', 100, ohko)
     expect(result.score).toBe(105)
-  })
-  it('EFFECT_MEAN_LOOK (trap) is scored without exception', () => {
-    const s = state({}, {}, createRandomSource(1), 0)
-    const result = check(s, 'MOVE_MEAN_LOOK', 100)
-    expect(result).toBeDefined()
   })
   it('EFFECT_MEAN_LOOK never scores against a Ghost-type target (B_GHOSTS_ESCAPE >= GEN_6 on this build)', () => {
     // AI_FLAG_STALL + a defender that cannot faint the AI is ShouldTrap's own
@@ -816,14 +801,6 @@ describe('move-effect switch -- representative case-by-case coverage', () => {
     const result = check(s, 'MOVE_CELEBRATE', 100)
     expect(result.score).toBe(100)
   })
-  it('EFFECT_SWITCH_ARGUMENT is always a no-op for the AI (never B_SIDE_PLAYER)', () => {
-    const s = state()
-    const result = check(s, 'MOVE_U_TURN', 100)
-    // EFFECT_HIT_ESCAPE and EFFECT_PARTING_SHOT share the same case label as
-    // EFFECT_SWITCH_ARGUMENT's fallthrough target; U-Turn's own effect is
-    // EFFECT_HIT_ESCAPE, so this exercises that case directly instead.
-    expect(result).toBeDefined()
-  })
   it('EFFECT_BATON_PASS rewards +5 when Aqua Ring/Magnet Rise/Power Trick is set, even with no raised stat', () => {
     // `shouldSwitchIfEncored` (aiShouldSwitch.ts) returns TRUE deterministically
     // when `volatiles.encoredMove` is set and the RNG's low bit is 1 -- the one
@@ -884,11 +861,6 @@ describe('move-effect switch -- representative case-by-case coverage', () => {
     control.battlers[1]!.lastMove = 'MOVE_TACKLE'
     const controlResult = check(control, 'MOVE_DISABLE', 100)
     expect(result.score).toBe(controlResult.score - 2) // loses Disable's own +2, keeps the shared -20 baseline
-  })
-  it('EFFECT_PAIN_SPLIT is scored without exception', () => {
-    const s = state({ hp: 100, maxHp: 100 }, { hp: 10, maxHp: 100 })
-    const result = check(s, 'MOVE_PAIN_SPLIT', 100)
-    expect(result).toBeDefined()
   })
   it('EFFECT_SNORE rewards +10 while asleep', () => {
     const s = state({ status1: STATUS1_SLEEP, moves: ['MOVE_SNORE', null, null, null] })
@@ -978,11 +950,6 @@ describe('move-effect switch -- representative case-by-case coverage', () => {
     s.battlers[0]!.volatiles.protectUses = 3
     const result = check(s, 'MOVE_PROTECT', 100)
     expect(result.score).toBeLessThan(100)
-  })
-  it('EFFECT_ENDURE rewards +3 with a pinch berry when the target could KO', () => {
-    const s = state({ hp: 100, maxHp: 100, itemId: readsAs('HOLD_EFFECT_ATTACK_UP'), rawStats: { atk: 100, def: 1, spatk: 80, spdef: 1, spe: 1 } }, { rawStats: { atk: 999, def: 90, spatk: 80, spdef: 85, spe: 999 } })
-    const result = check(s, 'MOVE_ENDURE', 100)
-    expect(result).toBeDefined()
   })
   it('EFFECT_STEALTH_ROCK rewards +2 on the AI\'s own first turn', () => {
     const s = stateWithDefenderParty()

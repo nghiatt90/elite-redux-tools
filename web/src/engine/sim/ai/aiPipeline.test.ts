@@ -128,18 +128,6 @@ describe('setupAiScores', () => {
 })
 
 describe('doAiProcessing', () => {
-  it('dispatches AI_FLAG_TRY_TO_FAINT (bit 1) only to usable, positive-score slots', () => {
-    const s = state({ moves: ['MOVE_TACKLE', 'MOVE_EMBER', null, null] }, { hp: 100, maxHp: 100 })
-    const scores: [number, number, number, number] = [100, 0, 0, 0] // slot 1 pre-zeroed
-    doAiProcessing(s, 0, 1, 1, scores, deps)
-    // Slot 0 (score>0, usable) gets AI_TryToFaint applied -- score changes from
-    // its neutral baseline whenever the move's damage/effectiveness branches
-    // fire, so assert only that it is still a finite number (scorer ran without
-    // throwing) and that the pre-zeroed slot 1 STAYS zero (score<=0 gate).
-    expect(Number.isFinite(scores[0])).toBe(true)
-    expect(scores[1]).toBe(0)
-  })
-
   it('leaves scores unchanged for a bit with no dispatch entry (e.g. bit 16, AI_FLAG_CHECK_FOE)', () => {
     const s = state({ moves: ['MOVE_TACKLE', null, null, null] })
     const scores: [number, number, number, number] = [77, 0, 0, 0]

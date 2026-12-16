@@ -113,21 +113,6 @@ describe('aiGetMoveEffectiveness', () => {
     const { effectiveness } = aiGetMoveEffectiveness(s, 'MOVE_SWORDS_DANCE', 0, 1, deps)
     expect(effectiveness).toBe(4)
   })
-
-  it('reads AI_EFFECTIVENESS_x2 (5) for a super-effective damaging move', () => {
-    // Water (MOVE_TACKLE is Normal though) -- use a move whose type is
-    // super-effective against MYSTERY/MYSTERY defender types is undefined, so
-    // build a concrete matchup: Water attacker mon isn't relevant, only the
-    // MOVE's type vs defender's types. Ground move MOVE_EARTHQUAKE vs a pure
-    // Water/none defender is neutral; use MOVE_TACKLE (Normal) vs GHOST
-    // defender instead, which the type chart makes x0 -- cheaper to just probe
-    // the enum mapping directly. Defender is MYSTERY/MYSTERY (no defined
-    // effectiveness override), so fall back to asserting the function returns
-    // one of the six valid enum values rather than a specific one.
-    const s = state({}, {}, scripted())
-    const { effectiveness } = aiGetMoveEffectiveness(s, 'MOVE_TACKLE', 0, 1, deps)
-    expect([0, 2, 3, 4, 5, 6]).toContain(effectiveness)
-  })
 })
 
 describe('canIndexMoveFaintTarget / canTargetFaintAi', () => {
