@@ -7,6 +7,7 @@ import { changeBattlerForm, getMegaEvolutionSpecies } from '../formChange'
 import { skipsRechargeTurn } from '../moveEffects'
 import { createRandomSource } from '../rng'
 import type { BattleState, SimPartyMon } from '../state'
+import { battlerHasSimAbility } from '../statBuffs'
 import { TWO_TURN_EFFECTS, skipsChargeTurn } from '../turn'
 import { TOTAL_SPEED_FULL, getBattlerTotalSpeedStat } from '../turnOrder'
 import { buildPlayerParty, type PlayerMonSpec } from './buildParty'
@@ -17,7 +18,14 @@ import { stateWithReserve } from './rolePolicy'
 import { aiDamageDepsFor, createSession, turnOrderFor, type BattleSession } from './session'
 
 export interface MoveFoeMatchup { minPct: number; maxPct: number }
-export interface FoeMatchupEntry { outspeeds: boolean; moves: Record<string, MoveFoeMatchup> }
+export interface FoeMatchupEntry {
+  outspeeds: boolean
+  moves: Record<string, MoveFoeMatchup>
+  /** True when the foe's best minimum roll knocks out our battler 0 in one hit
+   * (ignoring Focus Sash / Sturdy at full HP). Optional so hand-built entries
+   * without the measurement score exactly as before. */
+  foeOhkosUs?: boolean
+}
 
 export interface FightContext {
   trainerId: string
@@ -38,7 +46,8 @@ export const EMPTY_MODIFIER: TableModifier = {
 
 /**
  * One-foe table score:
- * `10 * (2HKO'd) + 4 * (OHKO'd) + min(bestMaxPct, 100) / 100 + 2 * (outspeed-and-OHKO'd)`.
+ * `10 * (2HKO'd) + 4 * (OHKO'd) + min(bestMaxPct, 100) / 100
+ *  + 2 * (outspeed-and-OHKO'd) - 3 * (foe OHKOs us)`.
  */
 export function oneFoeTableScore(
   foe: FoeMatchupEntry,
@@ -56,7 +65,8 @@ export function oneFoeTableScore(
   const twoHko = bestMinPct >= 50 ? 1 : 0
   const ohko = bestMinPct >= 100 ? 1 : 0
   const outspeedOhko = foe.outspeeds && bestMinPct >= 100 ? 1 : 0
-  return 10 * twoHko + 4 * ohko + Math.min(bestMaxPct, 100) / 100 + 2 * outspeedOhko
+  const foeOhkoPenalty = foe.foeOhkosUs === true ? 3 : 0
+  return 10 * twoHko + 4 * ohko + Math.min(bestMaxPct, 100) / 100 + 2 * outspeedOhko - foeOhkoPenalty
 }
 
 /** Table score of a move set against one fight (sum of one-foe scores). */
@@ -260,7 +270,32 @@ export function scoreFoeWithState(
     moves[moveId] = { minPct: (minRoll / foeMaxHp) * 100 * factor, maxPct: (maxRoll / foeMaxHp) * 100 * factor }
   }
 
-  return { outspeeds, moves }
+  const foeBattler = state.battlers[1]
+  const ourBattler = state.battlers[0]
+  let foeOhkosUs = false
+  if (foeBattler && ourBattler) {
+    let bestFoeMin = 0
+    for (const moveId of foeBattler.mon.moves) {
+      if (!moveId) continue
+      const res = aiDamageRolls(state, moveId, 1, 0, deps)
+      if (!res) continue
+      const rolls = res.totalRolls ?? res.rolls
+      if (rolls.length === 0) continue
+      let minRoll = rolls[0]!
+      for (let i = 1; i < rolls.length; i++) {
+        if (rolls[i]! < minRoll) minRoll = rolls[i]!
+      }
+      if (minRoll > bestFoeMin) bestFoeMin = minRoll
+    }
+    const ourHp = ourBattler.mon.hp
+    const atFullHp = ourHp >= ourBattler.mon.maxHp
+    const survivesOneHitFromFull = atFullHp &&
+      (ourBattler.mon.itemId === 'ITEM_FOCUS_SASH' ||
+        battlerHasSimAbility(state, ourBattler, 'ABILITY_STURDY', false, 1, false, deps.dataContext))
+    foeOhkosUs = bestFoeMin >= ourHp && !survivesOneHitFromFull
+  }
+
+  return { outspeeds, moves, foeOhkosUs }
 }
 
 export function buildFoeWithOptionalMega(
