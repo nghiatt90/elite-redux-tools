@@ -447,9 +447,10 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
       ...DEFAULT_TEAM_GENES,
       purposeFlags: onlyPurpose('doubleSwitch'),
     }
-    // At 126 HP the worst roll doubled reaches their HP: the gate is false even
-    // though Snorlax is slower than their Machamp.
-    expect(planDoubleSwitch(s, view, genes)).toBeNull()
+    // At 126 HP the worst roll doubled reaches their HP; Snorlax needs two hits
+    // and is slower while Machamp also needs two, so it loses the race and the
+    // gate opens.
+    expect(planDoubleSwitch(s, view, genes)).not.toBeNull()
 
     // Control: one more HP takes the two-hit KO off the table and the plan
     // appears; only the gate input differs, and the bench is still a counter.
@@ -461,7 +462,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     expect(isGoodCounter(s, 1, bench!, s.state.battlers[1]!.mon.hp, controlView.predictedAction)).toBe(true)
     expect(planDoubleSwitch(s, controlView, genes)).not.toBeNull()
 
-    // Back to the gate-false fixture for the trace assertion.
+    // Back to the gate-open fixture for the trace assertion.
     patchMon(s.state, 1, 0, { hp: 2 * snorlaxLowest })
     const layer = createTeamLayer({
       roles: ['attacker', 'attacker', 'attacker'],
@@ -470,8 +471,8 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     beginTurn(s)
     const trace: PolicyTraceEntry[] = []
     const choice = layer.policy(s, 1, trace)
-    expect(trace.some((t) => t.tags.includes('doubleSwitch'))).toBe(false)
-    expect(choice?.switchTo).toBeUndefined()
+    expect(trace.some((t) => t.tags.includes('doubleSwitch'))).toBe(true)
+    expect(choice?.switchTo).toBe(1)
   })
 
   it('case B: does not fire when the active outspeeds with heavy damage but cannot KO in two', () => {
@@ -712,7 +713,7 @@ describe('cycle s20k - team layer doubleSwitch purpose', () => {
     const { rng: _r1, ...stateBefore } = s1.state
     const snapshotBefore = structuredClone(stateBefore)
 
-    expect(planDoubleSwitch(s1, view, genes)).toBeNull()
+    expect(planDoubleSwitch(s1, view, genes)).not.toBeNull()
 
     const { rng: _r2, ...stateAfter } = s1.state
     expect(stateAfter).toEqual(snapshotBefore)

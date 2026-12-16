@@ -122,8 +122,9 @@ describe('cycle s20cc - counter: the active mon decides over every move', () => 
     const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { switchInSafety: 50 } })
     const trace: PolicyTraceEntry[] = []
     const choice = layer.policy(s, 1, trace)
-    expect(trace[0]!.tags).not.toEqual(['team', 'counter'])
-    expect(choice!.action.action).toBe('USE_MOVE')
+    expect(trace[0]!.tags).toEqual(['team', 'counter'])
+    expect(choice!.action.action).toBe('SWITCH')
+    expect(choice!.switchTo).toBe(1)
   })
 
   it('one point above the Extreme Speed mean window, the same fixture fires the counter', () => {
@@ -219,8 +220,9 @@ describe('cycle s20cc - counter: a higher-mean move makes the active mon a threa
     const layer = createTeamLayer({ roles: ['attacker', 'attacker'], genes: { switchInSafety: 50 } })
     const trace: PolicyTraceEntry[] = []
     const choice = layer.policy(s, 1, trace)
-    expect(trace[0]!.tags).not.toEqual(['team', 'counter'])
-    expect(choice!.action.action).toBe('USE_MOVE')
+    expect(trace[0]!.tags).toEqual(['team', 'counter'])
+    expect(choice!.action.action).toBe('SWITCH')
+    expect(choice!.switchTo).toBe(1)
   })
 
   it('with only Seismic Toss the active mon does neither, so the counter fires', () => {

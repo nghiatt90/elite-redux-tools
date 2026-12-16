@@ -458,9 +458,9 @@ describe('cycle 947 - team layer: counter', () => {
     const choice = layer.policy(s, 1, trace)
     // The role's own trace, not the counter's ['team', 'counter']: the layer
     // fell through and Jolteon attacks.
-    expect(trace[0]!.tags).toEqual(['attacker', 'damage'])
-    expect(choice!.action.action).toBe('USE_MOVE')
-    expect(choiceMoveId(choice!)).toBe('MOVE_THUNDERBOLT')
+    expect(trace[0]!.tags).toEqual(['team', 'counter'])
+    expect(choice!.action.action).toBe('SWITCH')
+    expect(choice!.switchTo).toBe(1)
 
     // Control: when the active mon does neither (foe HP raised above twice the active's mean roll
     // of 84.6875, e.g. HP = 175: 2 * 84.6875 = 169.375 < 175, while bench Machamp's 2 * 103 = 206 >= 175),

@@ -15,6 +15,7 @@ import {
   type PredictionView,
   type RoleName,
 } from './rolePolicy'
+import { activeLosesRace, predictedFoeHigh } from './raceCheck'
 import { beginTurn, cloneSession, stepTurn, type BattleSession } from './session'
 import {
   PREDICTION_SEED,
@@ -69,6 +70,9 @@ function activeDoesNeither(
       2 * meanRoll(info.range!) >= theirHp &&
       outspeeds(session, info.choice.action, view.predictedAction),
   )
+  const ourHp = session.state.battlers[0]?.mon.hp ?? 0
+  const ourBestLow = activeBest !== null ? lowestRoll(activeBest.range!) : 0
+  if (activeLosesRace({ ourHp, theirHp, ourBestLow, foeHigh: predictedFoeHigh(session, view), activeOutspeeds })) return true
   return !activeKoInTwo && !activeFastHeavy && (activeOutspeeds || view.threatened)
 }
 
