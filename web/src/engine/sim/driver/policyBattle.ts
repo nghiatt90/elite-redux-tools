@@ -1,13 +1,15 @@
-// A singles battle loop driven by a caller-supplied POLICY instead of the
-// expectimax/legalChoices machinery. The solver-v2 role policies plug in here:
-// `policy(session, turn, trace)` observes the position (and appends its own
-// trace entries) and returns a `PlayerChoice`, or null to do nothing.
+// A singles/doubles battle loop driven by a caller-supplied POLICY instead of
+// the expectimax/legalChoices machinery. The solver-v2 role policies plug in
+// here: `policy(session, turn, trace)` observes the position (and appends its
+// own trace entries) and returns a `PlayerChoice`, or null to do nothing. In a
+// double battle (`battlersCount === 4`) the caller supplies `doublePolicy`,
+// which returns joint choices for battlers 0 and 2.
 //
-// Mirrors `playExpectimaxBattle` (expectimax.ts:1492-1550): same session
+// Mirrors `playExpectimaxBattle` (expectimax.ts:1706-1749): same session
 // options, same `beginTurn` -> choice -> `stepTurn` order. Two things are
 // re-implemented rather than imported because expectimax.ts keeps them
-// module-private: the two-line `applyChoice` write (expectimax.ts:1097) and the
-// `maxTurns` default (200 here versus expectimax's untouched 60).
+// module-private: the two-line `applyChoice` write (expectimax.ts:1201-1204)
+// and the `maxTurns` default (200 here versus expectimax's untouched 60).
 
 import type { BattleFormat } from './battleFormat'
 import { createHeuristicPlayerReplacement } from './expectimax'
@@ -41,6 +43,13 @@ export interface PolicyBattleOptions {
   /** Chooses the player's action for this turn. `trace` is the array returned
    * on the result; entries the policy pushes are preserved in order. */
   policy: (session: BattleSession, turn: number, trace: PolicyTraceEntry[]) => PlayerChoice | null
+  /** Joint choices for the two player battlers in a double battle
+   * (`battlersCount === 4`): battler 0 and battler 2. Ignored in singles. */
+  doublePolicy?: (
+    session: BattleSession,
+    turn: number,
+    trace: PolicyTraceEntry[],
+  ) => { 0: PlayerChoice | null; 2: PlayerChoice | null }
   /** Which party slot the player sends in after a faint; defaults to the game's
    * own "most suitable mon" heuristic (expectimax.ts:1417-1431). The team layer
    * supplies its matchup-scored replacement here. */
@@ -64,9 +73,8 @@ export interface PolicyBattleResult {
   session: BattleSession
 }
 
-/** Plays one singles battle with `options.policy` controlling the player side.
- * Doubles are not supported by this loop (the solver-v2 policies are singles
- * only for now). */
+/** Plays one battle with `options.policy` (singles) or `options.doublePolicy`
+ * (doubles, battlers 0 and 2) controlling the player side. */
 export function playPolicyBattle(options: PolicyBattleOptions): PolicyBattleResult {
   const maxTurns = options.maxTurns ?? 200
   const session = createSession({
@@ -84,7 +92,8 @@ export function playPolicyBattle(options: PolicyBattleOptions): PolicyBattleResu
     startFieldEffects: options.startFieldEffects,
     partyCarried: options.partyCarried,
   })
-  if (session.state.battlersCount !== 2) {
+  const doublePolicy = session.state.battlersCount === 4 ? options.doublePolicy : undefined
+  if (session.state.battlersCount !== 2 && !doublePolicy) {
     throw new Error(
       `playPolicyBattle: doubles are not supported (the session has ${session.state.battlersCount} battlers)`,
     )
@@ -95,14 +104,25 @@ export function playPolicyBattle(options: PolicyBattleOptions): PolicyBattleResu
   while (!session.state.battleOutcome && turns < maxTurns) {
     turns++
     beginTurn(session)
-    const choice = options.policy(session, turns, trace)
-    // `applyChoice` (expectimax.ts:1097): the party slot a SWITCH -- or a pivot
-    // move carrying `switchTo` -- switches into. performSwitchAction reads it
-    // (turn.ts:1864).
-    const battler = session.state.battlers[0]
-    if (battler) battler.monToSwitchIntoId = choice?.switchTo ?? PARTY_SIZE
-    const step = stepTurn(session, choice ? choice.action : null)
-    options.onTurn?.(turns, choice, step)
+    if (doublePolicy) {
+      const joint = doublePolicy(session, turns, trace)
+      // Same write as `applyChoice` (expectimax.ts:1201-1204) for battlers 0 and 2.
+      for (const id of [0, 2] as const) {
+        const battler = session.state.battlers[id]
+        if (battler) battler.monToSwitchIntoId = joint[id]?.switchTo ?? PARTY_SIZE
+      }
+      const step = stepTurn(session, joint[0]?.action ?? null, undefined, { 2: joint[2]?.action ?? null })
+      options.onTurn?.(turns, joint[0], step)
+    } else {
+      const choice = options.policy(session, turns, trace)
+      // `applyChoice` (expectimax.ts:1201-1204): the party slot a SWITCH -- or a
+      // pivot move carrying `switchTo` -- switches into. performSwitchAction
+      // reads it (turn.ts:1864).
+      const battler = session.state.battlers[0]
+      if (battler) battler.monToSwitchIntoId = choice?.switchTo ?? PARTY_SIZE
+      const step = stepTurn(session, choice ? choice.action : null)
+      options.onTurn?.(turns, choice, step)
+    }
   }
 
   const outcome = session.state.battleOutcome ?? 'MAX_TURNS'
