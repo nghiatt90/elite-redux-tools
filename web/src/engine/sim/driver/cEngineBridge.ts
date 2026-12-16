@@ -26,6 +26,7 @@ import type { BattleState, BattlerState } from '../state'
 import { DEFAULT_EXPECTIMAX, chooseExpectimaxAction, createHeuristicPlayerReplacement, type ExpectimaxOptions, type PlayerChoice } from './expectimax'
 import type { SimDataBundle } from './loadSimData'
 import type { PolicyTraceEntry } from './policyBattle'
+import { createPlaybookPolicy, type Playbook } from './playbook'
 import { buildFightSetup, type PolicyComparisonFight, type PolicyFightSetup } from './policyComparison'
 import { decodeGenome, type Genome } from './roleGa'
 import { beginTurn, cloneSession, createSession, type BattleSession } from './session'
@@ -35,7 +36,7 @@ import { turnDamagePredictions, type DamagePred, type TurnDamagePreds } from './
 export { turnDamagePredictions }
 export type { DamagePred }
 
-export type CBridgeConfig = 'ga' | 'role' | 'expectimax'
+export type CBridgeConfig = 'ga' | 'role' | 'expectimax' | 'playbook'
 
 const RESOURCE_FLAG_FLASH_FIRE = 0x1
 
@@ -276,6 +277,8 @@ export function createCBridgeGame(options: {
   config: CBridgeConfig
   /** Required for 'ga'. */
   genome?: Genome
+  /** Required for 'playbook'. */
+  playbook?: Playbook
   seed: number
   baseSpecies?: BaseSpeciesLookup
 }): CBridgeGame {
@@ -283,6 +286,7 @@ export function createCBridgeGame(options: {
   const setup = buildFightSetup(data, fight)
   const baseSpecies = options.baseSpecies ?? baseSpeciesLookup(data)
   if (config === 'ga' && !options.genome) throw new Error('createCBridgeGame: config ga needs a genome')
+  if (config === 'playbook' && !options.playbook) throw new Error('createCBridgeGame: config playbook needs a playbook')
   const decoded = config === 'ga' ? decodeGenome(options.genome!) : null
   const overrides = bridgeOverridesFromEnv(process.env)
   const lead = overrides.lead ?? (decoded ? decoded.leadIndex : setup.leadIndex)
@@ -300,8 +304,9 @@ export function createCBridgeGame(options: {
     return c
   }
 
+  const playbookPolicy = config === 'playbook' ? createPlaybookPolicy(options.playbook!, fight.trainer) : null
   const layer =
-    config === 'expectimax'
+    config === 'expectimax' || config === 'playbook'
       ? null
       : createTeamLayer({
           roles: decoded ? decoded.roles : setup.roles,
@@ -314,7 +319,12 @@ export function createCBridgeGame(options: {
     overrides.expectimax.preserveSlot,
     overrides.expectimax.preserveWeight,
   )
-  const replacementFn = layer ? layer.replacement : heuristic
+  const replacementFn = layer ? layer.replacement : playbookPolicy ? playbookPolicy.replacement : heuristic
+  const policyFn: (session: BattleSession, turnNo: number, trace: PolicyTraceEntry[]) => PlayerChoice | null = layer
+    ? layer.policy
+    : playbookPolicy
+      ? playbookPolicy.policy
+      : (session, turnNo) => chooseExpectimaxAction(session, overrides.expectimax, (seed * 31 + turnNo) >>> 0)
 
   let live: BattleSession | null = null
   let owner: BattlerState | null = null
@@ -339,9 +349,7 @@ export function createCBridgeGame(options: {
     // never consumes the RNG the policy is about to draw from.
     const pred = turnDamagePredictions(session)
     const t0 = trace.length
-    let choice: PlayerChoice | null
-    if (layer) choice = layer.policy(session, turnNo, trace)
-    else choice = chooseExpectimaxAction(session, overrides.expectimax, (seed * 31 + turnNo) >>> 0)
+    const choice = policyFn(session, turnNo, trace)
     const traceText = trace
       .slice(t0)
       .map((x) => x.choice)

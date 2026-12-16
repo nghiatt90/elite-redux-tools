@@ -8,7 +8,7 @@
 //   node web/dist-solver/cEngineBridgeServer.mjs
 //
 // Requests:
-//   {"type":"start","fight":0,"config":"ga"|"role"|"expectimax","seed":N}
+//   {"type":"start","fight":0,"config":"ga"|"role"|"expectimax"|"playbook","seed":N}
 //       -> {"lead":L,"cOrder":[...],"team":[species in C order],"level":CAP,"expectimax":{effective options}|null}
 //          ("level" is the fight's level cap; options only for config "expectimax")
 //   {"type":"turn","turn":T,"tenure":K,"snap":{...}}
@@ -40,6 +40,7 @@ import {
   type UnmappedField,
 } from './cEngineBridge'
 import { loadSimData } from './loadSimData'
+import { validatePlaybook, type Playbook } from './playbook'
 import { buildFightSetup, fightKey, type PolicyComparisonFixture } from './policyComparison'
 import type { Genome } from './roleGa'
 import { createSession } from './session'
@@ -54,6 +55,18 @@ const GENOME_DIR = process.env.GA_GENOME_DIR ?? resolve(root, 'docs/battle-sim/g
 let game: CBridgeGame | null = null
 let fightIndex = 0
 let seen = new Map<string, UnmappedField>()
+let cachedPlaybook: Playbook | null = null
+
+function playbookFromEnv(): Playbook {
+  const raw = process.env.CBRIDGE_PLAYBOOK
+  if (raw === undefined || raw === '') {
+    throw new Error('CBRIDGE_PLAYBOOK must name a playbook JSON for config playbook')
+  }
+  if (!cachedPlaybook) {
+    cachedPlaybook = validatePlaybook(JSON.parse(readFileSync(resolve(root, raw), 'utf8')) as unknown)
+  }
+  return cachedPlaybook
+}
 
 function newUnmapped(snap: CSnapshot): UnmappedField[] {
   const fresh: UnmappedField[] = []
@@ -76,7 +89,8 @@ function handle(q: Record<string, unknown>): unknown {
         config === 'ga'
           ? (JSON.parse(readFileSync(resolve(GENOME_DIR, `${fightKey(fight)}-seed1.json`), 'utf8')) as { best: { genome: Genome } }).best.genome
           : undefined
-      game = createCBridgeGame({ data, fight, config, genome, seed: Number(q.seed) >>> 0, baseSpecies })
+      const playbook = config === 'playbook' ? playbookFromEnv() : undefined
+      game = createCBridgeGame({ data, fight, config, genome, playbook, seed: Number(q.seed) >>> 0, baseSpecies })
       seen = new Map()
       return {
         lead: game.lead,
