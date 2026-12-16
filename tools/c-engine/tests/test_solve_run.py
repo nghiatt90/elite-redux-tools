@@ -497,3 +497,34 @@ def test_playbook_stage_skipped_when_score_exists(tmp_path, monkeypatch, capsys)
     assert runner.calls == []
     out = capsys.readouterr().out
     assert "skip playbook (exists)" in out
+
+
+def test_fixture_stage_forwards_include_deferred(tmp_path, monkeypatch):
+    dist = tmp_path / "dist"
+    _dummy(dist, ["runFixtureCli.mjs"])
+    work = tmp_path / "work"
+    work.mkdir()
+    runner = FakeRunner()
+    _use_runner(monkeypatch, runner)
+    solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                    "--dist", str(dist), "--stages", "fixture",
+                    "--include-deferred"])
+
+    fixture_calls = [c for c in runner.calls if c["script"] == "runFixtureCli.mjs"]
+    assert len(fixture_calls) == 1
+    assert "--include-deferred" in fixture_calls[0]["cmd"]
+
+
+def test_fixture_stage_omits_include_deferred_by_default(tmp_path, monkeypatch):
+    dist = tmp_path / "dist"
+    _dummy(dist, ["runFixtureCli.mjs"])
+    work = tmp_path / "work"
+    work.mkdir()
+    runner = FakeRunner()
+    _use_runner(monkeypatch, runner)
+    solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                    "--dist", str(dist), "--stages", "fixture"])
+
+    fixture_calls = [c for c in runner.calls if c["script"] == "runFixtureCli.mjs"]
+    assert len(fixture_calls) == 1
+    assert "--include-deferred" not in fixture_calls[0]["cmd"]

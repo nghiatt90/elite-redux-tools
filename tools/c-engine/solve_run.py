@@ -130,6 +130,8 @@ def _run_fixture(args, workdir):
     out_path = os.path.join(workdir, "fixture.json")
     log_path = os.path.join(workdir, "fixture.log")
     cmd = [args.node, cli, "--species", args.species, "--out", out_path]
+    if args.include_deferred:
+        cmd.append("--include-deferred")
     rc = _wait(run(cmd, log_path))
     if rc != 0:
         _fail_log(log_path)
@@ -382,6 +384,8 @@ def parse_args(argv=None):
     ap.add_argument("--procs", type=int, default=5)
     ap.add_argument("--stages", default="fixture,leads,sets,roles,pick,playbook")
     ap.add_argument("--node", default="node")
+    ap.add_argument("--include-deferred", action="store_true",
+                    help="forward --include-deferred to runFixtureCli")
     args = ap.parse_args(argv)
     if args.chunks < 1:
         ap.error("--chunks must be >= 1")
