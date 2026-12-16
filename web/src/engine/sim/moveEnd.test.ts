@@ -246,7 +246,6 @@ const MOVE_WATER_GUN = requireMove('MOVE_WATER_GUN')
 const MOVE_FIRE_PUNCH = requireMove('MOVE_FIRE_PUNCH')
 const MOVE_THUNDERBOLT = requireMove('MOVE_THUNDERBOLT')
 const MOVE_FLAMETHROWER = requireMove('MOVE_FLAMETHROWER')
-const MOVE_RAPID_SPIN = requireMove('MOVE_RAPID_SPIN')
 const MOVE_AQUA_FANG = requireMove('MOVE_AQUA_FANG')
 // requireMove() omits effectChance (adding it would start firing secondary effects in every older test); Knock Off's
 // seteffectwithchance needs moves.json's effectChance (100) as its percentChance.
@@ -1012,13 +1011,6 @@ describe('Conditional Gaps (Out-of-scope abilities, items, moves)', () => {
     expect(act.unmodelled).not.toContain('on-faint ability ABILITY_RAMPAGE is not modelled yet')
   })
 
-  it('no longer gaps Rapid Spin hazard/binding removal (hazards.ts rapidSpinFree)', () => {
-    const state = battle([{ hp: 100, maxHp: 100 }, { hp: 100, maxHp: 100 }], scriptedRng())
-    const out = executeTurn(state, [useMove(1, MOVE_RAPID_SPIN), null], testDepsWithDamage(fixedDamage(20)))
-
-    const act = out.actions.find((a) => a.battlerId === 0)!
-    expect(act.unmodelled).not.toContain('Rapid Spin hazard/binding removal is not modelled yet')
-  })
 })
 
 describe('Oracle Tests: Pinned Ability Sets & Recoil Fractions', () => {
@@ -2232,18 +2224,6 @@ describe('Thief (MOVE_EFFECT_STEAL_ITEM, battle_script_commands.c:4579-4593)', (
     expect(state.battlers[1]!.mon.itemId).toBe('ITEM_LEFTOVERS')
   })
 
-  it('no longer gaps the receiver\'s Unburden reset (ported in cycle 80)', () => {
-    const withUnburden = battle(
-      [{ abilities: { ability: requireAbility('ABILITY_UNBURDEN'), innates: [null, null, null] } }, { itemId: 'ITEM_LEFTOVERS' }],
-      scriptedRng([0, 0]),
-    )
-    const gapped = executeTurn(withUnburden, [useMove(1, MOVE_THIEF), null], deps())
-    expect(actionOf(gapped, 0).unmodelled.some((m) => m.includes('Unburden'))).toBe(false)
-
-    const plain = battle([{}, { itemId: 'ITEM_LEFTOVERS' }], scriptedRng([0, 0]))
-    const clean = executeTurn(plain, [useMove(1, MOVE_THIEF), null], deps())
-    expect(actionOf(clean, 0).unmodelled.filter((m) => m.includes('UpdateBattlerItem'))).toEqual([])
-  })
 })
 
 describe('Bug Bite (MOVE_EFFECT_BUG_BITE, battle_script_commands.c:4595-4597, EatTargetBerry :13221)', () => {

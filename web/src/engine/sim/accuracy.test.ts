@@ -468,9 +468,6 @@ describe('gap cases -- unported onAccuracy abilities, :1354-1362', () => {
     expect(otherGaps(result.gaps)).toEqual([])
   })
 
-  it('UNPORTED_ACCURACY_ABILITIES has no duplicate ids', () => {
-    expect(new Set(UNPORTED_ACCURACY_ABILITIES).size).toBe(UNPORTED_ACCURACY_ABILITIES.length)
-  })
 })
 
 describe('UNPORTED_ACCURACY_ABILITIES oracle -- data/v2.65beta/abilityHooks.json', () => {

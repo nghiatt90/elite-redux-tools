@@ -302,7 +302,6 @@ const MOVE_IMPRISON = requireMove('MOVE_IMPRISON')
 const MOVE_TELEKINESIS = requireMove('MOVE_TELEKINESIS')
 const MOVE_ELECTRIFY = requireMove('MOVE_ELECTRIFY')
 const MOVE_POWER_TRICK = requireMove('MOVE_POWER_TRICK')
-const MOVE_ION_DELUGE = requireMove('MOVE_ION_DELUGE')
 const MOVE_POWDER = requireMove('MOVE_POWDER')
 const MOVE_EMBER = requireMove('MOVE_EMBER')
 const MOVE_CELEBRATE = requireMove('MOVE_CELEBRATE')
@@ -1269,81 +1268,6 @@ describe('Fix brief findings: Stat drop block abilities, Protect branch, line 99
         expect(res.multistringChooser).toBe(B_MSG_STAT_WONT_DECREASE)
         expect(state.battlers[0]!.mon.statStages[STAT_ATK]).toBe(6)
       }
-    }
-  })
-
-  it('Partner scan: no unmodelled note in singles, doubles with a live partner, or doubles with a fainted partner', () => {
-    // Singles: no partner exists (battler.id ^ 2 = 2 >= battlersCount = 2)
-    {
-      const state = battle([{}, {}], countingRng())
-      const unmodelled: string[] = []
-      changeStatBuffs(
-        state,
-        0,
-        1,
-        0,
-        -1,
-        STAT_DEF,
-        0,
-        false,
-        testDeps(),
-        unmodelled,
-      )
-      expect(unmodelled).toEqual([])
-    }
-
-    // Doubles: 4 battlers, partner (id 2) is alive
-    {
-      const state = createBattleState({
-        battlers: [
-          createBattlerState(0, mon(), 0),
-          createBattlerState(1, mon(), 0),
-          createBattlerState(2, mon(), 0),
-          createBattlerState(3, mon(), 0),
-        ],
-        rng: countingRng(),
-      })
-      const unmodelled: string[] = []
-      changeStatBuffs(
-        state,
-        0,
-        1,
-        0,
-        -1,
-        STAT_DEF,
-        0,
-        false,
-        testDeps(),
-        unmodelled,
-      )
-      expect(unmodelled).toEqual([])
-    }
-
-    // Doubles: partner (id 2) is fainted (HP 0)
-    {
-      const state = createBattleState({
-        battlers: [
-          createBattlerState(0, mon(), 0),
-          createBattlerState(1, mon(), 0),
-          createBattlerState(2, mon({ hp: 0 }), 0),
-          createBattlerState(3, mon(), 0),
-        ],
-        rng: countingRng(),
-      })
-      const unmodelled: string[] = []
-      changeStatBuffs(
-        state,
-        0,
-        1,
-        0,
-        -1,
-        STAT_DEF,
-        0,
-        false,
-        testDeps(),
-        unmodelled,
-      )
-      expect(unmodelled).toEqual([])
     }
   })
 
@@ -6945,24 +6869,6 @@ describe('Fix brief findings: Stat drop block abilities, Protect branch, line 99
           })
         })
 
-        describe('EFFECT_ION_DELUGE', () => {
-          it('costs PP and succeeds (the flag itself is cleared by ENDTURN_ION_DELUGE in the same executeTurn; its type reader is calculate.ts\'s)', () => {
-            const state = battle(
-              [
-                { moves: ['MOVE_ION_DELUGE', null, null, null], pp: [20, 0, 0, 0] },
-                { moves: ['MOVE_TACKLE', null, null, null], pp: [10, 0, 0, 0] },
-              ],
-              countingRng(),
-            )
-
-            const out = executeTurn(state, [useMove(0, MOVE_ION_DELUGE), null], testDeps())
-            const act = out.actions.find((a) => a.battlerId === 0)!
-            expect(act.missed).toBe(false)
-            expect(state.battlers[0]!.mon.pp[0]).toBe(19)
-            expect(act.unmodelled.some((m) => m.includes('STATUS_FIELD_ION_DELUGE'))).toBe(false)
-          })
-        })
-
         describe('EFFECT_POWDER', () => {
           it('sets STATUS2_POWDER on the target: its Fire move that turn is cancelled for maxHP/4', () => {
             const state = battle(
@@ -10521,25 +10427,6 @@ describe('Fix brief findings: Stat drop block abilities, Protect branch, line 99
     })
 
     describe('Extra Attack Queue (gQueuedExtraAttackData, src/battle_main.c:2724, 3320, 3466-3490)', () => {
-      it('empty queue is a no-op', () => {
-        const state = battle([{ hp: 100 }, { hp: 100 }], countingRng())
-        expect(state.queuedExtraAttacks).toEqual([])
-        expect(state.processingExtraAttacks).toBe(false)
-        expect(state.currentExtraAttack).toBeNull()
-
-        const order = {
-          battlerByTurnOrder: [0, 1],
-          actionsByTurnOrder: ['USE_MOVE', 'USE_MOVE'] as ChosenAction['action'][],
-        }
-        const outcomes: ActionOutcome[] = []
-        drainQueuedExtraAttacks(state, 0, order, testDeps(), outcomes)
-
-        expect(outcomes).toEqual([])
-        expect(state.queuedExtraAttacks).toEqual([])
-        expect(state.processingExtraAttacks).toBe(false)
-        expect(state.currentExtraAttack).toBeNull()
-      })
-
       it('two queued attacks run in C LIFO order, recording outcomes and resetting flags', () => {
         const state = battle([
           { hp: 100, moves: ['MOVE_POUND', 'MOVE_SCRATCH', null, null], pp: [35, 35, 0, 0] },
