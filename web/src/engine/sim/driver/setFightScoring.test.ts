@@ -33,8 +33,10 @@ describe('pl1217v: set builder weighs each move by its hit chance', () => {
     }
     const fight = resolveFightContext(data, 'TRAINER_ROXANNE_1')
     const { party, session } = setupSpecFight(data, fight, spec, true)
-    const foe = session.state.sides[1].party[0]!
-    const state = buildFoeWithOptionalMega(data, session.state, party[0]!, foe, 0, EMPTY_MODIFIER)
+    // Foe 0 (Sandygast) sets sand on entry and has Sand Veil, which would scale
+    // both moves' accuracy; foe 1 (Lairon) leaves the field clear.
+    const foe = session.state.sides[1].party[1]!
+    const state = buildFoeWithOptionalMega(data, session.state, party[0]!, foe, 1, EMPTY_MODIFIER)
     const entry = scoreFoeWithState(data, state, fight.fightSpec.inverseBattle, [
       'MOVE_HYDRO_PUMP',
       'MOVE_SURF',
