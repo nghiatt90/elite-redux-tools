@@ -9,8 +9,8 @@ have the same trainer and kind in every candidate; otherwise the script exits
 2 with a message naming the first mismatch.
 
 For each selected fight, candidates are deduped by the fight JSON (first
-occurrence wins). If only one distinct candidate remains it is copied and
-recorded as evaluated false. Otherwise every distinct candidate k is run as
+occurrence wins). Every distinct candidate k (including when only one distinct
+candidate remains) is run as
 
     python3 -I tools/c-engine/cbridge_batch.py <i> <config> <games> <first> <procs>
 
@@ -164,32 +164,24 @@ def pick(fixtures, fights, games, first, procs, config, workdir, run_batch=defau
             distinct.append(k)
 
         scores = []
-        if len(distinct) == 1:
-            evaluated = False
-            cand_stats = [(0, 0) for _ in loaded]
-        else:
-            evaluated = True
-            rep_stats = {}
-            for k in distinct:
-                outdir = os.path.join(workdir, "f%d_c%d" % (i, k))
-                log_path = os.path.join(workdir, "f%d_c%d.log" % (i, k))
-                os.makedirs(outdir, exist_ok=True)
-                run_batch(i, config, games, first, procs, os.path.abspath(paths[k]), outdir, log_path)
-                records = _read_records(outdir, i, config)
-                w = sum(1 for r in records if r.get("result") == "win")
-                c = sum(1 for r in records if r.get("clean") is True)
-                scores.append({"candidate": k, "wins": w, "clean": c})
-                rep_stats[k] = (w, c)
-            cand_stats = [rep_stats[rep_of[k]] for k in range(len(loaded))]
+        evaluated = True
+        rep_stats = {}
+        for k in distinct:
+            outdir = os.path.join(workdir, "f%d_c%d" % (i, k))
+            log_path = os.path.join(workdir, "f%d_c%d.log" % (i, k))
+            os.makedirs(outdir, exist_ok=True)
+            run_batch(i, config, games, first, procs, os.path.abspath(paths[k]), outdir, log_path)
+            records = _read_records(outdir, i, config)
+            w = sum(1 for r in records if r.get("result") == "win")
+            c = sum(1 for r in records if r.get("clean") is True)
+            scores.append({"candidate": k, "wins": w, "clean": c})
+            rep_stats[k] = (w, c)
+        cand_stats = [rep_stats[rep_of[k]] for k in range(len(loaded))]
 
         if not is_league:
-            if len(distinct) == 1:
-                picked = distinct[0]
-                wins = 0
-            else:
-                best = min(scores, key=lambda s: (-s["wins"], -s["clean"], s["candidate"]))
-                picked = best["candidate"]
-                wins = best["wins"]
+            best = min(scores, key=lambda s: (-s["wins"], -s["clean"], s["candidate"]))
+            picked = best["candidate"]
+            wins = best["wins"]
             out["fights"][i] = copy.deepcopy(loaded[picked]["fights"][i])
             report.append({"fight": i, "trainer": trainer, "kind": kind, "evaluated": evaluated,
                            "picked": picked, "scores": scores})

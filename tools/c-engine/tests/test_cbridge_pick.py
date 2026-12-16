@@ -55,6 +55,7 @@ def test_fight_zero_copied_and_winning_candidate_picked(tmp_path):
     a = _write_fixture(tmp_path / "a.json", [common, _fight("TRAINER_PHOEBE", "attack", "a")], source="A")
     b = _write_fixture(tmp_path / "b.json", [common, _fight("TRAINER_PHOEBE", "attack", "b")], source="B")
     spec = {
+        (0, 0): [("win", True)] * 4 + [("loss", True)],
         (1, 0): [("win", True)] * 3 + [("loss", True)] * 2,
         (1, 1): [("win", True)] * 5,
     }
@@ -63,18 +64,19 @@ def test_fight_zero_copied_and_winning_candidate_picked(tmp_path):
 
     out, report = cbridge_pick.pick([a, b], None, 5, 1, 2, "role", workdir, run_batch=runner)
 
-    assert [c["fight"] for c in calls] == [1, 1]
+    assert [c["fight"] for c in calls] == [0, 1, 1]
     assert [(c["fixture_path"], os.path.basename(c["outdir"])) for c in calls] == [
+        (os.path.abspath(a), "f0_c0"),
         (os.path.abspath(a), "f1_c0"), (os.path.abspath(b), "f1_c1")]
     assert all(c["config"] == "role" and c["games"] == 5 and c["first"] == 1 and c["procs"] == 2 for c in calls)
 
     assert len(report) == 2
     r0, r1 = report
     assert r0["fight"] == 0 and r0["trainer"] == "TRAINER_SIDNEY" and r0["kind"] == "attack"
-    assert r0["evaluated"] is False
+    assert r0["evaluated"] is True
     assert r0["picked"] == 1
     assert r0["group"] == "league"
-    assert r0["scores"] == []
+    assert r0["scores"] == [{"candidate": 0, "wins": 4, "clean": 5}]
     assert r1["fight"] == 1 and r1["evaluated"] is True
     assert r1["picked"] == 1
     assert r1["group"] == "league"
@@ -205,12 +207,38 @@ def test_dedupe_keeps_first_occurrence_and_skips_duplicate_runs(tmp_path):
                                     str(tmp_path / "work"), run_batch=runner)
 
     assert [os.path.basename(c["outdir"]) for c in calls] == ["f0_c0", "f0_c1"]
+    assert report[0]["evaluated"] is True
     assert report[0]["picked"] == 0
     assert report[0]["scores"] == [
         {"candidate": 0, "wins": 2, "clean": 3},
         {"candidate": 1, "wins": 2, "clean": 3},
     ]
     assert out["fights"][0] == fights_a[0]
+
+
+def test_single_distinct_candidate_is_still_evaluated(tmp_path):
+    fights = [_fight("TRAINER_ROXANNE", "attack", "same")]
+    a = _write_fixture(tmp_path / "a.json", fights, source="A")
+    b = _write_fixture(tmp_path / "b.json", fights, source="B")
+    c = _write_fixture(tmp_path / "c.json", fights, source="C")
+    spec = {
+        (0, 0): [("win", True)] * 8 + [("loss", True)] * 2,
+    }
+    runner, calls = _fake_runner(spec)
+
+    out, report = cbridge_pick.pick([a, b, c], None, 10, 1, 2, "role",
+                                    str(tmp_path / "work"), run_batch=runner)
+
+    assert len(calls) == 1
+    assert calls[0]["fight"] == 0
+    assert os.path.basename(calls[0]["outdir"]) == "f0_c0"
+    assert report == [{
+        "fight": 0, "trainer": "TRAINER_ROXANNE", "kind": "attack",
+        "evaluated": True, "picked": 0,
+        "scores": [{"candidate": 0, "wins": 8, "clean": 10}],
+    }]
+    assert out["source"] == "A+cbridge_pick"
+    assert out["fights"] == fights
 
 
 def _team_fight(trainer, kind, species_moves, item="ITEM_LEFTOVERS"):
