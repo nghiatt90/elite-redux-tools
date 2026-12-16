@@ -1,8 +1,11 @@
 // Fight-scoring core for the set builder, split out of setBuilder.ts to keep
 // that file within its line budget.
 
+import { getTotalAccuracy } from '../accuracy'
+import { buildAccuracyInputs, type AccuracyBridgeDeps } from '../accuracyBridge'
 import { aiDamageRolls } from '../ai/aiCalcDamage'
 import { DEFAULT_STAT_STAGE, MAX_STAT_STAGE } from '../constants'
+import { createBridgeDamageResolver } from '../damageResolver'
 import { changeBattlerForm, getMegaEvolutionSpecies } from '../formChange'
 import { skipsRechargeTurn } from '../moveEffects'
 import { createRandomSource } from '../rng'
@@ -15,7 +18,7 @@ import { fightSpecFor, type FightSpec } from './fightSpec'
 import { levelCapForTrainer } from './fights'
 import type { SimDataBundle, TrainerData } from './loadSimData'
 import { stateWithReserve } from './rolePolicy'
-import { aiDamageDepsFor, createSession, turnOrderFor, type BattleSession } from './session'
+import { aiDamageDepsFor, createSession, groundingFor, turnOrderFor, type BattleSession } from './session'
 
 export interface MoveFoeMatchup { minPct: number; maxPct: number }
 export interface FoeMatchupEntry {
@@ -233,6 +236,35 @@ export function applyModifierToState(
   return next
 }
 
+/** Accuracy-bridge dependencies for `state`, built the same way the battle
+ * session builds its `turnDeps` (session.ts buildDeps: grounding + dataContext +
+ * the bridge damage resolver for type effectiveness). */
+export function accuracyBridgeDepsFor(
+  data: SimDataBundle,
+  state: BattleState,
+  inverseBattle: boolean,
+): AccuracyBridgeDeps {
+  const grounding = groundingFor(data, state)
+  const turnOrder = turnOrderFor(data, state)
+  return {
+    grounding,
+    dataContext: data.dataContext,
+    damage: createBridgeDamageResolver({
+      dataContext: data.dataContext,
+      grounding,
+      turnOrder,
+      statStageRatios: data.statStageRatios,
+      inverseBattle,
+      moveData: data.moveData,
+      typeChart: data.typeChart,
+      inverseTypeChart: data.inverseTypeChart,
+      moveBehaviors: data.moveBehaviors,
+      battleConstants: data.battleConstants,
+      random: { random16: () => state.rng.random16() },
+    }),
+  }
+}
+
 export function scoreFoeWithState(
   data: SimDataBundle,
   state: BattleState,
@@ -245,6 +277,7 @@ export function scoreFoeWithState(
   const outspeeds = ourSpeed > foeSpeed
 
   const deps = aiDamageDepsFor(data, state, inverseBattle)
+  const accuracyDeps = accuracyBridgeDepsFor(data, state, inverseBattle)
   const foeMaxHp = state.battlers[1]?.mon.maxHp ?? 0
   const moves: Record<string, MoveFoeMatchup> = {}
 
@@ -267,7 +300,13 @@ export function scoreFoeWithState(
       if (r > maxRoll) maxRoll = r
     }
     const factor = moveRateFactor(data, state, moveId)
-    moves[moveId] = { minPct: (minRoll / foeMaxHp) * 100 * factor, maxPct: (maxRoll / foeMaxHp) * 100 * factor }
+    // MODEL CHOICE: expected damage = damage x hit chance, the same rule the role policy uses; the 2HKO/OHKO thresholds therefore count a 70% move as 70% of its damage.
+    const rawAccuracy = getTotalAccuracy(buildAccuracyInputs(state, 0, 1, moveId, false, accuracyDeps).inputs).accuracy
+    const hit = (rawAccuracy >= 101 ? 100 : Math.min(rawAccuracy, 100)) / 100
+    moves[moveId] = {
+      minPct: (minRoll / foeMaxHp) * 100 * factor * hit,
+      maxPct: (maxRoll / foeMaxHp) * 100 * factor * hit,
+    }
   }
 
   const foeBattler = state.battlers[1]
