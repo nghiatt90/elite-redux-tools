@@ -14,8 +14,9 @@ def decode_party(e, base=PARTY):
         m = b[i * MONSZ:(i + 1) * MONSZ]
         w2, w3, w4, w5 = struct.unpack_from("<4I", m, 8)
         sp = w4 & 0xffff
+        status = struct.unpack_from("<I", m, 56)[0]   # struct Pokemon (include/pokemon.h:132-133): pp[4] at 52, u32 status at 56
         hp, mhp = struct.unpack_from("<HH", m, 62)
-        out.append(dict(i=i, species=sp, hp=hp, mhp=mhp, moves=[w2 & 0x7ff, w3 & 0x7ff, (w3 >> 11) & 0x7ff, (w4 >> 16) & 0x7ff], pp=list(m[52:56])))
+        out.append(dict(i=i, species=sp, hp=hp, mhp=mhp, status=status, moves=[w2 & 0x7ff, w3 & 0x7ff, (w3 >> 11) & 0x7ff, (w4 >> 16) & 0x7ff], pp=list(m[52:56])))
     return out
 
 

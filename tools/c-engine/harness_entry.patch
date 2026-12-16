@@ -29,7 +29,7 @@ new file mode 100644
 index 0000000000..b0ae7e2bc2
 --- /dev/null
 +++ b/src/harness.c
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,149 @@
 +// Scratch harness entry: an external driver fills gHarness in EWRAM and sets go=1; the next CB2_Overworld frame builds the
 +// party with the game's own CreateMon/SetMonData/CalculateMonStats and starts a trainer battle.
 +#include "global.h"
@@ -40,9 +40,11 @@ index 0000000000..b0ae7e2bc2
 +#include "battle_setup.h"
 +#include "overworld.h"
 +#include "main.h"
++#include "event_data.h"
 +#include "constants/battle.h"
 +#include "constants/pokemon.h"
 +#include "constants/party_menu.h"
++#include "constants/flags.h"
 +
 +struct HarnessMon {
 +    u16 species;
@@ -66,6 +68,13 @@ index 0000000000..b0ae7e2bc2
 +};
 +
 +EWRAM_DATA volatile struct Harness gHarness = {0};
++
++struct HarnessCarry {
++    u32 enabled;     // 0 = off (default after boot)
++    u32 status[6];   // status1 per party slot
++    u16 hp[6];       // current HP per party slot
++};
++EWRAM_DATA volatile struct HarnessCarry gHarnessCarry = {0};
 +
 +#include <stddef.h>
 +const u32 gHarnessOffAiFinal = offsetof(struct BattleStruct, aiFinalScore);
@@ -148,6 +157,18 @@ index 0000000000..b0ae7e2bc2
 +        CalculateMonStats(mon);
 +        v = GetMonData(mon, MON_DATA_MAX_HP);
 +        SetMonData(mon, MON_DATA_HP, &v);
++    }
++    if (gHarnessCarry.enabled) {
++        for (i = 0; i < gHarness.nmons; i++) {
++            struct Pokemon* mon = &gPlayerParty[i];
++            u32 v = gHarnessCarry.hp[i];
++            u32 maxHp = GetMonData(mon, MON_DATA_MAX_HP);
++            if (v > maxHp) v = maxHp;
++            SetMonData(mon, MON_DATA_HP, &v);
++            v = gHarnessCarry.status[i];
++            SetMonData(mon, MON_DATA_STATUS, &v);
++        }
++        FlagSet(FLAG_SYS_DISABLE_AUTOHEAL);
 +    }
 +    gPlayerPartyCount = gHarness.nmons;
 +

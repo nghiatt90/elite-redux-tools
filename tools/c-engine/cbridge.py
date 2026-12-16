@@ -25,7 +25,7 @@ _FIXTURE = os.environ.get("CBRIDGE_FIXTURE")
 FIGHTS = (json.load(open(_FIXTURE if os.path.isabs(_FIXTURE) else os.path.join(REPO, _FIXTURE)))["fights"]
           if _FIXTURE else SNAP_FIGHTS)
 from policy import pick_slot, decode_party
-from eng import BPI, MOVECUR, ENEMY, OUTCOME
+from eng import BPI, MOVECUR, ENEMY, OUTCOME, write_carry
 
 ACTCUR = A("gActionSelectionCursor")
 CHOOSE = A("HarnessChooseMon")
@@ -65,10 +65,11 @@ class Bridge:
 
 
 class Game:
-    def __init__(self, bridge, fi, config, g, dump_turns=()):
+    def __init__(self, bridge, fi, config, g, dump_turns=(), carry=None):
         self.e = Eng()
         self.b = bridge
         self.fi, self.config, self.g = fi, config, g
+        self.carry = carry      # optional {"hp": [...6], "status": [...6]} in packed-team party slot order
         self.seed = seed_of(g, fi)
         self.dump_turns = set(dump_turns)
         self.tenure = 0
@@ -202,6 +203,8 @@ class Game:
         e.init_pick()
         e.set_pref([])
         e.cmd("wblob %x %s" % (HARN, pack_team(team, level, TRAINER_ID[fight["trainer"]], 2, self.seed).hex()))
+        if self.carry is not None:
+            write_carry(e, self.carry["hp"], self.carry["status"])
         e.cmd("w32 %x 1" % HARN)
         code, ev = self.run_frames(None)
         res = None
@@ -271,6 +274,8 @@ class Game:
                    bridge_s=round(self.bridge_ms / 1000, 2), counters=self.c,
                    clean=res in ("win", "loss") and not any(v for k, v in self.c.items() if k not in ("noPrompt", "struggle")),
                    ours=[[REV_S.get(p["species"]), p["hp"], p["mhp"]] for p in mine if p["species"]],
+                   oursStatus=[p["status"] for p in mine if p["species"]],
+                   oursSlots=[dict(hp=p["hp"], status=p["status"]) for p in mine],
                    foe=[[REV_S.get(p["species"]), p["hp"], p["mhp"]] for p in foe if p["species"]],
                    unmapped=self.unmapped)
         os.makedirs(OUTDIR, exist_ok=True)

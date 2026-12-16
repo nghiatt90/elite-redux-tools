@@ -13,6 +13,11 @@ def A(n):
     return int(SYM[n], 16)
 
 
+def A_opt(n):
+    """Like A(), but None when the symbol is missing (e.g. a ROM built before the symbol existed)."""
+    return A(n) if n in SYM else None
+
+
 GMAIN = A("gMain")
 CB2 = GMAIN + 4
 CTRL = A("gBattlerControllerFuncs")
@@ -27,6 +32,7 @@ ENEMY = A("gEnemyParty")
 PMSLOT = A("gPartyMenu") + 9
 HARN = A("gHarness")
 HPICK = A("gHarnessPick")
+HCARRY = A_opt("gHarnessCarry")  # optional: a ROM built before the carry struct lacks this symbol
 ACTION_FN = A("HandleInputChooseActionPlayer") | 1
 MOVE_FN = A("HandleInputChooseMove") | 1
 TURNSEL_FN = A("HandleTurnActionSelectionState") | 1
@@ -131,6 +137,20 @@ def pack_team(tm, level, trainer, difficulty, seed):
     mons += b"\0" * (24 * (6 - len(tm)))
     head = struct.pack("<IHBBII", 0, trainer, difficulty, len(tm), seed, 0)
     return head + mons
+
+
+def pack_carry(hp, status):
+    """struct HarnessCarry: u32 enabled, u32 status[6], u16 hp[6] (40 bytes); shorter parties pad with 0."""
+    hp = list(hp) + [0] * (6 - len(hp))
+    status = list(status) + [0] * (6 - len(status))
+    assert len(hp) == 6 and len(status) == 6
+    return struct.pack("<I6I6H", 1, *status, *hp)
+
+
+def write_carry(e, hp, status):
+    if HCARRY is None:
+        raise RuntimeError("gHarnessCarry missing: rebuild the ROM (tools/c-engine/README.md)")
+    e.cmd("wblob %x %s" % (HCARRY, pack_carry(hp, status).hex()))
 
 
 import os
