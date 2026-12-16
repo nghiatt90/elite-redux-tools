@@ -1,12 +1,12 @@
 import json, re, struct, subprocess, sys, time, random
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from paths import ER_HOME, REPO
+from paths import ER_HOME, REPO, SYMS_MAP
 import team as T          # constants tables only (SPECIES, MOVES, ITEMS, NATURES, TRAINERS, SPJ)
 from build2 import FIGHTS, ordered_team, slot_of, MOVJ, TYPEJ, TRAINER_ID, ABIL
 
 S = ER_HOME
 ROM = S + "/built_patched/pokeemerald_modern.gba"
-SYM = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "syms_map.json")))
+SYM = json.load(open(SYMS_MAP))
 
 
 def A(n):

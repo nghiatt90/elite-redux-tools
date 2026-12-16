@@ -5,6 +5,7 @@ and driven from Python. The C engine is the ground truth for battle outcomes; th
 
 ## What lives where
 - In git (`tools/c-engine/`): all source: Python drivers, `harness2.c`, `harness_entry.patch`, `syms_map.json`, build scripts, `ts/` vitest files.
+- The active symbol map is `built_patched/syms_map.json` when present (written there by `rebuild_sync.sh`); the tracked `syms_map.json` is the fallback for the 2026-11-27 ROM.
 - Outside git (`$ER_C_ENGINE_HOME`, default `~/er-c-engine`): binaries and bulk artifacts only. Expected contents:
   `harness2`/`harness3` (compiled from `harness2.c` against libmgba; see "Build the harness" below), `lib/libmgba.so.0.10.0`,
   `built_patched/pokeemerald_modern.{gba,elf,map}` + `built_patched/boot.state`, `built_unpatched/`, `prev/`, `spike/`,
