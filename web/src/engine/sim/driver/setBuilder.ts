@@ -215,14 +215,10 @@ function resolveFightContext(
   trainerId: string,
   levelCapOverride?: number,
 ): FightContext {
-  let levelCap: number
-  if (levelCapOverride !== undefined) {
-    levelCap = levelCapOverride
-  } else {
+  let levelCap = levelCapOverride
+  if (levelCap === undefined) {
     const capInfo = levelCapForTrainer(trainerId)
-    if (!capInfo || !('cap' in capInfo)) {
-      throw new Error(`setBuilder: trainer ${trainerId} has no level cap`)
-    }
+    if (!capInfo || !('cap' in capInfo)) throw new Error(`setBuilder: trainer ${trainerId} has no level cap`)
     levelCap = capInfo.cap
   }
   const fightSpec = fightSpecFor(data, trainerId)
