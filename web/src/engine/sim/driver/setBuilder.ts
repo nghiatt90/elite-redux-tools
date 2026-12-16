@@ -54,6 +54,32 @@ export const PRESETS: readonly VariantPreset[] = [
 
 export const CHOICE_ITEMS: ReadonlySet<string> = new Set(['ITEM_CHOICE_BAND', 'ITEM_CHOICE_SPECS', 'ITEM_CHOICE_SCARF'])
 
+// Tie-break order only, not a filter: each of these descriptions names only an ally/partner effect.
+export const PARTNER_ONLY_ABILITIES: ReadonlySet<string> = new Set([
+  'ABILITY_FRIEND_GUARD',
+  'ABILITY_TELEPATHY',
+  'ABILITY_PLUS',
+  'ABILITY_MINUS',
+  'ABILITY_BATTERY',
+  'ABILITY_POWER_SPOT',
+  'ABILITY_RECEIVER',
+  'ABILITY_CURIOUS_MEDICINE',
+  'ABILITY_COSTAR',
+  'ABILITY_COMMANDER',
+  'ABILITY_SYMBIOSIS',
+])
+
+/** Stable reorder: partner-only abilities go after all others, preserving relative order. */
+export function orderPartnerOnlyAbilitiesLast(abilities: readonly string[]): string[] {
+  const singles: string[] = []
+  const partnerOnly: string[] = []
+  for (const ability of abilities) {
+    if (PARTNER_ONLY_ABILITIES.has(ability)) partnerOnly.push(ability)
+    else singles.push(ability)
+  }
+  return [...singles, ...partnerOnly]
+}
+
 const WEATHER_MOVE_BITS: Readonly<Record<string, number>> = {
   MOVE_RAIN_DANCE: WEATHER_RAIN_TEMPORARY,
   MOVE_SUNNY_DAY: WEATHER_SUN_TEMPORARY,
@@ -488,7 +514,7 @@ export function buildMonCandidates(
     const damagingPool = pool.filter((m) => isDamagingMove(data, m))
     const nonDamaging = pool.filter((m) => !isDamagingMove(data, m))
 
-    const firstAbility = abilities[0]
+    const firstAbility = orderPartnerOnlyAbilitiesLast(abilities)[0]
     const ability = mon.ability ?? firstAbility
     if (!ability) {
       throw new Error(`buildMonCandidates: species ${mon.species} has no ability`)
@@ -888,9 +914,9 @@ export function buildUnitSets(
     }
 
     const rawAbilities = (species.abilities ?? []) as (string | null)[]
-    const abilities = [...new Set(
+    const abilities = orderPartnerOnlyAbilitiesLast([...new Set(
       rawAbilities.filter((a): a is string => Boolean(a) && a !== 'ABILITY_NONE'),
-    )]
+    )])
     const variants: Variant[] = []
     for (const ability of abilities) {
       for (const preset of PRESETS) {
