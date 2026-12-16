@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { classifyPair, type AbilityHookRecord } from './driver/abilityHookInventory'
+import type { AbilityHookRecord } from './driver/abilityHookInventory'
 import { loadSimData } from './driver/loadSimData'
 import { groundingFor } from './driver/session'
 import { createBattleState, createBattlerState } from './create'
@@ -34,7 +34,7 @@ import type { BridgeDeps } from './bridge'
 import type { BridgeDamageResolverDeps } from './damageResolver'
 import { createBridgeDamageResolver } from './damageResolver'
 import type { BattleState, RandomSource, SimBattleMon } from './state'
-import { getRecoilFraction, ON_RECOIL_ABILITIES } from './moveEnd'
+import { getRecoilFraction } from './moveEnd'
 
 const SIM = loadSimData()
 const DATA_CONTEXT = SIM.dataContext
@@ -343,16 +343,5 @@ describe('cycle 149b - the remaining MOVEEND_RECOIL cases', () => {
   // 11. Infernal Rage only answers Fire.
   it('11. Infernal Rage + a non-Fire move (Tackle) -> 0 hook recoil', () => {
     expect(run(attacker('ABILITY_INFERNAL_RAGE', 'MOVE_TACKLE'), 'MOVE_TACKLE', 100).battlers[0]!.mon.hp).toBe(300)
-  })
-
-  // 12. The audit/inventory is a SIM_AUDIT-gated driver run, not callable from a unit
-  //     test; `classifyPair` is the exported classification the inventory uses, and
-  //     cycle150bInventory.test.ts already pins it. This checks only that classification,
-  //     not the audit's rows: the audit raises no onRecoil rows at all.
-  it('12. classifyPair reports all five ON_RECOIL_ABILITIES onRecoil pairs as ported', () => {
-    expect(ON_RECOIL_ABILITIES).toHaveLength(5)
-    for (const id of ON_RECOIL_ABILITIES) {
-      expect(classifyPair(id, 'onRecoil', abilityHooks)).toBe('ported')
-    }
   })
 })

@@ -5,7 +5,6 @@
 // the bench gate flipped it) that the status term is on by default.
 import { describe, expect, it } from 'vitest'
 
-import { DEFAULT_EXPECTIMAX } from './driver/expectimax'
 import { buildPlayerParty } from './driver/buildParty'
 import { GENERIC_PLAYER_SPECS, STATUS_PLAYER_SPECS } from './driver/genericTeam'
 import { loadSimData } from './driver/loadSimData'
@@ -71,9 +70,5 @@ describe('cycle 143 - status-move bench team', () => {
     expect(GENERIC_PLAYER_SPECS).toHaveLength(6)
     expect(GENERIC_PLAYER_SPECS[1]!.species).toBe('SPECIES_GARCHOMP')
     expect(GENERIC_PLAYER_SPECS[1]!.moves).toContain('MOVE_SWORDS_DANCE')
-  })
-
-  it('anti-regression: the status term is on by default', () => {
-    expect(DEFAULT_EXPECTIMAX.statusTerms).toBe(true)
   })
 })

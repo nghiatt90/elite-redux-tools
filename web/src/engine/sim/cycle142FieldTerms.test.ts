@@ -587,8 +587,4 @@ describe('cycle 142 - evaluateState gating', () => {
     s.field.timers.trickRoomTimer = 5
     expect(evaluateState(s, withoutTerms)).toBe(positionScore(s))
   })
-
-  it('DEFAULT_EXPECTIMAX turns statusTerms on', () => {
-    expect(DEFAULT_EXPECTIMAX.statusTerms).toBe(true)
-  })
 })

@@ -11,7 +11,6 @@ import {
   handledScriptOpcodes,
   loadMoveEffectConsumerSource,
   loadProductionSource,
-  loadQualifyingTestSource,
   parseScripts,
   runInventory,
   type MoveRecord,
@@ -203,10 +202,6 @@ describe('cycle 151b: a real port counts and a stub does not', () => {
     const aiUnit = effectUnitFor(sucker, REAL_CONSUMER, ai)
     expect(aiUnit.status).toBe('unported')
     expect(aiUnit.registeredUntested).toBe(true)
-  })
-
-  it('loadQualifyingTestSource excludes web/src/engine/sim/ai/', () => {
-    expect(loadQualifyingTestSource()).not.toContain('gapped ' + 'unreachable')
   })
 
   it('declarative behaviour artefacts are not unported', () => {

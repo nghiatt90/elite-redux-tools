@@ -131,13 +131,4 @@ describe('AI_CheckBadMove config guards take the constant branch with no unmodel
     expect(hasNote(r.unmodelled, 'B_MENTAL_HERB')).toBe(false)
   })
 
-  it('EFFECT_ENCORE (:1204): note is gone for a Mental Herb param holder and for no item', () => {
-    const withHerb = state({}, { itemId: MENTAL_HERB_PARAM_ITEM })
-    withHerb.battlers[1]!.lastMove = 'MOVE_TACKLE'
-    expect(hasNote(check(withHerb, 'MOVE_ENCORE', depsWithMentalHerbParam).unmodelled, 'B_MENTAL_HERB')).toBe(false)
-
-    const noItem = state()
-    noItem.battlers[1]!.lastMove = 'MOVE_TACKLE'
-    expect(hasNote(check(noItem, 'MOVE_ENCORE').unmodelled, 'B_MENTAL_HERB')).toBe(false)
-  })
 })

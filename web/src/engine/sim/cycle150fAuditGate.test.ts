@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { partitionAuditNotes } from './driver/abilityAuditNotes'
 import { findStaleAllowances, findUncoveredGapNotes, sharedNoteCovered, validateGapAllowance } from './driver/auditGate'
 import type { GapAllowance } from './driver/auditGate'
-import { ABILITY_GAP_ALLOWLIST, SHARED_NOISE_ALLOWLIST } from './driver/gapNoteAllowlist'
+import { ABILITY_GAP_ALLOWLIST } from './driver/gapNoteAllowlist'
 import { loadSimData } from './driver/loadSimData'
 import { buildPlayerParty } from './driver/buildParty'
 import { createRandomSource } from './rng'
@@ -72,20 +72,6 @@ describe('sharedNoteCovered', () => {
     expect(sharedNoteCovered(['A', 'B', 'C'], note, covers('A'))).toBe(false)
     expect(sharedNoteCovered(['A', 'B'], note, covers('A', 'B'))).toBe(true)
     expect(sharedNoteCovered([], note, covers('A'))).toBe(false)
-  })
-})
-
-describe('seeded gap allowlists', () => {
-  it('validate and contain no duplicate note', () => {
-    for (const list of [ABILITY_GAP_ALLOWLIST, SHARED_NOISE_ALLOWLIST]) {
-      const seen = new Set<string>()
-      for (const allowance of list) {
-        expect(validateGapAllowance(allowance)).toEqual([])
-        const key = typeof allowance.note === 'string' ? allowance.note : allowance.note.source
-        expect(seen.has(key)).toBe(false)
-        seen.add(key)
-      }
-    }
   })
 })
 

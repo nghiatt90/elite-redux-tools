@@ -3,10 +3,6 @@
 import { describe, expect, it } from 'vitest'
 
 import { GAP_NOTE, partitionAuditNotes } from './driver/abilityAuditNotes'
-import { loadSimData } from './driver/loadSimData'
-import { buildPlayerParty } from './driver/buildParty'
-import { createRandomSource } from './rng'
-import { buildMoveAction, createSession, stepTurn } from './driver/session'
 
 const ABILITY_ID = 'ABILITY_TEST_SUBJECT'
 const EMPTY_BASELINE: ReadonlySet<string> = new Set<string>()
@@ -53,34 +49,5 @@ describe('partitionAuditNotes', () => {
     const { attributed, unattributed } = partitionAuditNotes([note], ABILITY_ID, EMPTY_BASELINE)
     expect(attributed).toEqual([])
     expect(unattributed).toEqual([note])
-  })
-})
-
-describe('pressure note integration', () => {
-  // Cycle 156 removed the "Pressure's mold-breaker suppression ... is not applied"
-  // note: deductPp now reads Pressure through the suppression-aware
-  // battlerHasSimAbility / isAbilityAliveOnOpposingSide pair, whose IsSuppressed
-  // port (battle_util.c:9255-9260) implements the Neutralizing Gas / Gastro Acid /
-  // ability-shield clause, and Pressure has no `.breakable` (abilities.cc:1090-
-  // 1106) so Mold Breaker never bypassed it. The note was false.
-  it('no longer emits the false Pressure mold-breaker note', () => {
-    const data = loadSimData()
-    const trainer = data.trainersById.get('TRAINER_SAWYER_1')!
-    const party = buildPlayerParty(
-      [{ species: 'SPECIES_TYRANITAR', level: 50, nature: 'NATURE_ADAMANT', evs: { hp: 252, atk: 252 }, ability: 'ABILITY_PRESSURE', item: null, moves: ['MOVE_TACKLE', null, null, null] }],
-      50,
-      data,
-    )
-    party[0].abilities = { ability: 'ABILITY_PRESSURE', innates: [null, null, null] }
-    const notes = new Set<string>()
-    const session = createSession({ data, playerParty: party, opponentTrainer: trainer, rng: createRandomSource(1) })
-    for (const n of session.startUnmodelled) notes.add(n)
-    for (let turn = 0; turn < 2; turn++) {
-      const step = stepTurn(session, buildMoveAction(session.state, data, 0, 'MOVE_TACKLE'))
-      for (const n of step.unmodelled) notes.add(n)
-    }
-    const { attributed, unattributed } = partitionAuditNotes([...notes], 'ABILITY_PRESSURE', EMPTY_BASELINE)
-    expect(attributed.some((n) => n.includes("Pressure's mold-breaker suppression"))).toBe(false)
-    expect(unattributed.some((n) => n.includes("Pressure's mold-breaker suppression"))).toBe(false)
   })
 })

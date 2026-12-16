@@ -282,13 +282,6 @@ describe('cycle 110d - CheckMoveLimitations choicedMove filters', () => {
     expect(limits(only('ABILITY_DISCIPLINE'), null).mask).toBe(0)
   })
 
-  it('the stale "not modelled" notes are gone', () => {
-    for (const result of [limits(only('ABILITY_GORILLA_TACTICS'), 'MOVE_TACKLE'), limits(only('ABILITY_DISCIPLINE'), 'MOVE_TACKLE')]) {
-      const joined = result.unmodelled.join(' | ')
-      expect(joined).not.toContain('Discipline choicedMove lock')
-      expect(joined).not.toContain('Gorilla Tactics / Sage Power choicedMove lock')
-    }
-  })
 })
 
 // ---------------------------------------------------------------------------

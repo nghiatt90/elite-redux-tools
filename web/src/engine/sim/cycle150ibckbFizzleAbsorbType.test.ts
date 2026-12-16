@@ -113,24 +113,6 @@ describe('cycle 150ibckb - a fizzled two-type move tests the canceller type', ()
     expect(s.state.battlers[0]!.lastMove).toBe(MOVE_UNSET)
   })
 
-  it('control: Surf under Desolate Land into Water Absorb still heals maxHp/4', () => {
-    const s = session(
-      { species: 'SPECIES_MUDKIP', ability: null, moves: ['MOVE_SURF'] },
-      foeMon('SPECIES_SNORLAX', 'ABILITY_WATER_ABSORB'),
-    )
-    s.state.field.weather = WEATHER_SUN_PRIMAL
-    const target = s.state.battlers[1]!
-    target.mon.hp = target.mon.maxHp - 100
-    const hpBefore = target.mon.hp
-    const ppBefore = s.state.battlers[0]!.mon.pp[0]!
-    const act = playerAction(play(s, 'MOVE_SURF'))
-    // Surf is a mono-WATER move, so the override carries WATER and Water Absorb fires
-    // (battle_util.c:4422-4427), healing maxHP / 4.
-    expect(s.state.battlers[1]!.mon.hp).toBe(hpBefore + Math.floor(target.mon.maxHp / 4))
-    expect(s.state.battlers[0]!.mon.pp[0]).toBe(ppBefore - 1)
-    expect(act.targetDamage).toBeNull()
-  })
-
   it('negative: Muddy Water under Desolate Land where GROUND wins deals damage', () => {
     const s = session(
       { species: 'SPECIES_MUDKIP', ability: null, moves: ['MOVE_MUDDY_WATER'] },

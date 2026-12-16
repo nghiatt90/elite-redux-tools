@@ -162,10 +162,4 @@ describe('CanBattlerHeal in AI_CheckViability (battle_util.c:8979-8986)', () => 
     expect(delta(mk({}, { ...withPermanence, hp: 0 }))).toBe(3)
   })
 
-  it('the old "IsAbilityOnOpposingSide has no port" note is no longer raised', () => {
-    for (const mkState of [mk(), mk({}, withPermanence), mk({ status1: STATUS1_POISON }, withHemolysis)]) {
-      const result = aiCheckViabilityAt(mkState(), 0, 1, 'MOVE_SYNTHETIC', 100, depsWith('EFFECT_RESTORE_HP'), 0)
-      expect(result.unmodelled.filter((n) => n.includes('IsAbilityOnOpposingSide'))).toEqual([])
-    }
-  })
 })

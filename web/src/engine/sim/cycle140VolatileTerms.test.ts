@@ -327,8 +327,4 @@ describe('cycle 140 - evaluateState gating', () => {
     setVolatiles(s, 1, { status2: STATUS2_WRAPPED, wrapTurns: 4 })
     expect(evaluateState(s, withoutTerms)).toBe(positionScore(s))
   })
-
-  it('DEFAULT_EXPECTIMAX turns statusTerms on', () => {
-    expect(DEFAULT_EXPECTIMAX.statusTerms).toBe(true)
-  })
 })

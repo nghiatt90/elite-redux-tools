@@ -289,8 +289,4 @@ describe('cycle 139 - evaluateState gating', () => {
     expect(evaluateState(s)).toBe(-100)
     expect(evaluateState(s, withTerms)).toBe(-100)
   })
-
-  it('DEFAULT_EXPECTIMAX turns statusTerms on', () => {
-    expect(DEFAULT_EXPECTIMAX.statusTerms).toBe(true)
-  })
 })

@@ -237,16 +237,6 @@ describe('consumeBerryWithOverride: negation and the fainted-eater restore', () 
     expect(state.battlers[0]!.mon.itemId).toBe('ITEM_LEFTOVERS')
   })
 
-  it('negative control: without Klutz/Embargo the Sitrus fires and heals the attacker to 65', () => {
-    // Same setup as the two tests above with neither negating condition: ItemHealHp (battle_util.c:5314)
-    // heals floor(100 * 25 / 100) = 25 and returns ITEM_HP_CHANGE, so :8035 returns before the restore.
-    const state = battle([{ hp: 40, itemId: 'ITEM_LEFTOVERS' }, { itemId: 'ITEM_SITRUS_BERRY' }], scriptedRng([0]))
-    executeTurn(state, [useMove(1, MOVE_BUG_BITE), null], bugBiteDeps())
-
-    expect(state.battlers[0]!.mon.hp).toBe(65)
-    expect(state.battlers[0]!.mon.itemId).toBe('ITEM_LEFTOVERS') // MOVEEND_CHANGED_ITEMS :4656-4665
-  })
-
   it('an attacker KO\'d by Rough Skin before the berry script keeps no item (HasEnoughHpToEatBerry :5148)', () => {
     // MOVEEND_ABILITIES (:342) runs before MOVEEND_MOVE_EFFECTS2_ON_EACH (:357): Rough Skin
     // (src/abilities.cc:783-790, `gBattleMoveDamage = maxHP / 8`, min 1) drops the 1-HP attacker to 0

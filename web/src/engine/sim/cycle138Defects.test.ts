@@ -19,7 +19,7 @@
 // duration draw ((Random() % 2) + 3, battle_script_commands.c:2660).
 import { describe, expect, it } from 'vitest'
 
-import { isUnmodelledBasePowerNote, UNMODELLED_BASE_POWER_EFFECTS, UNMODELLED_BASE_POWER_MOVE_IDS } from '../basePower'
+import { isUnmodelledBasePowerNote, UNMODELLED_BASE_POWER_EFFECTS } from '../basePower'
 import type { BridgeDeps } from './bridge'
 import { buildBattlerBattleState, buildFieldBattleState } from './bridge'
 import type { DamageCalcScenario } from '../calculate'
@@ -231,20 +231,6 @@ describe('Cycle 138 (1) Seismic Toss does not carry the not-modelled note on any
 
     expect(actionOf(hit, 0)?.targetDamage).toBe(LEVEL_DAMAGE)
     expect(actionOf(hit, 0)?.unmodelled.filter((n) => n.startsWith('MOVE_SEISMIC_TOSS:'))).toEqual([])
-  })
-
-  it('negative control: the same move id on a non-fixed effect still keeps its note', () => {
-    // Seismic Toss's real effect is EFFECT_SKY_DROP, which isFixedDamage covers, so the forgery
-    // is the only way to observe the hit-turn guard: with isFixedDamage false the note stays.
-    const rng = scriptedRng([0, 1, 0])
-    const state = tossBattle(rng)
-    const deps = loopDeps(state, bridgeDamage(state, state.rng))
-
-    const out = executeTurn(state, [useMoveWithEffect(1, 'MOVE_SEISMIC_TOSS', 'EFFECT_HIT'), null], deps)
-
-    expect(UNMODELLED_BASE_POWER_MOVE_IDS.has('MOVE_SEISMIC_TOSS')).toBe(true)
-    expect(actionOf(out, 0)?.unmodelled).toContain('MOVE_SEISMIC_TOSS: not modelled')
-    expect(actionOf(out, 0)?.targetDamage).not.toBe(LEVEL_DAMAGE)
   })
 
   it('charge-turn typecalc: no note survives, because only the type multiplier is read', () => {

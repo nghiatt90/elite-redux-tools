@@ -462,10 +462,6 @@ describe('cycle 141 - evaluateState gating', () => {
     })
     expect(evaluateState(s, withoutTerms)).toBe(positionScore(s))
   })
-
-  it('DEFAULT_EXPECTIMAX turns statusTerms on', () => {
-    expect(DEFAULT_EXPECTIMAX.statusTerms).toBe(true)
-  })
 })
 
 describe('cycle 141 - additivity', () => {
