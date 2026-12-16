@@ -2,35 +2,38 @@
 // Pure and headless: builds K candidate sets per species (shared across all fights) plus
 // the best held item per fight from damage and speed tables.
 
-import { aiDamageRolls } from '../ai/aiCalcDamage'
 import {
-  DEFAULT_STAT_STAGE,
-  MAX_STAT_STAGE,
   WEATHER_HAIL_TEMPORARY,
   WEATHER_RAIN_TEMPORARY,
   WEATHER_SANDSTORM_TEMPORARY,
   WEATHER_SUN_TEMPORARY,
 } from '../constants'
-import { changeBattlerForm, getMegaEvolutionSpecies } from '../formChange'
-import { skipsRechargeTurn } from '../moveEffects'
-import { createRandomSource } from '../rng'
-import type { BattleState, SimPartyMon } from '../state'
-import { TWO_TURN_EFFECTS, skipsChargeTurn } from '../turn'
+import type { SimPartyMon } from '../state'
 import { TOTAL_SPEED_FULL, getBattlerTotalSpeedStat } from '../turnOrder'
 import { STAT_KEYS, type StatKey } from '../../types'
-import { buildPlayerParty, type PlayerMonSpec } from './buildParty'
-import { fightSpecFor, type FightSpec } from './fightSpec'
+import type { PlayerMonSpec } from './buildParty'
 import { pickGreedyDamagingMoves } from './greedyDamagingMoves'
-import { levelCapForTrainer } from './fights'
-import type { SimDataBundle, TrainerData } from './loadSimData'
+import type { SimDataBundle } from './loadSimData'
 import type { PolicyComparisonFight } from './policyComparison'
-import { boostStatsOf, stateWithReserve } from './rolePolicy'
-import { aiDamageDepsFor, createSession, turnOrderFor, type BattleSession } from './session'
+import { boostStatsOf } from './rolePolicy'
+import { turnOrderFor, type BattleSession } from './session'
+import {
+  EMPTY_MODIFIER,
+  buildFoeWithOptionalMega,
+  fightTableScore,
+  isDamagingMove,
+  resolveFightContext,
+  scoreFoeWithState,
+  setupSpecFight,
+  type FightContext,
+  type FoeMatchupEntry,
+  type TableModifier,
+} from './setFightScoring'
 import type { MonCandidates } from './setBuilderV2'
 import { EV_TEMPLATES, ITEM_POOL, candidateMoves } from './solver'
 
-export interface MoveFoeMatchup { minPct: number; maxPct: number }
-export interface FoeMatchupEntry { outspeeds: boolean; moves: Record<string, MoveFoeMatchup> }
+export { oneFoeTableScore, fightTableScore, specFightSession, scoreFoesForSpec, moveRateFactor } from './setFightScoring'
+export type { FoeMatchupEntry, MoveFoeMatchup } from './setFightScoring'
 export interface BuildUnitSetsOptions {
   maxUtility?: number
   /** Explicit level cap per trainer id, for rows whose cap the caller derived from
@@ -43,18 +46,6 @@ export interface BuildUnitSetsResult { sets: PlayerMonSpec[][]; itemsPerFight: s
 export { pickGreedyDamagingMoves } from './greedyDamagingMoves'
 interface VariantPreset { nature: string; evs: Partial<Record<StatKey, number>> }
 interface Variant { ability: string; nature: string; evs: Partial<Record<StatKey, number>> }
-
-interface FightContext {
-  trainerId: string
-  levelCap: number
-  fightSpec: FightSpec
-  trainer: TrainerData
-}
-
-interface TableModifier {
-  weatherBit: number | null
-  statBoosts: ReadonlyMap<number, number>
-}
 
 export const PRESETS: readonly VariantPreset[] = [
   { nature: 'NATURE_ADAMANT', evs: EV_TEMPLATES.atkSpe! },
@@ -73,261 +64,6 @@ const WEATHER_MOVE_BITS: Readonly<Record<string, number>> = {
   MOVE_SUNNY_DAY: WEATHER_SUN_TEMPORARY,
   MOVE_SANDSTORM: WEATHER_SANDSTORM_TEMPORARY,
   MOVE_HAIL: WEATHER_HAIL_TEMPORARY,
-}
-
-const EMPTY_MODIFIER: TableModifier = {
-  weatherBit: null,
-  statBoosts: new Map(),
-}
-
-/**
- * One-foe table score:
- * `10 * (2HKO'd) + 4 * (OHKO'd) + min(bestMaxPct, 100) / 100 + 2 * (outspeed-and-OHKO'd)`.
- */
-export function oneFoeTableScore(
-  foe: FoeMatchupEntry,
-  moveIds: readonly (string | null)[],
-): number {
-  let bestMinPct = 0
-  let bestMaxPct = 0
-  for (const moveId of moveIds) {
-    if (!moveId) continue
-    const matchup = foe.moves[moveId]
-    if (!matchup) continue
-    if (matchup.minPct > bestMinPct) bestMinPct = matchup.minPct
-    if (matchup.maxPct > bestMaxPct) bestMaxPct = matchup.maxPct
-  }
-  const twoHko = bestMinPct >= 50 ? 1 : 0
-  const ohko = bestMinPct >= 100 ? 1 : 0
-  const outspeedOhko = foe.outspeeds && bestMinPct >= 100 ? 1 : 0
-  return 10 * twoHko + 4 * ohko + Math.min(bestMaxPct, 100) / 100 + 2 * outspeedOhko
-}
-
-/** Table score of a move set against one fight (sum of one-foe scores). */
-export function fightTableScore(
-  foes: readonly FoeMatchupEntry[],
-  moveIds: readonly (string | null)[],
-): number {
-  let total = 0
-  for (const foe of foes) {
-    total += oneFoeTableScore(foe, moveIds)
-  }
-  return total
-}
-
-interface SpecFightSetup {
-  fight: FightContext
-  party: SimPartyMon[]
-  session: BattleSession
-}
-
-/**
- * Builds the session a matchup table scores against. The set builder skips the
- * battle-start pass (`skipBattleStartPass: true`) so the foe lead's entry weather or
- * terrain does not leak into every table entry; only the fight's own
- * `startFieldEffects`/`battleEvents` remain on the field.
- */
-function setupSpecFight(
-  data: SimDataBundle,
-  fight: FightContext,
-  spec: PlayerMonSpec,
-  skipBattleStartPass: boolean,
-): SpecFightSetup {
-  const party = buildPlayerParty([spec], fight.levelCap, data, { levelCap: fight.levelCap })
-  const session = createSession({
-    data,
-    playerParty: party,
-    opponentTrainer: fight.trainer,
-    tier: 'elite',
-    leadIndex: 0,
-    rng: createRandomSource(0),
-    format: fight.fightSpec.format,
-    inverseBattle: fight.fightSpec.inverseBattle,
-    battleEvents: fight.fightSpec.battleEvents,
-    startFieldEffects: fight.fightSpec.startFieldEffects,
-    skipBattleStartPass,
-  })
-  return { fight, party, session }
-}
-
-/** The session a spec's matchup table is scored against; exposed so a test can read
- * the field the table was built on. */
-export function specFightSession(
-  data: SimDataBundle,
-  trainerId: string,
-  spec: PlayerMonSpec,
-  options?: { skipBattleStartPass?: boolean },
-): BattleSession {
-  return setupSpecFight(
-    data,
-    resolveFightContext(data, trainerId),
-    spec,
-    options?.skipBattleStartPass ?? false,
-  ).session
-}
-
-/**
- * Builds the `FoeMatchupEntry[]` table for a single `PlayerMonSpec` against one
- * trainer, optionally with a weather bit written into `state.field.weather`
- * (`weatherDuration = 5`).
- */
-export function scoreFoesForSpec(
-  data: SimDataBundle,
-  trainerId: string,
-  spec: PlayerMonSpec,
-  options?: { weatherBit?: number; skipBattleStartPass?: boolean },
-): FoeMatchupEntry[] {
-  const { fight, party, session } = setupSpecFight(
-    data,
-    resolveFightContext(data, trainerId),
-    spec,
-    options?.skipBattleStartPass ?? false,
-  )
-  const damagingMoves = spec.moves.filter((m): m is string => Boolean(m && isDamagingMove(data, m)))
-  const modifier: TableModifier = options?.weatherBit !== undefined
-    ? { weatherBit: options.weatherBit, statBoosts: new Map() }
-    : EMPTY_MODIFIER
-  const foeParty = session.state.sides[1].party
-  const entries: FoeMatchupEntry[] = []
-  for (let j = 0; j < foeParty.length; j++) {
-    const s = buildFoeWithOptionalMega(data, session.state, party[0]!, foeParty[j]!, j, modifier)
-    entries.push(scoreFoeWithState(data, s, fight.fightSpec.inverseBattle, damagingMoves))
-  }
-  return entries
-}
-
-function isDamagingMove(data: SimDataBundle, moveId: string): boolean {
-  const move = data.dataContext.move(moveId)
-  return Boolean(move?.power && move.power > 1)
-}
-
-/** Damage-percentage multiplier modelling a move's drawback for battler 0 in `state`. */
-export function moveRateFactor(data: SimDataBundle, state: BattleState, moveId: string): number {
-  const effect = data.dataContext.move(moveId)?.effect
-  if (effect === 'EFFECT_FOCUS_PUNCH') return 0.25
-  if (effect === 'EFFECT_EXPLOSION') return 0.3
-  if (effect === 'EFFECT_SNORE' || effect === 'EFFECT_DREAM_EATER') return 0
-  if (effect === 'EFFECT_RECHARGE') return skipsRechargeTurn(state, 0) ? 1 : 0.5
-  if (effect && TWO_TURN_EFFECTS.has(effect)) return skipsChargeTurn(state, 0, moveId, data) ? 1 : 0.5
-  return 1
-}
-
-function resolveFightContext(
-  data: SimDataBundle,
-  trainerId: string,
-  levelCapOverride?: number,
-): FightContext {
-  let levelCap = levelCapOverride
-  if (levelCap === undefined) {
-    const capInfo = levelCapForTrainer(trainerId)
-    if (!capInfo || !('cap' in capInfo)) throw new Error(`setBuilder: trainer ${trainerId} has no level cap`)
-    levelCap = capInfo.cap
-  }
-  const fightSpec = fightSpecFor(data, trainerId)
-  const trainer = data.trainersById.get(trainerId)
-  if (!trainer) {
-    throw new Error(`setBuilder: unknown trainer ${trainerId}`)
-  }
-  return {
-    trainerId,
-    levelCap,
-    fightSpec,
-    trainer,
-  }
-}
-
-function applyModifierToState(
-  state: BattleState,
-  modifier: TableModifier,
-): BattleState {
-  let next = state
-  if (modifier.weatherBit !== null) {
-    next = {
-      ...next,
-      field: {
-        ...next.field,
-        weather: modifier.weatherBit,
-        weatherDuration: 5,
-      },
-    }
-  }
-  if (modifier.statBoosts.size > 0) {
-    const b0 = next.battlers[0]
-    if (b0) {
-      const statStages = b0.mon.statStages.slice()
-      for (const [stat, delta] of modifier.statBoosts) {
-        const base = statStages[stat] ?? DEFAULT_STAT_STAGE
-        statStages[stat] = Math.min(MAX_STAT_STAGE, base + delta)
-      }
-      const battlers = next.battlers.slice()
-      battlers[0] = { ...b0, mon: { ...b0.mon, statStages } }
-      next = { ...next, battlers }
-    }
-  }
-  return next
-}
-
-function scoreFoeWithState(
-  data: SimDataBundle,
-  state: BattleState,
-  inverseBattle: boolean,
-  damagingPool: readonly string[],
-): FoeMatchupEntry {
-  const turnOrder = turnOrderFor(data, state)
-  const ourSpeed = getBattlerTotalSpeedStat(state, 0, TOTAL_SPEED_FULL, null, turnOrder, data.statStageRatios)
-  const foeSpeed = getBattlerTotalSpeedStat(state, 1, TOTAL_SPEED_FULL, null, turnOrder, data.statStageRatios)
-  const outspeeds = ourSpeed > foeSpeed
-
-  const deps = aiDamageDepsFor(data, state, inverseBattle)
-  const foeMaxHp = state.battlers[1]?.mon.maxHp ?? 0
-  const moves: Record<string, MoveFoeMatchup> = {}
-
-  for (const moveId of damagingPool) {
-    const res = aiDamageRolls(state, moveId, 0, 1, deps)
-    if (!res || foeMaxHp <= 0) {
-      moves[moveId] = { minPct: 0, maxPct: 0 }
-      continue
-    }
-    const rolls = res.totalRolls ?? res.rolls
-    if (rolls.length === 0) {
-      moves[moveId] = { minPct: 0, maxPct: 0 }
-      continue
-    }
-    let minRoll = rolls[0]!
-    let maxRoll = rolls[0]!
-    for (let i = 1; i < rolls.length; i++) {
-      const r = rolls[i]!
-      if (r < minRoll) minRoll = r
-      if (r > maxRoll) maxRoll = r
-    }
-    const factor = moveRateFactor(data, state, moveId)
-    moves[moveId] = { minPct: (minRoll / foeMaxHp) * 100 * factor, maxPct: (maxRoll / foeMaxHp) * 100 * factor }
-  }
-
-  return { outspeeds, moves }
-}
-
-function buildFoeWithOptionalMega(
-  data: SimDataBundle,
-  baseState: BattleState,
-  party0: SimPartyMon,
-  foe: SimPartyMon,
-  foeIndex: number,
-  modifier: TableModifier,
-): BattleState {
-  let s = stateWithReserve(baseState, 0, party0, 0)
-  s = stateWithReserve(s, 1, foe, foeIndex)
-  const megaSpecies = foe.speciesId && foe.itemId
-    ? getMegaEvolutionSpecies(foe.speciesId, foe.itemId, data.dataContext)
-    : null
-  if (megaSpecies) {
-    const partyCopy = s.sides[1].party.slice()
-    partyCopy[foeIndex] = { ...foe }
-    const sidesCopy = [s.sides[0], { ...s.sides[1], party: partyCopy }] as typeof s.sides
-    s = { ...s, sides: sidesCopy }
-    changeBattlerForm(s, 1, megaSpecies, data.dataContext)
-  }
-  return applyModifierToState(s, modifier)
 }
 
 /** True when `weatherBit` gives the variant an outspeed it does not already have in
