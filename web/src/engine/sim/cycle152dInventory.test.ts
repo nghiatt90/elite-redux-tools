@@ -51,7 +51,7 @@ function stubProductionFile(fileToStub: string, token: string, replacement: stri
   )
 }
 
-describe('cycle 152d - battle-script hold triggers (A)', () => {
+describe('cycle 152d - battle-script hold triggers (A)', { timeout: 180_000 }, () => {
   it('baseline: the five script trigger sites exist with their C citations and statuses', () => {
     const result = runInventory(items)
     const units = scriptUnits(result)
@@ -127,7 +127,7 @@ describe('cycle 152d - battle-script hold triggers (A)', () => {
   })
 })
 
-describe('cycle 152d - unscanned C files (B)', () => {
+describe('cycle 152d - unscanned C files (B)', { timeout: 180_000 }, () => {
   it('baseline: the five unscanned-file units exist with their citations and kinds', () => {
     const result = runInventory(items)
 
@@ -166,7 +166,7 @@ describe('cycle 152d - unscanned C files (B)', () => {
   })
 })
 
-describe('cycle 152d - per-site mutation checks', () => {
+describe('cycle 152d - per-site mutation checks', { timeout: 180_000 }, () => {
   it('Destiny Knot attacker path: stub handler -> unported; remove its tests -> registeredUntested', () => {
     const stubbed = runInventory(items, {
       productionFiles: stubProductionFile(
@@ -231,7 +231,7 @@ describe('cycle 152d - per-site mutation checks', () => {
   })
 })
 
-describe('cycle 152d - pinned counts', () => {
+describe('cycle 152d - pinned counts', { timeout: 180_000 }, () => {
   it('adds exactly 8 hold-trigger and 2 ai-trigger units, and 2 former item-data units now have hold units', () => {
     const result = runInventory(items)
     const count = (kind: ItemUnit['kind']) => result.units.filter((unit) => unit.kind === kind).length

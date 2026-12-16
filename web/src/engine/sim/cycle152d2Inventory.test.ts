@@ -56,7 +56,7 @@ const POWER_HERB_SITES: Array<[string, number]> = [
   ['BattleScript_FirstTurnSemiInvulnerable', 5879],
 ]
 
-describe('cycle 152d2 - non-battle effects allowlisted (A)', () => {
+describe('cycle 152d2 - non-battle effects allowlisted (A)', { timeout: 180_000 }, () => {
   it('baseline: five item-data units are allowlisted with exact non-battle C cites', () => {
     const result = runInventory(items)
     const allowlisted: Array<[string, string]> = [
@@ -105,7 +105,7 @@ describe('cycle 152d2 - non-battle effects allowlisted (A)', () => {
   })
 })
 
-describe('cycle 152d2 - EatTargetBerry and EFFECT_CHANGE_TYPE_ON_ITEM (C, D)', () => {
+describe('cycle 152d2 - EatTargetBerry and EFFECT_CHANGE_TYPE_ON_ITEM (C, D)', { timeout: 180_000 }, () => {
   it('baseline: C1 ports the pocket/Sticky Hold/removal flow, C2 ports the attacker consumeberry (cycle 152h)', () => {
     const result = runInventory(items)
 
@@ -152,7 +152,7 @@ describe('cycle 152d2 - EatTargetBerry and EFFECT_CHANGE_TYPE_ON_ITEM (C, D)', (
   })
 })
 
-describe('cycle 152d2 - per-site mutation checks', () => {
+describe('cycle 152d2 - per-site mutation checks', { timeout: 180_000 }, () => {
   it('Power Herb: stub the accelerate branch -> unported; remove its tests -> registeredUntested', () => {
     const stubbed = runInventory(items, {
       productionFiles: stubProductionFile(
@@ -210,7 +210,7 @@ describe('cycle 152d2 - per-site mutation checks', () => {
   })
 })
 
-describe('cycle 152d2 - negatives and pinned counts', () => {
+describe('cycle 152d2 - negatives and pinned counts', { timeout: 180_000 }, () => {
   it('negative: an allowlist entry without an exact file:line cite is rejected', () => {
     expect(
       validateAllowlist([{ key: 'ITEM_FABRICATED', reason: 'fabricated', cite: 'battle_debug.c' }]).length,

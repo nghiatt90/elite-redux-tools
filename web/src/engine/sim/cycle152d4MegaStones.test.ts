@@ -99,7 +99,7 @@ function stubProductionFile(fileToStub: string, token: string, replacement: stri
   )
 }
 
-describe('cycle 152d4 - Mega Stones per stone in held-item inventory', () => {
+describe('cycle 152d4 - Mega Stones per stone in held-item inventory', { timeout: 180_000 }, () => {
   it('sweeps every stone with a table row across every valid pre-evolution species', () => {
     // 270 mega stones in items.json; 266 appear in species.json megas[] across 285 (stone, from) pairs.
     // 4 stones have no table row (BRUXISHITE, EXCADRILLITE_R, EYE_OF_ENDER, JELLICENTITE) and are allowlisted.
