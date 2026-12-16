@@ -7,16 +7,17 @@
 // not fire against a full-HP Sash holder.
 import { describe, expect, it } from 'vitest'
 
+import { aiDamageRolls } from '../ai/aiCalcDamage'
 import type { PlayerMonSpec } from './buildParty'
 import { buildPlayerParty } from './buildParty'
 import { loadSimData, type TrainerData, type TrainerMonData } from './loadSimData'
 import type { PolicyTraceEntry } from './policyBattle'
 import { ourDamageRange } from './policyInputs'
 import type { RoleMemory } from './rolePolicy'
-import { chooseRoleAction } from './rolePolicy'
-import { foeSashHolds } from './sashGuard'
+import { chooseRoleAction, highestRoll, readPredictions } from './rolePolicy'
+import { foeSashHolds, ourSashHolds } from './sashGuard'
 import type { BattleSession } from './session'
-import { beginTurn, createSession } from './session'
+import { aiDamageDepsFor, beginTurn, createSession } from './session'
 import { createRandomSource } from '../rng'
 import type { BattleState } from '../state'
 
@@ -121,5 +122,57 @@ describe('sashGuard - a full-HP Focus Sash foe is not a guaranteed KO', () => {
     expect((bareRange.totalRolls ?? bareRange.rolls)[0]!).toBeGreaterThan(bare.state.battlers[1]!.mon.hp)
     const bareTags = beginAndDecide(bare)[0]!.tags
     expect(bareTags).toContain('ko')
+  })
+})
+
+/** Level 5 Snorlax against a level 5 Cacturne whose Attack is raised so
+ * Needle Arm's highest roll exceeds our HP. */
+function ourSashPosition(item: string): BattleSession {
+  const s = session([{ species: 'SPECIES_SNORLAX', level: 5, item, moves: ['MOVE_TACKLE'] }], [
+    mon('SPECIES_CACTURNE', ['MOVE_NEEDLE_ARM'], { ability: 'ABILITY_SAND_RUSH' }),
+  ])
+  const foe = s.state.battlers[1]!
+  patchMon(s.state, 1, 0, { rawStats: { ...foe.mon.rawStats, atk: 500 } })
+  return s
+}
+
+describe('ourSashHolds - a full-HP Focus Sash holder on our side is not KO-threatened', () => {
+  it('ourSashHolds is true for a full-HP battler 0 with Focus Sash, false below full HP or without the item', () => {
+    const s = ourSashPosition('ITEM_FOCUS_SASH')
+    expect(ourSashHolds(s)).toBe(true)
+
+    // Negative case: not at full HP.
+    const hurt = ourSashPosition('ITEM_FOCUS_SASH')
+    const maxHp = hurt.state.battlers[0]!.mon.maxHp
+    patchMon(hurt.state, 0, 0, { hp: maxHp - 1 })
+    expect(ourSashHolds(hurt)).toBe(false)
+
+    // Negative case: no item.
+    const bare = ourSashPosition('ITEM_NONE')
+    expect(ourSashHolds(bare)).toBe(false)
+  })
+
+  it('readPredictions does not set koThreat against a full-HP Sash holder, but does without it or below full HP', () => {
+    const threatOf = (s: BattleSession): boolean => {
+      const view = readPredictions(s, 100)
+      expect(view.predictedMoveId).not.toBeNull()
+      const deps = aiDamageDepsFor(s.data, s.state, s.inverseBattle)
+      const range = aiDamageRolls(s.state, view.predictedMoveId!, 1, 0, deps)
+      expect(range).not.toBeNull()
+      expect(highestRoll(range!)).toBeGreaterThanOrEqual(s.state.battlers[0]!.mon.hp)
+      return view.koThreat
+    }
+
+    // No item: the predicted hit reaches our HP, so it is a KO threat.
+    expect(threatOf(ourSashPosition('ITEM_NONE'))).toBe(true)
+
+    // Full-HP Focus Sash: the same hit is not a KO threat.
+    expect(threatOf(ourSashPosition('ITEM_FOCUS_SASH'))).toBe(false)
+
+    // Negative case: the Sash holder at maxHp-1 is threatened again.
+    const hurt = ourSashPosition('ITEM_FOCUS_SASH')
+    const maxHp = hurt.state.battlers[0]!.mon.maxHp
+    patchMon(hurt.state, 0, 0, { hp: maxHp - 1 })
+    expect(threatOf(hurt)).toBe(true)
   })
 })

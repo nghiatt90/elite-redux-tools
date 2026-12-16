@@ -62,7 +62,7 @@ import { legalChoices, switchableBenchSlots } from './expectimax'
 import type { PolicyTraceEntry } from './policyBattle'
 import { guaranteedKo, ourDamageRange, pivotMoves, predictAi } from './policyInputs'
 import { leechSeedWorks, recoveryMoveWorks, statusMoveWorks, targetBlocksStatusMove } from './roleMoveWorks'
-import { foeSashHolds } from './sashGuard'
+import { foeSashHolds, ourSashHolds } from './sashGuard'
 import type { BattleSession } from './session'
 import { aiDamageDepsFor, beginTurn, buildMoveAction, cloneSession, groundingFor, stepTurn } from './session'
 
@@ -307,6 +307,7 @@ export function readPredictions(session: BattleSession, safetyPct: number): Pred
   const samples = predictAi(session, SAMPLE_COUNT, PREDICTION_SEED)
   const ourHp = session.state.battlers[0]?.mon.hp ?? 0
   const deps = aiDamageDepsFor(session.data, session.state, session.inverseBattle)
+  const sashHolds = ourSashHolds(session)
   const switchCounts = new Map<number, number>()
   let threatened = false
   let koThreat = false
@@ -335,7 +336,9 @@ export function readPredictions(session: BattleSession, safetyPct: number): Pred
     const range = aiDamageRolls(session.state, moveId, 1, 0, deps)
     if (!range || range.isImmune) continue
     const high = highestRoll(range)
-    if (high >= ourHp) koThreat = true
+    // MODEL CHOICE: multi-hit moves break the Sash, but they are not special-cased
+    // here (same choice as the foe-side guard, rolePolicy.ts `guaranteedKoMoves`).
+    if (high >= ourHp && !sashHolds) koThreat = true
     if (high >= ourHp || high * 100 > safetyPct * ourHp) threatened = true
     if (high > bestHigh) {
       bestHigh = high
