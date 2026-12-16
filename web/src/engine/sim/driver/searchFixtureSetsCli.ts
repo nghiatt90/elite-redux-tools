@@ -8,6 +8,7 @@ import * as fs from 'node:fs'
 import { realpathSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { applyLeagueMoveLock, leagueMoveLockViolations } from './leagueLock'
 import { loadSimData } from './loadSimData'
 import type { PolicyComparisonFixture } from './policyComparison'
 import { searchFixtureSets } from './searchFixtureSets'
@@ -145,8 +146,25 @@ async function main(): Promise<void> {
     ...(args.fights !== undefined ? { fights: args.fights } : {}),
   })
 
+  const locked = applyLeagueMoveLock(data, result.fixture, {
+    games: args.games,
+    seedOffset: args.seedOffset,
+  })
+  for (const entry of locked.chosen) {
+    console.log(
+      `leagueLock ${entry.species}: ${entry.moves.join(', ')} (wins=${entry.wins}/${entry.clean})`,
+    )
+  }
+  const violations = leagueMoveLockViolations(locked.fixture)
+  if (violations.length > 0) {
+    console.error(
+      `leagueMoveLockViolations remained after applyLeagueMoveLock: ${JSON.stringify(violations)}`,
+    )
+    process.exit(1)
+  }
+
   fs.mkdirSync(dirname(resolve(args.out)), { recursive: true })
-  fs.writeFileSync(args.out, JSON.stringify(result.fixture, null, 2))
+  fs.writeFileSync(args.out, JSON.stringify(locked.fixture, null, 2))
   fs.mkdirSync(dirname(resolve(args.report)), { recursive: true })
   fs.writeFileSync(args.report, JSON.stringify(result.report, null, 2))
 
