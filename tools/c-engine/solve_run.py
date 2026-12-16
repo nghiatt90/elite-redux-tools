@@ -1,16 +1,20 @@
-"""End-to-end run solver driver: fixture -> leads -> sets -> roles -> pick.
+"""End-to-end run solver driver: fixture -> leads -> sets -> roles -> pick -> playbook.
 
     python3 -I tools/c-engine/solve_run.py --species S1,S2,S3,S4,S5,S6 --workdir DIR
         [--dist web/dist-solver] [--chunks 5] [--games 10] [--seed-offset 1000]
-        [--procs 5] [--stages fixture,leads,sets,roles,pick] [--node node]
+        [--procs 5] [--stages fixture,leads,sets,roles,pick,playbook] [--node node]
 
 Each stage writes into DIR; a stage whose output file already exists is
 skipped. Stages 2-4 split the input fixture's fights across chunks and run the
 chunk CLIs in parallel, then merge the reported fights back into a deep copy of
 the input fixture. Per-stage wall seconds are merged into DIR/timings.json and
-DIR/summary.json is written after pick when DIR/pick-report.json exists.
+DIR/summary.json is written after pick and after playbook when
+DIR/pick-report.json exists.
 
-All command execution goes through run(cmd, log_path), which returns a
+The playbook stage distils a decision tree from the picked fixture, plays it on
+the C engine for every fight, and scores it into DIR/score-playbook.json.
+
+All command execution goes through run(cmd, log_path, env=None), which returns a
 Popen-like handle; tests replace it with a fake runner.
 """
 import argparse
@@ -23,8 +27,10 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CB_PICK = os.path.join(HERE, "cbridge_pick.py")
+CB_BATCH = os.path.join(HERE, "cbridge_batch.py")
+CB_SCORE = os.path.join(HERE, "cbridge_score.py")
 
-STAGES = ("fixture", "leads", "sets", "roles", "pick")
+STAGES = ("fixture", "leads", "sets", "roles", "pick", "playbook")
 
 OUTPUTS = {
     "fixture": "fixture.json",
@@ -32,6 +38,7 @@ OUTPUTS = {
     "sets": "fixture-sets.json",
     "roles": "fixture-roles.json",
     "pick": "fixture-picked.json",
+    "playbook": "score-playbook.json",
 }
 
 # stage -> (chunk CLI file name, input fixture name, output fixture name)
@@ -56,11 +63,18 @@ class _Process:
             self._log.close()
 
 
-def run(cmd, log_path):
-    """Start cmd with stdout+stderr going to log_path; return a Popen-like handle."""
+def run(cmd, log_path, env=None):
+    """Start cmd with stdout+stderr going to log_path; return a Popen-like handle.
+
+    When env is given it is merged over os.environ for the child only.
+    """
     os.makedirs(os.path.dirname(os.path.abspath(log_path)), exist_ok=True)
     log = open(log_path, "wb")
-    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
+    child_env = None
+    if env is not None:
+        child_env = dict(os.environ)
+        child_env.update(env)
+    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=child_env)
     return _Process(proc, log)
 
 
@@ -212,6 +226,71 @@ def _run_pick(args, workdir):
         _fail_log(log_path)
 
 
+def _run_playbook(args, workdir):
+    cli = os.path.join(args.dist, "distillPlaybookCli.mjs")
+    _check_cli(cli)
+
+    fixture_path = os.path.join(workdir, "fixture-picked.json")
+    playbook_path = os.path.join(workdir, "playbook.json")
+    distill_log = os.path.join(workdir, "playbook-distill.log")
+    cmd = [
+        args.node,
+        cli,
+        "--fixture",
+        fixture_path,
+        "--out",
+        playbook_path,
+        "--md",
+        os.path.join(workdir, "playbook.md"),
+        "--games",
+        str(args.games),
+        "--seed-offset",
+        str(args.seed_offset),
+    ]
+    rc = _wait(run(cmd, distill_log))
+    if rc != 0:
+        _fail_log(distill_log)
+
+    with open(fixture_path) as f:
+        fixture = json.load(f)
+    c_dir = os.path.join(workdir, "c-playbook")
+    env = {
+        "CBRIDGE_FIXTURE": os.path.abspath(fixture_path),
+        "CBRIDGE_PLAYBOOK": os.path.abspath(playbook_path),
+        "CBRIDGE_OUT": os.path.abspath(c_dir),
+    }
+    for i in range(len(fixture.get("fights", []))):
+        log_path = os.path.join(c_dir, "f%d.log" % i)
+        cmd = [
+            "python3",
+            "-I",
+            CB_BATCH,
+            str(i),
+            "playbook",
+            str(args.games),
+            "1",
+            str(args.procs),
+        ]
+        rc = _wait(run(cmd, log_path, env=env))
+        if rc != 0:
+            print("playbook fight %d failed (exit %d): %s" % (i, rc, log_path))
+
+    score_log = os.path.join(workdir, "playbook-score.log")
+    cmd = [
+        "python3",
+        "-I",
+        CB_SCORE,
+        os.path.abspath(c_dir),
+        "playbook",
+        os.path.abspath(os.path.join(workdir, "score-playbook.json")),
+        "--fixture",
+        os.path.abspath(fixture_path),
+    ]
+    rc = _wait(run(cmd, score_log))
+    if rc != 0:
+        _fail_log(score_log)
+
+
 def _write_summary(workdir):
     report_path = os.path.join(workdir, "pick-report.json")
     if not os.path.exists(report_path):
@@ -224,6 +303,21 @@ def _write_summary(workdir):
         with open(timings_path) as f:
             timings = json.load(f)
 
+    playbook_path = os.path.join(workdir, "score-playbook.json")
+    playbook = None
+    if os.path.exists(playbook_path):
+        with open(playbook_path) as f:
+            playbook = json.load(f)
+    playbook_by_fight = {}
+    playbook_passes = 0
+    playbook_total = 0
+    if playbook is not None:
+        for row in playbook.get("fights", []):
+            playbook_by_fight[int(row["fight"])] = row
+            if row.get("pass") is True:
+                playbook_passes += 1
+        playbook_total = playbook.get("total", len(playbook_by_fight))
+
     fights = []
     passes = 0
     for row in report:
@@ -233,14 +327,19 @@ def _write_summary(workdir):
         wins = match["wins"] if match is not None else 0
         clean = match["clean"] if match is not None else 0
         passed = clean >= 10 and wins >= 0.7 * clean
-        fights.append({
+        fight = {
             "fight": row["fight"],
             "trainer": row.get("trainer"),
             "kind": row.get("kind"),
             "wins": wins,
             "clean": clean,
             "pass": passed,
-        })
+        }
+        if playbook is not None:
+            pb_row = playbook_by_fight.get(int(row["fight"]), {})
+            fight["playbook_wins"] = pb_row.get("wins", 0)
+            fight["playbook_clean"] = pb_row.get("clean", 0)
+        fights.append(fight)
         if passed:
             passes += 1
 
@@ -250,8 +349,12 @@ def _write_summary(workdir):
         "total": len(fights),
         "timings": timings,
     }
+    if playbook is not None:
+        summary["playbook_passes"] = playbook_passes
     _write_json(os.path.join(workdir, "summary.json"), summary)
     print("passes %d/%d" % (passes, len(fights)))
+    if playbook is not None:
+        print("playbook passes %d/%d" % (playbook_passes, playbook_total))
     return summary
 
 
@@ -277,7 +380,7 @@ def parse_args(argv=None):
     ap.add_argument("--games", type=int, default=10)
     ap.add_argument("--seed-offset", type=int, default=1000)
     ap.add_argument("--procs", type=int, default=5)
-    ap.add_argument("--stages", default="fixture,leads,sets,roles,pick")
+    ap.add_argument("--stages", default="fixture,leads,sets,roles,pick,playbook")
     ap.add_argument("--node", default="node")
     args = ap.parse_args(argv)
     if args.chunks < 1:
@@ -295,7 +398,7 @@ def main(argv=None):
         out_path = os.path.join(workdir, OUTPUTS[stage])
         if os.path.exists(out_path):
             print("skip %s (exists)" % stage)
-            if stage == "pick":
+            if stage in ("pick", "playbook"):
                 _write_summary(workdir)
             continue
 
@@ -304,12 +407,14 @@ def main(argv=None):
             _run_fixture(args, workdir)
         elif stage in CHUNKED:
             _run_chunked(stage, args, workdir)
-        else:
+        elif stage == "pick":
             _run_pick(args, workdir)
+        else:
+            _run_playbook(args, workdir)
         elapsed = round(time.monotonic() - t0, 3)
         _update_timings(workdir, stage, elapsed)
         print("%s %ss" % (stage, elapsed))
-        if stage == "pick":
+        if stage in ("pick", "playbook"):
             _write_summary(workdir)
     return 0
 

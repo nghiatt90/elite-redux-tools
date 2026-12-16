@@ -49,7 +49,10 @@ def _script_of(cmd):
             "searchFixtureLeadsCli.mjs",
             "searchFixtureSetsCli.mjs",
             "searchFixtureRolesCli.mjs",
+            "distillPlaybookCli.mjs",
             "cbridge_pick.py",
+            "cbridge_batch.py",
+            "cbridge_score.py",
         ):
             return base
     return ""
@@ -62,18 +65,21 @@ def _write(path, obj):
 
 
 class FakeRunner:
-    def __init__(self, n_fights=3, omit_report=(), fail=None, pick_report=None):
+    def __init__(self, n_fights=3, omit_report=(), fail=None, pick_report=None,
+                 playbook_score=None):
         self.n_fights = n_fights
         self.omit_report = set(omit_report)
         self.fail = fail
         self.pick_report = pick_report
+        self.playbook_score = playbook_score
         self.calls = []
         self.fix_outputs = {}
 
-    def __call__(self, cmd, log_path):
+    def __call__(self, cmd, log_path, env=None):
         flags = _flags(cmd)
         script = _script_of(cmd)
-        self.calls.append({"cmd": list(cmd), "log": log_path, "script": script, "flags": flags})
+        self.calls.append({"cmd": list(cmd), "log": log_path, "script": script,
+                           "flags": flags, "env": env})
         os.makedirs(os.path.dirname(os.path.abspath(log_path)), exist_ok=True)
         with open(log_path, "w") as f:
             f.write("fake %s\n" % script)
@@ -138,6 +144,11 @@ class FakeRunner:
                     for i, fight in enumerate(inp.get("fights", []))
                 ]
             _write(flags["report"], report)
+        elif script == "distillPlaybookCli.mjs":
+            _write(flags["out"], {"source": "playbook", "fights": []})
+        elif script == "cbridge_score.py":
+            if self.playbook_score is not None:
+                _write(cmd[5], self.playbook_score)
         return _Handle(0)
 
 
@@ -241,7 +252,8 @@ def test_resume_skips_existing_fixture_and_leads(tmp_path, monkeypatch, capsys):
     _write(str(work / "fixture-leads.json"), {"source": "base+leads", "fights": fights})
     _write(str(work / "timings.json"), {"fixture": 1.5, "leads": 2.5})
     dist = tmp_path / "dist"
-    _dummy(dist, ["searchFixtureSetsCli.mjs", "searchFixtureRolesCli.mjs"])
+    _dummy(dist, ["searchFixtureSetsCli.mjs", "searchFixtureRolesCli.mjs",
+                  "distillPlaybookCli.mjs"])
 
     runner = FakeRunner()
     _use_runner(monkeypatch, runner)
@@ -263,7 +275,7 @@ def test_resume_skips_existing_fixture_and_leads(tmp_path, monkeypatch, capsys):
         timings = json.load(f)
     assert timings["fixture"] == 1.5
     assert timings["leads"] == 2.5
-    for stage in ("sets", "roles", "pick"):
+    for stage in ("sets", "roles", "pick", "playbook"):
         assert isinstance(timings[stage], float) and timings[stage] >= 0.0
     assert (work / "fixture-picked.json").exists()
     assert (work / "summary.json").exists()
@@ -383,3 +395,105 @@ def test_missing_cli_exits_1_with_build_message(tmp_path, monkeypatch, capsys):
         dist / "searchFixtureLeadsCli.mjs")
     assert expected in err
     assert runner.calls == []
+
+
+def test_playbook_stage_distills_runs_fights_and_scores(tmp_path, monkeypatch, capsys):
+    work = tmp_path / "work"
+    work.mkdir()
+    fights = [_fight(0), _fight(1)]
+    _fixture(work / "fixture-picked.json", fights, source="picked")
+    _write(str(work / "pick-report.json"), [
+        {
+            "fight": i, "trainer": f["trainer"], "kind": f["kind"],
+            "evaluated": True, "picked": 0,
+            "scores": [{"candidate": 0, "wins": 7, "clean": 10}],
+        }
+        for i, f in enumerate(fights)
+    ])
+    dist = tmp_path / "dist"
+    _dummy(dist, ["distillPlaybookCli.mjs"])
+    playbook_score = {
+        "config": "playbook", "need": 10, "pass_rate": 0.7, "total": 2, "passed": 1,
+        "fights": [
+            {"fight": 0, "trainer": "TRAINER_0", "kind": "attack",
+             "games": 10, "clean": 10, "wins": 7, "pass": True},
+            {"fight": 1, "trainer": "TRAINER_1", "kind": "attack",
+             "games": 10, "clean": 10, "wins": 2, "pass": False},
+        ],
+    }
+    runner = FakeRunner(playbook_score=playbook_score)
+    _use_runner(monkeypatch, runner)
+    solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                    "--dist", str(dist), "--games", "4", "--seed-offset", "55",
+                    "--procs", "2", "--stages", "playbook"])
+
+    assert [c["script"] for c in runner.calls] == [
+        "distillPlaybookCli.mjs", "cbridge_batch.py", "cbridge_batch.py",
+        "cbridge_score.py",
+    ]
+
+    distill = runner.calls[0]
+    assert distill["cmd"] == [
+        "node", str(dist / "distillPlaybookCli.mjs"),
+        "--fixture", str(work / "fixture-picked.json"),
+        "--out", str(work / "playbook.json"),
+        "--md", str(work / "playbook.md"),
+        "--games", "4",
+        "--seed-offset", "55",
+    ]
+    assert distill["log"] == str(work / "playbook-distill.log")
+
+    for i, call in enumerate(runner.calls[1:3]):
+        assert call["cmd"] == [
+            "python3", "-I", os.path.join(CENGINE, "cbridge_batch.py"),
+            str(i), "playbook", "4", "1", "2",
+        ]
+        assert call["log"] == str(work / "c-playbook" / ("f%d.log" % i))
+        assert call["env"] == {
+            "CBRIDGE_FIXTURE": os.path.abspath(work / "fixture-picked.json"),
+            "CBRIDGE_PLAYBOOK": os.path.abspath(work / "playbook.json"),
+            "CBRIDGE_OUT": os.path.abspath(work / "c-playbook"),
+        }
+
+    score_call = runner.calls[3]
+    assert score_call["cmd"] == [
+        "python3", "-I", os.path.join(CENGINE, "cbridge_score.py"),
+        os.path.abspath(work / "c-playbook"), "playbook",
+        os.path.abspath(work / "score-playbook.json"),
+        "--fixture", os.path.abspath(work / "fixture-picked.json"),
+    ]
+    assert score_call["log"] == str(work / "playbook-score.log")
+
+    with open(work / "summary.json") as f:
+        summary = json.load(f)
+    assert summary["playbook_passes"] == 1
+    assert summary["fights"][0]["playbook_wins"] == 7
+    assert summary["fights"][0]["playbook_clean"] == 10
+    assert summary["fights"][1]["playbook_wins"] == 2
+    assert summary["fights"][1]["playbook_clean"] == 10
+    with open(work / "timings.json") as f:
+        timings = json.load(f)
+    assert isinstance(timings["playbook"], float) and timings["playbook"] >= 0.0
+
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    assert "passes 2/2" in lines
+    assert "playbook passes 1/2" in lines
+    assert lines.index("passes 2/2") < lines.index("playbook passes 1/2")
+
+
+def test_playbook_stage_skipped_when_score_exists(tmp_path, monkeypatch, capsys):
+    work = tmp_path / "work"
+    work.mkdir()
+    _write(str(work / "score-playbook.json"), {
+        "config": "playbook", "total": 0, "passed": 0, "fights": [],
+    })
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    runner = FakeRunner()
+    _use_runner(monkeypatch, runner)
+    solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                    "--dist", str(dist), "--stages", "playbook"])
+    assert runner.calls == []
+    out = capsys.readouterr().out
+    assert "skip playbook (exists)" in out
