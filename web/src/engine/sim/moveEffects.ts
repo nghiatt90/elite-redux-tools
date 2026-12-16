@@ -384,14 +384,14 @@ export interface MoveEffectContext {
 
 export type MoveEffectHandler = (ctx: MoveEffectContext) => ActionOutcome
 
+/** True when MOVE_EFFECT_RECHARGE skips arming (battle_script_commands.c:2814 `!gProcessingExtraAttacks`). */
+export function skipsRechargeTurn(state: BattleState, _battler: number): boolean { return state.processingExtraAttacks }
+
 /**
  * Outcome builder for move effect handlers.
  * Defaults targetId to ctx.battlerId per Finding 5 (MOVE_TARGET_USER, src/battle_util.c:239-242, 6403-6405).
  */
-function outcome(
-  ctx: MoveEffectContext,
-  fields?: Partial<ActionOutcome>,
-): ActionOutcome {
+function outcome(ctx: MoveEffectContext, fields?: Partial<ActionOutcome>): ActionOutcome {
   return {
     turnOrderIndex: ctx.turnOrderIndex,
     battlerId: ctx.battlerId,
@@ -12816,7 +12816,7 @@ export function applySecondaryMoveEffects(
 
     // MOVE_EFFECT_RECHARGE (battle_script_commands.c:2813-2819)
     if (baseEffectNum === MOVE_EFFECT_RECHARGE) {
-      if (!state.processingExtraAttacks) {
+      if (!skipsRechargeTurn(state, effectBattlerId)) {
         effectBattler.mon.status2 = setFlag(effectBattler.mon.status2, STATUS2_RECHARGE)
         effectBattler.volatiles.rechargeTimer = 2
         state.lockedMoves[effectBattlerId] = moveId

@@ -2112,8 +2112,7 @@ function adjustDamage(
   }
   return damage
 }
-
-const TWO_TURN_EFFECTS: ReadonlySet<string> = new Set([
+export const TWO_TURN_EFFECTS: ReadonlySet<string> = new Set([
   'EFFECT_SEMI_INVULNERABLE',
   'EFFECT_SOLARBEAM',
   'EFFECT_TWO_TURN_SECONDARY',
@@ -2121,7 +2120,26 @@ const TWO_TURN_EFFECTS: ReadonlySet<string> = new Set([
   'EFFECT_ELECTRO_SHOT',
   'EFFECT_SKY_DROP',
 ])
-
+type ChargeDeps = { dataContext: SimDataContext; grounding?: GroundingContext }
+const SOLAR_SKIP_ABILITIES = ['ABILITY_BIG_LEAVES', 'ABILITY_CHLOROPLAST', 'ABILITY_SOLAR_FLARE', 'ABILITY_ACCELERATE']
+function solarSkipsChargeTurn(state: BattleState, b: number, deps: ChargeDeps): boolean {
+  return Boolean(state.battlers[b]) && (SOLAR_SKIP_ABILITIES.some((ab) => battlerHasSimAbility(state, state.battlers[b]!, ab, false, b, false, deps.dataContext)) || isBattlerWeatherAffected(state, b, WEATHER_SUN_ANY, deps))
+}
+function chargeTurnAccelerated(state: BattleState, b: number, effect: string | null, deps: ChargeDeps): boolean {
+  const battler = state.battlers[b]
+  if (!battler) return false
+  if (battlerHasSimAbility(state, battler, 'ABILITY_ACCELERATE', false, b, false, deps.dataContext)) return true
+  if (effect === 'EFFECT_ELECTRO_SHOT' && isBattlerWeatherAffected(state, b, WEATHER_RAIN_ANY, deps)) return true
+  const itemId = battler.mon.itemId, itemNegated = hasFlag(battler.statuses3, STATUS3_EMBARGO) || battlerHasSimAbility(state, battler, 'ABILITY_KLUTZ', false, b, false, deps.dataContext)
+  const holdEffect = !itemNegated && itemId ? (deps.dataContext.item(itemId)?.resolvedHoldEffect ?? null) : null
+  return holdEffect === 'HOLD_EFFECT_POWER_HERB' && !isUnnerveAbilityOnOpposingSide(state, b, deps.dataContext)
+}
+/** True when `moveId` skips its charge turn for battler `b` in `state` (turn.ts:3806-4018). */
+export function skipsChargeTurn(state: BattleState, b: number, moveId: string, deps: ChargeDeps): boolean {
+  const effect = deps.dataContext.move(moveId)?.effect ?? null
+  if (!effect || !TWO_TURN_EFFECTS.has(effect)) return false
+  return effect === 'EFFECT_SOLARBEAM' && solarSkipsChargeTurn(state, b, deps) || chargeTurnAccelerated(state, b, effect, deps)
+}
 /** One Pursuit user a chosen switch has to survive before it leaves, resolved by
  * `findPursuitAttacker` from the CHOSEN actions (the C reads `gChosenActionByBattler`, not
  * `gActionsByTurnOrder`). */
@@ -3806,12 +3824,7 @@ export function executeAction(
     if (moveEffect !== null && TWO_TURN_EFFECTS.has(moveEffect)) {
       const attackerBattler = state.battlers[battlerId]!
       // BattleScript_EffectSolarbeam (:5706-5709): Chloroplast-flag abilities, Accelerate and sun skip the charge turn entirely.
-      const solarSkipsCharge =
-        moveEffect === 'EFFECT_SOLARBEAM' &&
-        (['ABILITY_BIG_LEAVES', 'ABILITY_CHLOROPLAST', 'ABILITY_SOLAR_FLARE', 'ABILITY_ACCELERATE'].some((ab) =>
-          battlerHasSimAbility(state, attackerBattler, ab, false, battlerId, false, deps.dataContext),
-        ) ||
-          isBattlerWeatherAffected(state, battlerId, WEATHER_SUN_ANY, deps))
+      const solarSkipsCharge = moveEffect === 'EFFECT_SOLARBEAM' && solarSkipsChargeTurn(state, battlerId, deps)
       if (solarSkipsCharge && !hasFlag(attackerBattler.mon.status2, STATUS2_MULTIPLETURNS)) {
         // BattleScript_SolarbeamOnFirstTurn (:5716-5722): ppreduce, then straight into the second-turn hit.
         performPpDeduct()
@@ -3992,29 +4005,16 @@ export function executeAction(
           }
         }
 
-        // twoturnmoveacceleratecheck (:5879)
-        const hasAccelerate = battlerHasSimAbility(
-          state,
-          attackerBattler,
-          'ABILITY_ACCELERATE',
-          false,
-          battlerId,
-          false,
-          deps.dataContext,
-        )
-        // Electro Shot (s:5730) checks `jumpifweatheraffected BS_ATTACKER, WEATHER_RAIN_ANY` ahead of twoturnmoveacceleratecheck: in rain it
-        // goes straight to the second-turn hit (after the Sp. Atk raise) without touching a Power Herb.
-        let accelerated = hasAccelerate || (moveEffect === 'EFFECT_ELECTRO_SHOT' && isBattlerWeatherAffected(state, battlerId, WEATHER_RAIN_ANY, deps))
-        if (!accelerated) {
+        // twoturnmoveacceleratecheck (:5879); Electro Shot (s:5730) checks rain ahead of Power Herb.
+        const hasPreItemAccelerate =
+          battlerHasSimAbility(state, attackerBattler, 'ABILITY_ACCELERATE', false, battlerId, false, deps.dataContext) ||
+          (moveEffect === 'EFFECT_ELECTRO_SHOT' && isBattlerWeatherAffected(state, battlerId, WEATHER_RAIN_ANY, deps))
+        const accelerated = hasPreItemAccelerate || skipsChargeTurn(state, battlerId, currentMove.id, deps)
+        if (!hasPreItemAccelerate && accelerated) {
           const itemId = attackerBattler.mon.itemId
-          const itemNegated =
-            hasFlag(attackerBattler.statuses3, STATUS3_EMBARGO) ||
-            battlerHasSimAbility(state, attackerBattler, 'ABILITY_KLUTZ', false, battlerId, false, deps.dataContext)
-          const holdEffect = !itemNegated && itemId ? (deps.dataContext.item(itemId)?.resolvedHoldEffect ?? null) : null
-          if (holdEffect === 'HOLD_EFFECT_POWER_HERB' && !isUnnerveAbilityOnOpposingSide(state, battlerId, deps.dataContext)) {
-            consumeHeldItem(state, attackerBattler, unmodelled)
-            accelerated = true
-          }
+          const negated = hasFlag(attackerBattler.statuses3, STATUS3_EMBARGO) || battlerHasSimAbility(state, attackerBattler, 'ABILITY_KLUTZ', false, battlerId, false, deps.dataContext)
+          const hold = !negated && itemId ? (deps.dataContext.item(itemId)?.resolvedHoldEffect ?? null) : null
+          if (hold === 'HOLD_EFFECT_POWER_HERB') consumeHeldItem(state, attackerBattler, unmodelled)
         }
 
         if (!accelerated) {

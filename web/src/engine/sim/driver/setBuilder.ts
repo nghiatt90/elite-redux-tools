@@ -12,8 +12,10 @@ import {
   WEATHER_SUN_TEMPORARY,
 } from '../constants'
 import { changeBattlerForm, getMegaEvolutionSpecies } from '../formChange'
+import { skipsRechargeTurn } from '../moveEffects'
 import { createRandomSource } from '../rng'
 import type { BattleState, SimPartyMon } from '../state'
+import { TWO_TURN_EFFECTS, skipsChargeTurn } from '../turn'
 import { TOTAL_SPEED_FULL, getBattlerTotalSpeedStat } from '../turnOrder'
 import { STAT_KEYS, type StatKey } from '../../types'
 import { buildPlayerParty, type PlayerMonSpec } from './buildParty'
@@ -26,36 +28,12 @@ import { aiDamageDepsFor, createSession, turnOrderFor, type BattleSession } from
 import type { MonCandidates } from './setBuilderV2'
 import { EV_TEMPLATES, ITEM_POOL, candidateMoves } from './solver'
 
-export interface MoveFoeMatchup {
-  minPct: number
-  maxPct: number
-}
-
-export interface FoeMatchupEntry {
-  outspeeds: boolean
-  moves: Record<string, MoveFoeMatchup>
-}
-
-export interface BuildUnitSetsOptions {
-  maxUtility?: number
-}
-
-export interface BuildUnitSetsResult {
-  sets: PlayerMonSpec[][]
-  itemsPerFight: string[][][]
-  unitScores: number[][]
-}
-
-interface VariantPreset {
-  nature: string
-  evs: Partial<Record<StatKey, number>>
-}
-
-interface Variant {
-  ability: string
-  nature: string
-  evs: Partial<Record<StatKey, number>>
-}
+export interface MoveFoeMatchup { minPct: number; maxPct: number }
+export interface FoeMatchupEntry { outspeeds: boolean; moves: Record<string, MoveFoeMatchup> }
+export interface BuildUnitSetsOptions { maxUtility?: number }
+export interface BuildUnitSetsResult { sets: PlayerMonSpec[][]; itemsPerFight: string[][][]; unitScores: number[][] }
+interface VariantPreset { nature: string; evs: Partial<Record<StatKey, number>> }
+interface Variant { ability: string; nature: string; evs: Partial<Record<StatKey, number>> }
 
 interface FightContext {
   trainerId: string
@@ -205,6 +183,16 @@ function isDamagingMove(data: SimDataBundle, moveId: string): boolean {
   return Boolean(move?.power && move.power > 1)
 }
 
+/** Damage-percentage multiplier modelling a move's drawback for battler 0 in `state`. */
+export function moveRateFactor(data: SimDataBundle, state: BattleState, moveId: string): number {
+  const effect = data.dataContext.move(moveId)?.effect
+  if (effect === 'EFFECT_FOCUS_PUNCH') return 0.25
+  if (effect === 'EFFECT_SNORE' || effect === 'EFFECT_DREAM_EATER') return 0
+  if (effect === 'EFFECT_RECHARGE') return skipsRechargeTurn(state, 0) ? 1 : 0.5
+  if (effect && TWO_TURN_EFFECTS.has(effect)) return skipsChargeTurn(state, 0, moveId, data) ? 1 : 0.5
+  return 1
+}
+
 function resolveFightContext(data: SimDataBundle, trainerId: string): FightContext {
   const capInfo = levelCapForTrainer(trainerId)
   if (!capInfo || !('cap' in capInfo)) {
@@ -287,10 +275,8 @@ function scoreFoeWithState(
       if (r < minRoll) minRoll = r
       if (r > maxRoll) maxRoll = r
     }
-    moves[moveId] = {
-      minPct: (minRoll / foeMaxHp) * 100,
-      maxPct: (maxRoll / foeMaxHp) * 100,
-    }
+    const factor = moveRateFactor(data, state, moveId)
+    moves[moveId] = { minPct: (minRoll / foeMaxHp) * 100 * factor, maxPct: (maxRoll / foeMaxHp) * 100 * factor }
   }
 
   return { outspeeds, moves }
@@ -714,6 +700,13 @@ interface BuiltVariantResult {
   table: FoeMatchupEntry[][][]
 }
 
+function hasPositiveDamage(table: readonly (readonly (readonly FoeMatchupEntry[])[])[], moveId: string): boolean {
+  return table.some((fight) => fight.some((byItem) => byItem.some((foe) => {
+    const e = foe.moves[moveId]
+    return Boolean(e && (e.minPct > 0 || e.maxPct > 0))
+  })))
+}
+
 function buildBestVariantForSpecies(
   data: SimDataBundle,
   fights: readonly FightContext[],
@@ -758,7 +751,7 @@ function buildBestVariantForSpecies(
       let bestMove: string | null = null
       let bestScore = -Infinity
       for (const m of damagingPool) {
-        if (banned.has(m) || moves.includes(m)) continue
+        if (banned.has(m) || moves.includes(m) || !hasPositiveDamage(baseTable, m)) continue
         const { unitScore } = scoreUnitWithTable(baseTable, [...moves, m])
         if (unitScore > bestScore) {
           bestScore = unitScore
