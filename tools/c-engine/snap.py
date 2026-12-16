@@ -335,6 +335,7 @@ def poll(e, nframes=1):
         actions=[u8(G["gActionsByTurnOrder"] + i) for i in range(4)], order=[u8(G["gBattlerByTurnOrder"] + i) for i in range(4)],
         can=u8(G["gCurrentTurnActionNumber"]), afid=u8(G["gCurrentActionFuncId"]), attacker=u8(G["gBattlerAttacker"]),
         target=u8(G["gBattlerTarget"]), move=u16(G["gCurrentMove"]), crit=u8(G["gIsCriticalHit"]), nb=u8(G["gBattlersCount"]),
+        mrf=struct.unpack_from("<I", b, G["gMoveResultFlags"] - P_LO)[0],
         chosenAct=[u8(G["gChosenActionByBattler"] + i) for i in range(4)], chosenMove=[u16(G["gChosenMoveByBattler"] + 2 * i) for i in range(4)],
         stat=[list(b[bm + i * 104 + 60 - P_LO: bm + i * 104 + 68 - P_LO]) for i in range(4)],
         status1=[struct.unpack_from("<I", b, bm + i * 104 + 8 - P_LO)[0] for i in range(4)])

@@ -71,6 +71,13 @@ def test_poll_battler23_status_and_stat():
     assert len(p["status1"]) == 4, len(p["status1"])
 
 
+def test_poll_move_result_flags():
+    e = FakeE()
+    e.put32(G["gMoveResultFlags"], 0x29)
+    p = poll(e, 0)
+    assert p["mrf"] == 0x29, p["mrf"]
+
+
 def test_blob_covers_battler3():
     assert G["gBattleMons"] + 3 * 104 + 68 <= P_LO + P_LEN, (hex(G["gBattleMons"]), hex(P_LO), hex(P_LEN))
 

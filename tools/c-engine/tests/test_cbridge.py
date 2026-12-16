@@ -86,6 +86,44 @@ def test_job_error_names_exception_type():
         cbridge_batch.CB.Game = old_game
 
 
+def test_run_frames_move_result_flags():
+    class FakeE:
+        def __init__(self):
+            self.cmds = []
+
+        def cmd(self, text):
+            self.cmds.append(text)
+            return []
+
+        def pick_count(self):
+            return 0
+
+    def frame(move, mrf, outcome=0):
+        return dict(outcome=outcome, cb2=0, ctrl0=0, mf=0, attacker=0, move=move, hp=[100, 100, 0, 0],
+                    species=[1, 2, 0, 0], crit=0, mrf=mrf)
+
+    frames = [frame(0, 0), frame(5, 0), frame(5, 1, outcome=1)]
+    calls = []
+
+    def fake_poll(e, nframes=1):
+        calls.append(nframes)
+        return frames[len(calls) - 1]
+
+    old = cbridge.poll
+    try:
+        cbridge.poll = fake_poll
+        g = cbridge.Game.__new__(cbridge.Game)
+        g.e = FakeE()
+        g.c = dict(fallback=0, rejected=0, harnessPicked=0, noPrompt=0, hang=0, chooseMismatch=0, nullChoice=0, struggle=0)
+        g.tenure = 0
+        code, ev = g.run_frames(None)
+    finally:
+        cbridge.poll = old
+    assert code == 1, code
+    assert len(ev["seq"]) == 1, ev["seq"]
+    assert ev["seq"][0] == [0, cbridge.REV_M.get(5), 100, 100, 1, 2, 1], ev["seq"][0]
+
+
 def test_no_absolute_home_path():
     for name in ("cbridge.py", "cbridge_batch.py"):
         text = open(os.path.join(CENGINE, name)).read()

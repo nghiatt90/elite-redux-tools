@@ -179,7 +179,9 @@ class Game:
                 cnt = e.pick_count()
             key = (p["attacker"], p["move"])
             if p["mf"] != F_TURNSEL and p["move"] and (not ev["seq"] or (ev["seq"][-1][0], ev["seq"][-1][1]) != (key[0], REV_M.get(key[1]))):
-                ev["seq"].append([key[0], REV_M.get(key[1]), p["hp"][0], p["hp"][1], p["species"][0], p["species"][1]])
+                ev["seq"].append([key[0], REV_M.get(key[1]), p["hp"][0], p["hp"][1], p["species"][0], p["species"][1], p["mrf"]])
+            elif ev["seq"]:
+                ev["seq"][-1][6] |= p["mrf"]
             h = [p["hp"][0], p["hp"][1], REV_S.get(p["species"][0]), REV_S.get(p["species"][1]), p["crit"]]
             if not ev["hp"] or ev["hp"][-1][:4] != h[:4]:
                 ev["hp"].append(h)
