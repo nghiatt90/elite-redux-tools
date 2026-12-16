@@ -713,6 +713,66 @@ function hasPositiveDamage(table: readonly (readonly (readonly FoeMatchupEntry[]
   })))
 }
 
+/**
+ * Standalone damage of a move: sum over fights and foes of its capped `maxPct`
+ * at item index 0 (ITEM_POOL[0] = Life Orb). `maxPct` already includes
+ * `moveRateFactor`, so Focus Punch, Self Destruct, two-turn and off-category
+ * moves score low. Used only to break zero-gain ties in the greedy pick.
+ */
+function standaloneDamage(
+  table: readonly (readonly (readonly FoeMatchupEntry[])[])[],
+  moveId: string,
+): number {
+  let total = 0
+  for (const fight of table) {
+    const byItem = fight[0]
+    if (!byItem) continue
+    for (const foe of byItem) {
+      total += Math.min(foe.moves[moveId]?.maxPct ?? 0, 100)
+    }
+  }
+  return total
+}
+
+/**
+ * Fills `slots` greedy damaging move picks. Filter: not banned, not already
+ * picked, and positive damage somewhere in the table. Primary key is the unit
+ * score with `m` appended (higher wins). When two candidates are within 1e-9
+ * on that key, the higher `standaloneDamage` wins; if that also ties, pool
+ * order keeps the first one.
+ */
+export function pickGreedyDamagingMoves(
+  baseTable: readonly (readonly (readonly FoeMatchupEntry[])[])[],
+  damagingPool: readonly string[],
+  banned: ReadonlySet<string>,
+  slots = 4,
+): string[] {
+  const moves: string[] = []
+  for (let slot = 0; slot < slots; slot++) {
+    let bestMove: string | null = null
+    let bestScore = -Infinity
+    let bestStandalone = -Infinity
+    for (const m of damagingPool) {
+      if (banned.has(m) || moves.includes(m) || !hasPositiveDamage(baseTable, m)) continue
+      const { unitScore } = scoreUnitWithTable(baseTable, [...moves, m])
+      if (bestMove === null || unitScore > bestScore + 1e-9) {
+        bestMove = m
+        bestScore = unitScore
+        bestStandalone = standaloneDamage(baseTable, m)
+      } else if (Math.abs(unitScore - bestScore) < 1e-9) {
+        const sd = standaloneDamage(baseTable, m)
+        if (sd > bestStandalone) {
+          bestMove = m
+          bestScore = unitScore
+          bestStandalone = sd
+        }
+      }
+    }
+    if (bestMove) moves.push(bestMove)
+  }
+  return moves
+}
+
 function buildBestVariantForSpecies(
   data: SimDataBundle,
   fights: readonly FightContext[],
@@ -752,20 +812,7 @@ function buildBestVariantForSpecies(
     const sampleSession = cached.baseline.sampleSession
 
     // Step 5.1: Greedy damaging moves (4 slots).
-    let moves: string[] = []
-    for (let slot = 0; slot < 4; slot++) {
-      let bestMove: string | null = null
-      let bestScore = -Infinity
-      for (const m of damagingPool) {
-        if (banned.has(m) || moves.includes(m) || !hasPositiveDamage(baseTable, m)) continue
-        const { unitScore } = scoreUnitWithTable(baseTable, [...moves, m])
-        if (unitScore > bestScore) {
-          bestScore = unitScore
-          bestMove = m
-        }
-      }
-      if (bestMove) moves.push(bestMove)
-    }
+    let moves: string[] = pickGreedyDamagingMoves(baseTable, damagingPool, banned, 4)
 
     let activeTable = baseTable
     let scored = scoreUnitWithTable(activeTable, moves)
