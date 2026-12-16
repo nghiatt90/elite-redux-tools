@@ -174,6 +174,48 @@ describe('buildRunFixture', () => {
     expect(warningResult.skipped[0]!.reason).toContain('SPECIES_KIRLIA')
   })
 
+  it('skips the forced-double fight without includeDoubles', () => {
+    const skippedResult = buildRunFixture(data, BASE_TEAM, {
+      fightIds: ['TRAINER_TATE_AND_LIZA_1'],
+    })
+    expect(skippedResult.fixture.fights).toEqual([])
+    expect(skippedResult.fightIds).toEqual([])
+    expect(skippedResult.skipped).toEqual([
+      { fightId: 'TRAINER_TATE_AND_LIZA_1', reason: 'format double' },
+    ])
+  })
+
+  it('emits the forced-double fight with includeDoubles', () => {
+    const doubleResult = buildRunFixture(data, BASE_TEAM, {
+      fightIds: ['TRAINER_TATE_AND_LIZA_1'],
+      includeDoubles: true,
+    })
+    expect(doubleResult.skipped).toEqual([])
+    expect(doubleResult.fightIds).toEqual(['TRAINER_TATE_AND_LIZA_1'])
+    expect(doubleResult.fixture.fights).toHaveLength(1)
+    const fight = doubleResult.fixture.fights[0]!
+    expect(fight.trainer).toBe('TRAINER_TATE_AND_LIZA_1')
+    expect(fight.format).toBe('double')
+    expect(fight.kind).toBe('attack')
+    expect(fight.lead).toBe(0)
+    expect(fight.team).toHaveLength(6)
+    for (const member of fight.team) {
+      expect(member.moves).toHaveLength(4)
+      expect(member.moves.filter((move) => move !== null).length).toBeGreaterThan(0)
+    }
+  }, 600_000)
+
+  it('does not add a format key to a single fight with includeDoubles', () => {
+    const singleResult = buildRunFixture(data, BASE_TEAM, {
+      fightIds: [E4_FIGHT_IDS[0]!],
+      includeDoubles: true,
+    })
+    expect(singleResult.skipped).toEqual([])
+    expect(singleResult.fixture.fights).toHaveLength(1)
+    const fight = singleResult.fixture.fights[0]!
+    expect('format' in fight).toBe(false)
+  }, 600_000)
+
   it('throws on a fight id that is not in FIGHTS', () => {
     expect(() =>
       buildRunFixture(data, BASE_TEAM, { fightIds: ['TRAINER_NOT_A_REAL_FIGHT'] }),
@@ -307,6 +349,29 @@ describe('parseRunFixtureArgs', () => {
       ],
       out: 'out.json',
       includeDeferred: true,
+    })
+  })
+
+  it('parses --include-doubles as a boolean flag', () => {
+    expect(
+      parseRunFixtureArgs([
+        '--include-doubles',
+        '--species',
+        'SPECIES_MARILL,SPECIES_SUDOWOODO,SPECIES_POLITOED,SPECIES_HOPPIP,SPECIES_AIPOM,SPECIES_SUNKERN',
+        '--out',
+        'out.json',
+      ]),
+    ).toEqual({
+      species: [
+        'SPECIES_MARILL',
+        'SPECIES_SUDOWOODO',
+        'SPECIES_POLITOED',
+        'SPECIES_HOPPIP',
+        'SPECIES_AIPOM',
+        'SPECIES_SUNKERN',
+      ],
+      out: 'out.json',
+      includeDoubles: true,
     })
   })
 

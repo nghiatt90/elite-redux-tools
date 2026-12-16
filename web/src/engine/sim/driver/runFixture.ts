@@ -18,6 +18,9 @@ export interface RunFixtureOptions {
   /** Build deferred single fights that have no chainId, using the level and run
    * team deriveRunTeams derives from the row itself. Default false. */
   includeDeferred?: boolean
+  /** Emit forced-double fights (FIGHTS `format: 'double'`) as well as singles,
+   * marking each with `format: 'double'`. Default false. */
+  includeDoubles?: boolean
 }
 
 export interface RunFixtureSkip {
@@ -85,7 +88,9 @@ export function buildRunFixture(
         continue
       }
     }
-    if (figRow.format !== 'single') {
+    const isIncludedDouble =
+      figRow.format === 'double' && options?.includeDoubles === true
+    if (figRow.format !== 'single' && !isIncludedDouble) {
       skipped.push({ fightId: row.fightId, reason: `format ${figRow.format}` })
       continue
     }
@@ -124,7 +129,13 @@ export function buildRunFixture(
       }
     })
 
-    fights.push({ trainer: row.fightId, kind: 'attack', lead: 0, team })
+    fights.push({
+      trainer: row.fightId,
+      kind: 'attack',
+      lead: 0,
+      team,
+      ...(isIncludedDouble ? { format: 'double' as const } : {}),
+    })
     fightIds.push(row.fightId)
   }
 

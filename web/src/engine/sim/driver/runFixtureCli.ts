@@ -1,7 +1,7 @@
 // Command line entry for the C-bridge run fixture generator.
 //
 //   node runFixtureCli.mjs --species S1,S2,S3,S4,S5,S6 --out PATH \
-//     [--fights ID1,ID2] [--branch FROM=TO,...] [--include-deferred]
+//     [--fights ID1,ID2] [--branch FROM=TO,...] [--include-deferred] [--include-doubles]
 
 import * as fs from 'node:fs'
 import { realpathSync } from 'node:fs'
@@ -12,9 +12,9 @@ import { loadSimData } from './loadSimData'
 import { buildRunFixture } from './runFixture'
 
 const USAGE =
-  'Usage: runFixtureCli --species S1,S2,S3,S4,S5,S6 --out PATH [--fights ID1,ID2] [--branch FROM=TO,...] [--include-deferred]'
+  'Usage: runFixtureCli --species S1,S2,S3,S4,S5,S6 --out PATH [--fights ID1,ID2] [--branch FROM=TO,...] [--include-deferred] [--include-doubles]'
 
-const BOOLEAN_FLAGS = new Set(['include-deferred'])
+const BOOLEAN_FLAGS = new Set(['include-deferred', 'include-doubles'])
 
 function parseListFlag(raw: string, flag: string): string[] {
   const parts = raw.split(',').map((s) => s.trim())
@@ -30,6 +30,7 @@ export interface RunFixtureArgs {
   fightIds?: string[]
   branchChoice?: Record<string, string>
   includeDeferred?: boolean
+  includeDoubles?: boolean
 }
 
 export function parseRunFixtureArgs(argv: readonly string[]): RunFixtureArgs {
@@ -52,7 +53,14 @@ export function parseRunFixtureArgs(argv: readonly string[]): RunFixtureArgs {
     i++
   }
 
-  const allowedFlags = new Set(['species', 'out', 'fights', 'branch', 'include-deferred'])
+  const allowedFlags = new Set([
+    'species',
+    'out',
+    'fights',
+    'branch',
+    'include-deferred',
+    'include-doubles',
+  ])
   for (const key of flags.keys()) {
     if (!allowedFlags.has(key)) {
       throw new Error(`${USAGE}\nUnknown flag: --${key}`)
@@ -95,6 +103,7 @@ export function parseRunFixtureArgs(argv: readonly string[]): RunFixtureArgs {
     ...(fightIds !== undefined ? { fightIds } : {}),
     ...(branchChoice !== undefined ? { branchChoice } : {}),
     ...(flags.has('include-deferred') ? { includeDeferred: true } : {}),
+    ...(flags.has('include-doubles') ? { includeDoubles: true } : {}),
   }
 }
 
@@ -107,6 +116,7 @@ async function main(): Promise<void> {
     ...(args.fightIds !== undefined ? { fightIds: args.fightIds } : {}),
     ...(args.branchChoice !== undefined ? { branchChoice: args.branchChoice } : {}),
     ...(args.includeDeferred ? { includeDeferred: true } : {}),
+    ...(args.includeDoubles ? { includeDoubles: true } : {}),
   })
 
   const locked = applyLeagueMoveLock(data, result.fixture, { games: 10, seedOffset: 0 })

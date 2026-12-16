@@ -76,6 +76,7 @@ export interface PolicyComparisonFight {
   kind: string
   lead: number
   team: PolicyComparisonMember[]
+  format?: 'double'
 }
 
 export interface PolicyComparisonFixture {
