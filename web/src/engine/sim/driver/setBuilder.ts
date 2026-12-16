@@ -36,6 +36,8 @@ export interface BuildUnitSetsOptions {
   /** Explicit level cap per trainer id, for rows whose cap the caller derived from
    * the FIGHTS row itself (a deferred row has no cap from `levelCapForTrainer`). */
   levelCaps?: Readonly<Record<string, number>>
+  /** Keep only the variant matching this ability and nature; throws if none matches. */
+  onlyVariant?: { ability: string; nature: string }
 }
 export interface BuildUnitSetsResult { sets: PlayerMonSpec[][]; itemsPerFight: string[][][]; unitScores: number[][] }
 export { pickGreedyDamagingMoves } from './greedyDamagingMoves'
@@ -862,10 +864,8 @@ function toPlayerMonSpec(
   }
 }
 
-/**
- * Builds K candidate sets per species (shared across all fights in `trainerIds`)
- * plus the best held item per fight from `ITEM_POOL`.
- */
+/** Builds K candidate sets per species (shared across all fights in `trainerIds`) plus the
+ * best held item per fight from `ITEM_POOL`. Throws when `onlyVariant` matches no variant. */
 export function buildUnitSets(
   data: SimDataBundle,
   trainerIds: readonly string[],
@@ -893,15 +893,16 @@ export function buildUnitSets(
     }
 
     const rawAbilities = (species.abilities ?? []) as (string | null)[]
-    const abilities = orderPartnerOnlyAbilitiesLast([...new Set(
-      rawAbilities.filter((a): a is string => Boolean(a) && a !== 'ABILITY_NONE'),
-    )])
+    const abilities = orderPartnerOnlyAbilitiesLast([...new Set(rawAbilities.filter((a): a is string => Boolean(a) && a !== 'ABILITY_NONE'))])
+    const only = options?.onlyVariant
     const variants: Variant[] = []
     for (const ability of abilities) {
       for (const preset of PRESETS) {
         variants.push({ ability, nature: preset.nature, evs: preset.evs })
       }
     }
+    if (only) variants.splice(0, variants.length, ...variants.filter((v) => v.ability === only.ability && v.nature === only.nature))
+    if (variants.length === 0) throw new Error(`buildUnitSets: no variant matches ${only?.ability} / ${only?.nature}`)
 
     const pool = candidateMoves(data, speciesId, minLevelCap, 999, { wide: true })
     const damagingPool = pool.filter((m) => isDamagingMove(data, m))
