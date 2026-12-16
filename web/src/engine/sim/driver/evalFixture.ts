@@ -7,7 +7,10 @@ import {
   buildFightSetup,
   gameSeed,
   playComparisonGame,
+  type ComparisonGameOptions,
+  type ComparisonGameRecord,
   type PolicyComparisonFixture,
+  type PolicyFightSetup,
 } from './policyComparison'
 import { wilson95 } from './trialSolve'
 
@@ -45,6 +48,27 @@ export interface EvalFixtureScore {
   logs?: EvalFixtureLog[]
 }
 
+/** Fight indices evaluated for a fixture: every fight in fixture order by
+ * default, and explicit selections sorted so output order does not depend on
+ * the CLI argument order. */
+export function selectedFightIndices(
+  fixture: PolicyComparisonFixture,
+  fights?: number[],
+): number[] {
+  const selected = fights ?? fixture.fights.map((_, index) => index)
+  return [...selected].sort((a, b) => a - b)
+}
+
+/** One role-policy game on a fight setup, the same game loop `evalFixture`
+ * uses for every fight. Extra options are the comparison loop's observer hooks. */
+export function playRoleFixtureGame(
+  setup: PolicyFightSetup,
+  seed: number,
+  options: ComparisonGameOptions = {},
+): ComparisonGameRecord {
+  return playComparisonGame(setup, 'role', seed, options)
+}
+
 export function evalFixture(
   data: SimDataBundle,
   fixture: PolicyComparisonFixture,
@@ -62,10 +86,7 @@ export function evalFixture(
   const maxTurnsIfSet = maxTurns !== undefined ? { maxTurns } : {}
   const need = options.need ?? games
   const passRate = options.passRate ?? 0.7
-  // Default: every fight in fixture order. An explicit selection is sorted so
-  // the output order does not depend on the CLI argument order.
-  const selected = options.fights ?? fixture.fights.map((_, index) => index)
-  const indices = [...selected].sort((a, b) => a - b)
+  const indices = selectedFightIndices(fixture, options.fights)
 
   const results: EvalFixtureFight[] = []
   const logs: EvalFixtureLog[] = []
@@ -83,9 +104,8 @@ export function evalFixture(
         try {
           const seed = gameSeed(seedOffset, game)
           const logging = logGames > 0 && game <= logUpTo
-          const record = playComparisonGame(
+          const record = playRoleFixtureGame(
             setup,
-            'role',
             seed,
             logging ? { ...maxTurnsIfSet, collectLog: true } : maxTurnsIfSet,
           )

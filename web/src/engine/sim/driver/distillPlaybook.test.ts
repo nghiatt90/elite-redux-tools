@@ -1,0 +1,301 @@
+/* eslint-disable react-hooks/rules-of-hooks -- useMove is the sim's action builder, not a React hook */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import {
+  distillFight,
+  distillFixture,
+  formatDistillLines,
+  type DistillGame,
+  type DistillSample,
+} from './distillPlaybook'
+import { parseDistillPlaybookArgs } from './distillPlaybookCli'
+import { loadSimData } from './loadSimData'
+import { validatePlaybook, type PlaybookAction } from './playbook'
+import type { PolicyComparisonFixture } from './policyComparison'
+
+const FIXTURE_PATH = resolve(
+  import.meta.dirname,
+  '../../../../../docs/battle-sim/role-policy-test-fights.json',
+)
+const fixture = JSON.parse(readFileSync(FIXTURE_PATH, 'utf8')) as PolicyComparisonFixture
+const data = loadSimData()
+
+const mv = (id: string): PlaybookAction => ({ move: id })
+const sw = (id: string): PlaybookAction => ({ switch: id })
+
+function sample(
+  ourSpecies: string,
+  foeSpecies: string,
+  ourHpPct: number,
+  action: PlaybookAction,
+): DistillSample {
+  return { ourSpecies, foeSpecies, ourHpPct, action }
+}
+
+function game(
+  won: boolean,
+  samples: DistillSample[],
+  replacements: string[] = [],
+): DistillGame {
+  return { won, samples, replacements }
+}
+
+const SPEC = { trainer: 'TRAINER_TEST', team: ['SPECIES_A', 'SPECIES_B'] }
+
+describe('distillFight', () => {
+  it('picks the majority action per (our, foe) cell and appends the overall majority', () => {
+    const fight = distillFight(SPEC, [
+      game(true, [
+        sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_1')),
+        sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_1')),
+        sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_2')),
+        sample('SPECIES_A', 'SPECIES_Y', 80, sw('SPECIES_B')),
+        sample('SPECIES_A', 'SPECIES_Y', 80, sw('SPECIES_B')),
+        sample('SPECIES_A', 'SPECIES_Y', 80, mv('MOVE_1')),
+      ]),
+    ])
+    expect(fight.trainer).toBe('TRAINER_TEST')
+    expect(fight.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_1' } },
+      { if: { foe: ['SPECIES_Y'] }, do: { switch: 'SPECIES_B' } },
+      { do: { move: 'MOVE_1' } },
+    ])
+    expect(fight.replace).toEqual(['SPECIES_A', 'SPECIES_B'])
+  })
+
+  it('breaks ties by first occurrence, in a cell and overall', () => {
+    const firstA = distillFight(SPEC, [
+      game(true, [
+        sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_A')),
+        sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_B')),
+      ]),
+    ])
+    expect(firstA.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_A' } },
+      { do: { move: 'MOVE_A' } },
+    ])
+
+    const firstB = distillFight(SPEC, [
+      game(true, [
+        sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_B')),
+        sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_A')),
+      ]),
+    ])
+    expect(firstB.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_B' } },
+      { do: { move: 'MOVE_B' } },
+    ])
+
+    const overallTie = distillFight(SPEC, [
+      game(true, [
+        sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_A')),
+        sample('SPECIES_A', 'SPECIES_Y', 80, mv('MOVE_B')),
+      ]),
+    ])
+    expect(overallTie.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_A' } },
+      { if: { foe: ['SPECIES_Y'] }, do: { move: 'MOVE_B' } },
+      { do: { move: 'MOVE_A' } },
+    ])
+  })
+
+  it('emits the HP split only when both sides have >= 4 samples and differ', () => {
+    const low = [49, 20, 10, 30].map((hp) =>
+      sample('SPECIES_A', 'SPECIES_X', hp, mv('MOVE_LOW')),
+    )
+    const high = [50, 80, 100, 70].map((hp) =>
+      sample('SPECIES_A', 'SPECIES_X', hp, mv('MOVE_HIGH')),
+    )
+
+    const split = distillFight(SPEC, [game(true, [...low, ...high])])
+    expect(split.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'], ourHpPctBelow: 50 }, do: { move: 'MOVE_LOW' } },
+      { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_HIGH' } },
+      { do: { move: 'MOVE_LOW' } },
+    ])
+
+    const sameAction = distillFight(SPEC, [
+      game(true, [
+        ...low,
+        ...[50, 80, 100, 70].map((hp) =>
+          sample('SPECIES_A', 'SPECIES_X', hp, mv('MOVE_LOW')),
+        ),
+      ]),
+    ])
+    expect(sameAction.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_LOW' } },
+      { do: { move: 'MOVE_LOW' } },
+    ])
+
+    const tooFewLow = distillFight(SPEC, [game(true, [...low.slice(0, 3), ...high])])
+    expect(tooFewLow.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_HIGH' } },
+      { do: { move: 'MOVE_HIGH' } },
+    ])
+
+    const tooFewHigh = distillFight(SPEC, [game(true, [...low, ...high.slice(0, 3)])])
+    expect(tooFewHigh.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_LOW' } },
+      { do: { move: 'MOVE_LOW' } },
+    ])
+  })
+
+  it('merges consecutive foe-only rules with the same action', () => {
+    const merged = distillFight(SPEC, [
+      game(true, [
+        sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_1')),
+        sample('SPECIES_A', 'SPECIES_Y', 80, mv('MOVE_1')),
+        sample('SPECIES_A', 'SPECIES_Z', 80, mv('MOVE_1')),
+      ]),
+    ])
+    expect(merged.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X', 'SPECIES_Y', 'SPECIES_Z'] }, do: { move: 'MOVE_1' } },
+      { do: { move: 'MOVE_1' } },
+    ])
+
+    const nonConsecutive = distillFight(SPEC, [
+      game(true, [
+        sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_1')),
+        sample('SPECIES_A', 'SPECIES_Y', 80, mv('MOVE_2')),
+        sample('SPECIES_A', 'SPECIES_Z', 80, mv('MOVE_1')),
+      ]),
+    ])
+    expect(nonConsecutive.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_1' } },
+      { if: { foe: ['SPECIES_Y'] }, do: { move: 'MOVE_2' } },
+      { if: { foe: ['SPECIES_Z'] }, do: { move: 'MOVE_1' } },
+      { do: { move: 'MOVE_1' } },
+    ])
+
+    const splitMerged = distillFight(SPEC, [
+      game(true, [
+        ...[49, 20, 10, 30].map((hp) => sample('SPECIES_A', 'SPECIES_X', hp, mv('MOVE_LOW'))),
+        ...[50, 80, 100, 70].map((hp) => sample('SPECIES_A', 'SPECIES_X', hp, mv('MOVE_HIGH'))),
+        sample('SPECIES_A', 'SPECIES_Y', 80, mv('MOVE_HIGH')),
+      ]),
+    ])
+    expect(splitMerged.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'], ourHpPctBelow: 50 }, do: { move: 'MOVE_LOW' } },
+      { if: { foe: ['SPECIES_X', 'SPECIES_Y'] }, do: { move: 'MOVE_HIGH' } },
+      { do: { move: 'MOVE_HIGH' } },
+    ])
+  })
+
+  it('uses only won games, falling back to all games when none were won', () => {
+    const withWin = distillFight(SPEC, [
+      game(true, [sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_WIN'))]),
+      game(false, [
+        sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_LOSS')),
+        sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_LOSS')),
+      ]),
+    ])
+    expect(withWin.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_WIN' } },
+      { do: { move: 'MOVE_WIN' } },
+    ])
+
+    const noWins = distillFight(SPEC, [
+      game(false, [sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_A'))]),
+      game(false, [
+        sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_B')),
+        sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_B')),
+      ]),
+    ])
+    expect(noWins.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_B' } },
+      { do: { move: 'MOVE_B' } },
+    ])
+  })
+
+  it('orders replace by faint-replacement frequency, then fixture team order', () => {
+    const fight = distillFight(
+      { trainer: 'TRAINER_TEST', team: ['SPECIES_A', 'SPECIES_B', 'SPECIES_C', 'SPECIES_D'] },
+      [
+        game(true, [], ['SPECIES_D', 'SPECIES_C']),
+        game(true, [], ['SPECIES_C', 'SPECIES_B']),
+        game(true, [], ['SPECIES_B']),
+      ],
+    )
+    expect(fight.replace).toEqual(['SPECIES_B', 'SPECIES_C', 'SPECIES_D', 'SPECIES_A'])
+    expect(fight.rules).toEqual({})
+  })
+})
+
+describe('parseDistillPlaybookArgs', () => {
+  it('parses the documented flags and defaults', () => {
+    expect(parseDistillPlaybookArgs(['--fixture', 'fix.json', '--out', 'out.json'])).toEqual({
+      fixture: 'fix.json',
+      out: 'out.json',
+      games: 10,
+      seedOffset: 0,
+    })
+    expect(
+      parseDistillPlaybookArgs([
+        '--fixture',
+        'fix.json',
+        '--out',
+        'out.json',
+        '--md',
+        'out.md',
+        '--games',
+        '3',
+        '--fights',
+        '0,4,23',
+        '--seed-offset',
+        '1000',
+      ]),
+    ).toEqual({
+      fixture: 'fix.json',
+      out: 'out.json',
+      md: 'out.md',
+      games: 3,
+      fights: [0, 4, 23],
+      seedOffset: 1000,
+    })
+  })
+
+  it('rejects an unknown flag or missing --out', () => {
+    expect(() =>
+      parseDistillPlaybookArgs(['--fixture', 'fix.json', '--out', 'out.json', '--bogus', '1']),
+    ).toThrow(/Usage:/)
+    expect(() => parseDistillPlaybookArgs(['--fixture', 'fix.json'])).toThrow(/Usage:/)
+  })
+})
+
+describe('distillFixture', () => {
+  it(
+    'distils and evaluates fight 0 on 2 games and formats the stdout lines',
+    { timeout: 300_000 },
+    () => {
+      const result = distillFixture(data, fixture, {
+        fixturePath: FIXTURE_PATH,
+        games: 2,
+        fights: [0],
+      })
+      const playbook = validatePlaybook(result.playbook)
+      expect(playbook.version).toBe(1)
+      expect(playbook.source).toContain(FIXTURE_PATH)
+      expect(playbook.source).toContain('games=2')
+      expect(playbook.source).toContain('seedOffset=0')
+      expect(result.fights).toHaveLength(1)
+      const fightResult = result.fights[0]!
+      expect(fightResult.fight).toBe(0)
+      expect(fightResult.trainer).toBe(fixture.fights[0]!.trainer)
+      expect(fightResult.playbook).toBe(result.playbook.fights[0])
+      expect(fightResult.ruleCount).toBe(
+        Object.values(fightResult.playbook.rules).reduce((sum, rules) => sum + rules.length, 0),
+      )
+      expect(fightResult.roleGames).toBeGreaterThan(0)
+      expect(fightResult.roleGames).toBeLessThanOrEqual(2)
+      expect(fightResult.playbookGames).toBeLessThanOrEqual(2)
+
+      const lines = formatDistillLines(result)
+      expect(lines).toHaveLength(2)
+      expect(lines[0]).toMatch(
+        /^f0 TRAINER_SIDNEY role \d+\/\d+ playbook \d+\/\d+ rules \d+$/,
+      )
+      expect(lines[1]).toMatch(/^total role \d+\/\d+ playbook \d+\/\d+ rules \d+$/)
+    },
+  )
+})

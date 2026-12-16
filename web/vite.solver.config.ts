@@ -19,6 +19,7 @@ export default defineConfig({
         searchFixtureLeadsCli: 'src/engine/sim/driver/searchFixtureLeadsCli.ts',
         searchFixtureSetsCli: 'src/engine/sim/driver/searchFixtureSetsCli.ts',
         searchFixtureRolesCli: 'src/engine/sim/driver/searchFixtureRolesCli.ts',
+        distillPlaybookCli: 'src/engine/sim/driver/distillPlaybookCli.ts',
       },
       output: { entryFileNames: '[name].mjs', format: 'es' },
     },

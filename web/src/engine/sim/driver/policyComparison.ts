@@ -26,7 +26,7 @@ import {
 import { createRandomSource } from '../rng'
 import type { ChosenAction } from '../turnOrder'
 import type { TurnOutcome } from '../turn'
-import type { BattlerState, SimPartyMon } from '../state'
+import type { BattlerState, BattleState, SimPartyMon } from '../state'
 import type { StatKey } from '../../types'
 import type { PlayerMonSpec } from './buildParty'
 import { buildPlayerParty } from './buildParty'
@@ -629,6 +629,10 @@ export interface ComparisonGameOptions {
   /** Called after the inner policy returns its choice and before that choice is
    * returned, with the live session (after `beginTurn`). Must not mutate. */
   onDecision?: (session: BattleSession, turn: number, choice: PlayerChoice | null) => void
+  /** Called after the role layer's replacement callback picks a party slot for
+   * our side, with the live state and the picked slot. Probe clones (a cloned
+   * session's own replacement call) are not reported. Must not mutate. */
+  onReplacement?: (state: BattleState, battlerId: number, slot: number) => void
 }
 
 export interface ComparisonGameRecord {
@@ -777,6 +781,41 @@ export function eligibleRoles(setup: PolicyFightSetup, slot: number): RoleName[]
   return roles
 }
 
+export interface SetupBattleOptions {
+  policy: PolicyFn
+  playerReplacement?: (state: BattleState, battlerId: number) => number
+  leadIndex?: number
+  maxTurns?: number
+  onTurn?: (turn: number, choice: PlayerChoice | null, step: StepResult) => void
+}
+
+/** Plays one battle on a fixture fight's setup with an arbitrary policy and
+ * replacement, using the same session options as `playComparisonGame`. */
+export function playSetupBattle(
+  setup: PolicyFightSetup,
+  seed: number,
+  options: SetupBattleOptions,
+): PolicyBattleResult {
+  return playPolicyBattle({
+    data: setup.data,
+    playerParty: setup.party,
+    opponentTrainer: setup.trainer,
+    tier: setup.tier,
+    seed,
+    leadIndex: options.leadIndex ?? setup.leadIndex,
+    format: setup.fightSpec.format,
+    inverseBattle: setup.fightSpec.inverseBattle,
+    battleEvents: setup.fightSpec.battleEvents,
+    startFieldEffects: setup.fightSpec.startFieldEffects,
+    policy: options.policy,
+    ...(options.playerReplacement !== undefined
+      ? { playerReplacement: options.playerReplacement }
+      : {}),
+    ...(options.onTurn !== undefined ? { onTurn: options.onTurn } : {}),
+    maxTurns: options.maxTurns ?? 200,
+  })
+}
+
 export function playComparisonGame(
   setup: PolicyFightSetup,
   policyKind: PolicyKind,
@@ -788,20 +827,6 @@ export function playComparisonGame(
     collectLog: options.collectLog,
     stayProbe: policyKind === 'role',
   })
-  const common = {
-    data: setup.data,
-    playerParty: setup.party,
-    opponentTrainer: setup.trainer,
-    tier: setup.tier,
-    seed,
-    leadIndex: options.leadIndex ?? setup.leadIndex,
-    format: setup.fightSpec.format,
-    inverseBattle: setup.fightSpec.inverseBattle,
-    battleEvents: setup.fightSpec.battleEvents,
-    startFieldEffects: setup.fightSpec.startFieldEffects,
-    onTurn: observer.onTurn,
-    maxTurns,
-  }
 
   let opponentPartyMaxHp: number[] = []
   const captureMaxHp = (inner: PolicyFn): PolicyFn => (session, turn, trace) => {
@@ -825,17 +850,44 @@ export function playComparisonGame(
       roleParams: options.roleParams ?? setup.roleParams,
       genes: options.genes ?? DEFAULT_TEAM_GENES,
     })
-    result = playPolicyBattle({
-      ...common,
-      policy: captureMaxHp(observer.wrap(withDecision(layer.policy))),
-      playerReplacement: layer.replacement,
+    const livePolicy = captureMaxHp(observer.wrap(withDecision(layer.policy)))
+    const onReplacement = options.onReplacement
+    // The replacement callback is also handed to clone probes by session
+    // cloning. Track the live state object seen by each real decision so only
+    // the live game's own replacements are reported (a battle-start
+    // replacement happens before the first decision, when `liveState` is null).
+    let liveState: BattleState | null = null
+    const policy: PolicyFn = onReplacement
+      ? (session, turn, trace) => {
+          liveState = session.state
+          return livePolicy(session, turn, trace)
+        }
+      : livePolicy
+    const baseReplacement = layer.replacement
+    const playerReplacement = onReplacement
+      ? (state: BattleState, battlerId: number): number => {
+          const slot = baseReplacement(state, battlerId)
+          if (liveState === null || state === liveState) {
+            onReplacement(state, battlerId, slot)
+          }
+          return slot
+        }
+      : baseReplacement
+    result = playSetupBattle(setup, seed, {
+      policy,
+      playerReplacement,
+      leadIndex: options.leadIndex,
+      maxTurns,
+      onTurn: observer.onTurn,
     })
   } else {
     const policy: PolicyFn = (session, turn) =>
       chooseExpectimaxAction(session, DEFAULT_EXPECTIMAX, (seed * 31 + turn) >>> 0)
-    result = playPolicyBattle({
-      ...common,
+    result = playSetupBattle(setup, seed, {
       policy: captureMaxHp(observer.wrap(withDecision(policy))),
+      leadIndex: options.leadIndex,
+      maxTurns,
+      onTurn: observer.onTurn,
     })
   }
   const ms = performance.now() - started - observer.teamCounters.probeMs
