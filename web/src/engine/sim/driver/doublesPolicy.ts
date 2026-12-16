@@ -9,7 +9,9 @@ import {
   type PlayerChoice,
 } from './expectimax'
 import type { BattleSession } from './session'
-import type { PolicyTraceEntry } from './policyBattle'
+import type { PolicyBattleOptions, PolicyTraceEntry } from './policyBattle'
+
+type DoublePolicy = NonNullable<PolicyBattleOptions['doublePolicy']>
 
 /** The defaults `playExpectimaxBattle` uses when its caller supplies no
  * `expectimax` object (expectimax.ts:1708: `options.expectimax ?? DEFAULT_EXPECTIMAX`). */
@@ -38,5 +40,16 @@ export function createJointExpectimaxDoublePolicy(
       tags: ['joint-expectimax'],
     })
     return joint
+  }
+}
+
+/** Wraps a `doublePolicy` to run `hook(session)` once, at the start of turn 1. */
+export function withFirstTurnHook(
+  inner: DoublePolicy,
+  hook: (session: BattleSession) => void,
+): DoublePolicy {
+  return (session, turn, trace) => {
+    if (turn === 1) hook(session)
+    return inner(session, turn, trace)
   }
 }

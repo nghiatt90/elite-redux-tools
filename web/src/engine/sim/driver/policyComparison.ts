@@ -24,14 +24,14 @@ import type { PlayerMonSpec } from './buildParty'
 import { buildPlayerParty } from './buildParty'
 import { playChainComparisonGame, type ComparisonChainGame } from './chainComparison'
 import { healFreeChainStartingWith } from './chains'
+import { createJointExpectimaxDoublePolicy, DEFAULT_DOUBLES_EXPECTIMAX, withFirstTurnHook } from './doublesPolicy'
 import type { PlayerChoice } from './expectimax'
 import { DEFAULT_EXPECTIMAX, chooseExpectimaxAction, legalChoices } from './expectimax'
 import { fightSpecFor, type FightSpec } from './fightSpec'
 import { levelCapForTrainer } from './fights'
 import type { SimDataBundle, TrainerData } from './loadSimData'
-import type { PolicyTraceEntry } from './policyBattle'
 import { PIVOT_EFFECTS } from './policyInputs'
-import { playPolicyBattle, type PolicyBattleResult } from './policyBattle'
+import { playPolicyBattle, type PolicyBattleOptions, type PolicyBattleResult, type PolicyTraceEntry } from './policyBattle'
 import { battleLogFileName, formatBattleLog } from './policyBattleLog'
 import type { RoleName, RoleParams } from './rolePolicy'
 import {
@@ -49,6 +49,7 @@ import {
 import type { StepResult } from './session'
 import type { BattleSession } from './session'
 import { createSession } from './session'
+import { isDoubleFight } from './solver'
 import type { StayDecision, TeamGenes, TeamPurpose } from './teamLayer'
 import { DEFAULT_TEAM_GENES, TEAM_PURPOSES, createTeamLayer, stayTest } from './teamLayer'
 import { wilsonInterval } from './wilson'
@@ -787,6 +788,7 @@ export interface SetupBattleOptions {
   maxTurns?: number
   partyCarried?: boolean
   onTurn?: (turn: number, choice: PlayerChoice | null, step: StepResult) => void
+  doublePolicy?: PolicyBattleOptions['doublePolicy']
 }
 
 /** Plays one battle on a fixture fight's setup with an arbitrary policy and
@@ -812,6 +814,7 @@ export function playSetupBattle(
       ? { playerReplacement: options.playerReplacement }
       : {}),
     ...(options.onTurn !== undefined ? { onTurn: options.onTurn } : {}),
+    ...(options.doublePolicy !== undefined ? { doublePolicy: options.doublePolicy } : {}),
     ...(options.partyCarried !== undefined ? { partyCarried: options.partyCarried } : {}),
     maxTurns: options.maxTurns ?? 200,
   })
@@ -844,6 +847,11 @@ function playSingleComparisonGame(
       : inner
 
   const started = performance.now()
+  const doublePolicy = isDoubleFight(setup.fightSpec.format)
+    ? withFirstTurnHook(createJointExpectimaxDoublePolicy(DEFAULT_DOUBLES_EXPECTIMAX, seed), (s) => {
+        opponentPartyMaxHp = partyMaxHp(s, 1)
+      })
+    : undefined
   let result: PolicyBattleResult
   if (policyKind === 'role') {
     const layer = createTeamLayer({
@@ -879,7 +887,8 @@ function playSingleComparisonGame(
       playerReplacement,
       leadIndex: options.leadIndex,
       maxTurns,
-      onTurn: observer.onTurn,
+      onTurn: doublePolicy === undefined ? observer.onTurn : undefined,
+      ...(doublePolicy !== undefined ? { doublePolicy } : {}),
     })
   } else {
     const policy: PolicyFn = (session, turn) =>
@@ -888,7 +897,8 @@ function playSingleComparisonGame(
       policy: captureMaxHp(observer.wrap(withDecision(policy))),
       leadIndex: options.leadIndex,
       maxTurns,
-      onTurn: observer.onTurn,
+      onTurn: doublePolicy === undefined ? observer.onTurn : undefined,
+      ...(doublePolicy !== undefined ? { doublePolicy } : {}),
     })
   }
   const ms = performance.now() - started - observer.teamCounters.probeMs
