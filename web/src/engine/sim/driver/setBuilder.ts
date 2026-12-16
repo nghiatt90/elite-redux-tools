@@ -192,6 +192,7 @@ function isDamagingMove(data: SimDataBundle, moveId: string): boolean {
 export function moveRateFactor(data: SimDataBundle, state: BattleState, moveId: string): number {
   const effect = data.dataContext.move(moveId)?.effect
   if (effect === 'EFFECT_FOCUS_PUNCH') return 0.25
+  if (effect === 'EFFECT_EXPLOSION') return 0.3
   if (effect === 'EFFECT_SNORE' || effect === 'EFFECT_DREAM_EATER') return 0
   if (effect === 'EFFECT_RECHARGE') return skipsRechargeTurn(state, 0) ? 1 : 0.5
   if (effect && TWO_TURN_EFFECTS.has(effect)) return skipsChargeTurn(state, 0, moveId, data) ? 1 : 0.5
