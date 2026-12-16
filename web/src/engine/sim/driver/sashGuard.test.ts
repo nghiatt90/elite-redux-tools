@@ -1,0 +1,125 @@
+/* eslint-disable react-hooks/rules-of-hooks -- useMove is the sim's action builder, not a React hook */
+// A full-HP foe holding an unused Focus Sash is not a guaranteed one-hit KO.
+//
+// `guaranteedKoMoves` compares the lowest damage roll with the target's HP;
+// the Sash rule (turn.ts:2103, HOLD_EFFECT_FOCUS_SASH; AI check
+// aiCheckViability.ts:645) keeps the target alive at 1 HP, so the `ko` tag must
+// not fire against a full-HP Sash holder.
+import { describe, expect, it } from 'vitest'
+
+import type { PlayerMonSpec } from './buildParty'
+import { buildPlayerParty } from './buildParty'
+import { loadSimData, type TrainerData, type TrainerMonData } from './loadSimData'
+import type { PolicyTraceEntry } from './policyBattle'
+import { ourDamageRange } from './policyInputs'
+import type { RoleMemory } from './rolePolicy'
+import { chooseRoleAction } from './rolePolicy'
+import { foeSashHolds } from './sashGuard'
+import type { BattleSession } from './session'
+import { beginTurn, createSession } from './session'
+import { createRandomSource } from '../rng'
+import type { BattleState } from '../state'
+
+const data = loadSimData()
+
+const mon = (species: string, moves: string[], overrides: Partial<TrainerMonData> = {}): TrainerMonData => ({
+  species,
+  item: 'ITEM_NONE',
+  nature: 'NATURE_HARDY',
+  ability: 'ABILITY_GUTS',
+  evs: { hp: 0, atk: 0, def: 0, spatk: 0, spdef: 0, spe: 0 },
+  moves,
+  ironPill: false,
+  hiddenPowerType: 'TYPE_NORMAL',
+  ...overrides,
+})
+
+const parties = (mons: TrainerMonData[]) => ({ ace: mons, elite: mons, hell: mons })
+
+const opponent = (mons: TrainerMonData[], overrides: Partial<TrainerData> = {}): TrainerData => ({
+  ...data.trainersById.get('TRAINER_SAWYER_1')!,
+  noSwitching: true,
+  parties: parties(mons),
+  ...overrides,
+})
+
+function session(playerMons: PlayerMonSpec[], foeMons: TrainerMonData[]): BattleSession {
+  return createSession({
+    data,
+    playerParty: buildPlayerParty(playerMons, 50, data),
+    opponentTrainer: opponent(foeMons),
+    rng: createRandomSource(1),
+  })
+}
+
+/** Writes a patch on both copies of a party slot (the active battler's mon and
+ * the party mon). */
+function patchMon(state: BattleState, side: 0 | 1, partyIndex: number, patch: Record<string, unknown>): void {
+  Object.assign(state.sides[side].party[partyIndex]!, patch)
+  const active = state.battlers[side]
+  if (active && active.partyIndex === partyIndex) Object.assign(active.mon, patch)
+}
+
+const memory = (): RoleMemory => ({ turn: 0, lastMove: null })
+
+const foeCacturne = (item: string): TrainerMonData =>
+  mon('SPECIES_CACTURNE', ['MOVE_NEEDLE_ARM', 'MOVE_SUCKER_PUNCH'], {
+    item,
+    ability: 'ABILITY_SAND_RUSH',
+  })
+
+/** Level 16 Snorlax against the level 16 full-HP Cacturne (opponent level
+ * follows the player's highest level): our attacker's Sp. Atk is raised so
+ * Flamethrower's lowest roll exceeds the foe's HP. */
+function sashPosition(item: string): BattleSession {
+  const s = session([{ species: 'SPECIES_SNORLAX', level: 16, moves: ['MOVE_FLAMETHROWER', 'MOVE_TACKLE'] }], [
+    foeCacturne(item),
+  ])
+  const lead = s.state.battlers[0]!
+  patchMon(s.state, 0, 0, { rawStats: { ...lead.mon.rawStats, spatk: 500 } })
+  return s
+}
+
+function beginAndDecide(s: BattleSession): PolicyTraceEntry[] {
+  beginTurn(s)
+  const trace: PolicyTraceEntry[] = []
+  chooseRoleAction(s, 'attacker', {}, memory(), trace)
+  return trace
+}
+
+describe('sashGuard - a full-HP Focus Sash foe is not a guaranteed KO', () => {
+  it('foeSashHolds is true for a full-HP Focus Sash holder, false without the item or below full HP', () => {
+    const s = sashPosition('ITEM_FOCUS_SASH')
+    const foe = s.state.battlers[1]!
+    expect(foeSashHolds(s, foe.mon.hp)).toBe(true)
+
+    // Negative case: the item is gone (used or absent).
+    const noItem = sashPosition('ITEM_FOCUS_SASH')
+    patchMon(noItem.state, 1, 0, { itemId: null })
+    expect(foeSashHolds(noItem, noItem.state.battlers[1]!.mon.hp)).toBe(false)
+
+    // Negative case: the foe is not at full HP.
+    const hurt = sashPosition('ITEM_FOCUS_SASH')
+    const maxHp = hurt.state.battlers[1]!.mon.maxHp
+    const hurtHp = maxHp - 1
+    patchMon(hurt.state, 1, 0, { hp: hurtHp })
+    expect(foeSashHolds(hurt, hurtHp)).toBe(false)
+  })
+
+  it('attacker does not tag a guaranteed KO against a full-HP Sash holder, but does without the item', () => {
+    const s = sashPosition('ITEM_FOCUS_SASH')
+    const foe = s.state.battlers[1]!
+    const range = ourDamageRange(s, 'MOVE_FLAMETHROWER', 0, 1)!
+    const rolls = range.totalRolls ?? range.rolls
+    expect(rolls[0]!).toBeGreaterThan(foe.mon.hp)
+
+    const sashTags = beginAndDecide(s)[0]!.tags
+    expect(sashTags).not.toContain('ko')
+
+    const bare = sashPosition('ITEM_NONE')
+    const bareRange = ourDamageRange(bare, 'MOVE_FLAMETHROWER', 0, 1)!
+    expect((bareRange.totalRolls ?? bareRange.rolls)[0]!).toBeGreaterThan(bare.state.battlers[1]!.mon.hp)
+    const bareTags = beginAndDecide(bare)[0]!.tags
+    expect(bareTags).toContain('ko')
+  })
+})

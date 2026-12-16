@@ -62,6 +62,7 @@ import { legalChoices, switchableBenchSlots } from './expectimax'
 import type { PolicyTraceEntry } from './policyBattle'
 import { guaranteedKo, ourDamageRange, pivotMoves, predictAi } from './policyInputs'
 import { leechSeedWorks, recoveryMoveWorks, statusMoveWorks, targetBlocksStatusMove } from './roleMoveWorks'
+import { foeSashHolds } from './sashGuard'
 import type { BattleSession } from './session'
 import { aiDamageDepsFor, beginTurn, buildMoveAction, cloneSession, groundingFor, stepTurn } from './session'
 
@@ -829,6 +830,8 @@ function guaranteedKoMoves(
   moves: MoveChoiceInfo[],
   hp: number,
 ): MoveChoiceInfo[] {
+  if (foeSashHolds(session, hp)) return []
+  // MODEL CHOICE: multi-hit moves would break the Sash, but they are dropped too to keep this small.
   return moves.filter(
     (info) =>
       info.range !== null &&
