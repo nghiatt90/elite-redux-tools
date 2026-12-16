@@ -96,3 +96,16 @@ export function buildChains(
 
   return [...derived, juan]
 }
+
+/** The no-heal (healFree) chain whose FIRST member is `trainerId`, if any.
+ * A fixture fight keyed by that trainer id is played as the whole chain: the
+ * game's script runs every member of the chain without a heal between them
+ * (encounters.json `trainerChains`, `pipeline/src/erdata/encounters.py:980-1004`). */
+export function healFreeChainStartingWith(
+  trainerChains: readonly TrainerChain[],
+  trainerId: string,
+): TrainerChain | undefined {
+  return trainerChains.find(
+    (entry) => entry.healFree && entry.trainers.length > 1 && entry.trainers[0] === trainerId,
+  )
+}

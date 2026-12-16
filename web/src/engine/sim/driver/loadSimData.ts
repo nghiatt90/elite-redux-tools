@@ -15,6 +15,7 @@ import type { GroundingContext } from '../grounding'
 import type { TurnOrderContext } from '../turnOrder'
 import { NEUTRAL_TURN_ORDER_CONTEXT } from '../turnOrder'
 import type { TrainerAiRow } from '../ai/aiFlags'
+import type { TrainerChain } from './chains'
 
 export interface TrainerMonData {
   species: string
@@ -110,6 +111,8 @@ export interface SimDataBundle {
   trainers: TrainerData[]
   battleEvents: EncounterBattleEvent[]
   tagBattles: EncounterTagBattle[]
+  /** `encounters.json` `trainerChains`: back-to-back fights with no heal between. */
+  trainerChains: TrainerChain[]
   fieldEffects: EncounterFieldEffect[]
   inverseBattles: EncounterInverseBattle[]
 }
@@ -137,11 +140,13 @@ export function loadSimData(options?: LoadSimDataOptions): SimDataBundle {
   const rawEncounters = readJson<{
     battleEvents?: EncounterBattleEvent[]
     tagBattles?: EncounterTagBattle[]
+    trainerChains?: TrainerChain[]
     fieldEffects?: EncounterFieldEffect[]
     inverseBattles?: EncounterInverseBattle[]
   }>('encounters.json')
   const battleEvents = rawEncounters.battleEvents ?? []
   const tagBattles = rawEncounters.tagBattles ?? []
+  const trainerChains = rawEncounters.trainerChains ?? []
   const fieldEffects = rawEncounters.fieldEffects ?? []
   const inverseBattles = rawEncounters.inverseBattles ?? []
 
@@ -328,6 +333,7 @@ export function loadSimData(options?: LoadSimDataOptions): SimDataBundle {
     trainers,
     battleEvents,
     tagBattles,
+    trainerChains,
     fieldEffects,
     inverseBattles,
   }

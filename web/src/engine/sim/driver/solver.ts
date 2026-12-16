@@ -13,8 +13,8 @@ import { BATTLE_TYPE_DOUBLE } from '../constants'
 import { playExpectimaxBattle } from './expectimax'
 import { buildPlayerParty, type PlayerMonSpec } from './buildParty'
 import { eventsForFight } from './battleEventSetup'
-import { carryParty, firstLiveSlot } from './carryParty'
 import type { ChainSpec } from './chains'
+import { runChainStages } from './chainRun'
 import { fightSpecFor, type FightSpec } from './fightSpec'
 import type { EncounterBattleEvent, SimDataBundle } from './loadSimData'
 import { isEligibleMove } from './verifiedMoveEffects'
@@ -541,14 +541,10 @@ export function scoreChain(
   let wins = 0
   let scoreSum = 0
   for (let g = 1; g <= games; g++) {
-    let party = startParty
-    let leadIndex: number | undefined
-    let gameScore = 0
-    let won = true
-    for (let k = 1; k <= specs.length; k++) {
+    const run = runChainStages(specs.length, startParty, undefined, (k, party, leadIndex) => {
       const spec = specs[k - 1]!
       const isDouble = isDoubleFight(spec.format)
-      const result = isDouble
+      return isDouble
         ? playExpectimaxBattle({
             data,
             playerParty: party,
@@ -576,16 +572,16 @@ export function scoreChain(
             startFieldEffects: spec.startFieldEffects,
             partyCarried: k > 1,
           })
+    })
+    let gameScore = 0
+    for (const { stage, result } of run.stages) {
       gameScore += Math.max(-1, Math.min(1, result.finalScore / 6))
-      party = carryParty(party, result.finalParty, result.finalActives ?? result.finalActive)
-      leadIndex = firstLiveSlot(party)
       if (result.outcome !== 'WON') {
-        won = false
-        gameScore -= specs.length - k
+        gameScore -= specs.length - stage
         break
       }
     }
-    if (won) wins++
+    if (run.won) wins++
     scoreSum += gameScore / specs.length
   }
   return { winRate: wins / games, meanScore: scoreSum / games, games }
@@ -603,13 +599,11 @@ export function playChainOnce(
 ): Array<{ trainerId: string; outcome: string; turns: number; partyHp: number[] }> {
   const specs = chainStageSpecs(data, chain)
   const level = Math.max(...team.map((m) => m.level ?? 50))
-  let party = buildPlayerParty(team, level, data)
-  let leadIndex: number | undefined
-  const out: Array<{ trainerId: string; outcome: string; turns: number; partyHp: number[] }> = []
-  for (let k = 1; k <= specs.length; k++) {
+  const startParty = buildPlayerParty(team, level, data)
+  const run = runChainStages(specs.length, startParty, undefined, (k, party, leadIndex) => {
     const spec = specs[k - 1]!
     const isDouble = isDoubleFight(spec.format)
-    const result = isDouble
+    return isDouble
       ? playExpectimaxBattle({
           data,
           playerParty: party,
@@ -635,17 +629,13 @@ export function playChainOnce(
           startFieldEffects: spec.startFieldEffects,
           partyCarried: k > 1,
         })
-    party = carryParty(party, result.finalParty, result.finalActives ?? result.finalActive)
-    out.push({
-      trainerId: spec.opponentTrainer.id,
-      outcome: result.outcome,
-      turns: result.turns,
-      partyHp: party.map((mon) => mon.hp),
-    })
-    leadIndex = firstLiveSlot(party)
-    if (result.outcome !== 'WON') break
-  }
-  return out
+  })
+  return run.stages.map(({ stage, result, carriedParty }) => ({
+    trainerId: specs[stage - 1]!.opponentTrainer.id,
+    outcome: result.outcome,
+    turns: result.turns,
+    partyHp: carriedParty.map((mon) => mon.hp),
+  }))
 }
 
 /** Scores teams against one fixed chain, `games` seeded runs per team. */

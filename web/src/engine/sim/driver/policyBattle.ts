@@ -50,6 +50,9 @@ export interface PolicyBattleOptions {
    * chose and the step result. Read-only observer hook: the loop does not use
    * its return value. */
   onTurn?: (turn: number, choice: PlayerChoice | null, step: StepResult) => void
+  /** See SessionOptions.partyCarried: a later stage of a no-heal chain skips the
+   * battle-start PP clamp (its carried party already has the restored maximum). */
+  partyCarried?: boolean
 }
 
 export interface PolicyBattleResult {
@@ -79,6 +82,7 @@ export function playPolicyBattle(options: PolicyBattleOptions): PolicyBattleResu
     battleEvents: options.battleEvents,
     format: options.format,
     startFieldEffects: options.startFieldEffects,
+    partyCarried: options.partyCarried,
   })
   if (session.state.battlersCount !== 2) {
     throw new Error(
