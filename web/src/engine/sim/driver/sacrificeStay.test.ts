@@ -1,15 +1,18 @@
 /* eslint-disable react-hooks/rules-of-hooks -- useMove is the sim's action builder, not a React hook */
 import { describe, expect, it } from 'vitest'
 
+import { createBattlerState } from '../create'
 import { megaEvolveBattler } from '../formChange'
+import { toBattleMon } from './battleFormat'
 import { loadSimData } from './loadSimData'
 import type { PolicyTraceEntry } from './policyBattle'
 import { buildFightSetup, type PolicyComparisonFight } from './policyComparison'
 import { decodeGenome, type Genome } from './roleGa'
-import { activeIsSpent } from './sacrificeStay'
+import { activeCanDamage, activeIsSpent } from './sacrificeStay'
 import { beginTurn, createSession, groundingFor, type BattleSession } from './session'
 import { createTeamLayer } from './teamLayer'
 import { createRandomSource } from '../rng'
+import { applySwitchInAbilities } from '../switchInAbility'
 
 const data = loadSimData()
 
@@ -22,6 +25,7 @@ const ATTACK_SETS = [
   { species: 'SPECIES_SOPRANICE', ability: 'ABILITY_SNOW_SONG', nature: 'NATURE_MODEST', evs: { spatk: 252, spe: 252, hp: 4 }, moves: ['MOVE_BOOMBURST', 'MOVE_EERIE_SPELL', 'MOVE_REQUIEM', 'MOVE_QUIVER_DANCE'] },
 ]
 const GLACIA_ITEMS = ['ITEM_CHOICE_SPECS', 'ITEM_CHOICE_BAND', 'ITEM_CHOICE_SCARF', 'ITEM_CHOICE_SPECS', 'ITEM_LIFE_ORB', 'ITEM_CHOICE_SPECS']
+const DRAKE_ITEMS = ['ITEM_CHOICE_SPECS', 'ITEM_CHOICE_BAND', 'ITEM_LIFE_ORB', 'ITEM_CHOICE_SPECS', 'ITEM_CHOICE_BAND', 'ITEM_LIFE_ORB']
 
 const GLACIA_ATTACK: Genome = {
   members: [
@@ -37,6 +41,22 @@ const GLACIA_ATTACK: Genome = {
   purposeFlags: { preserve: true, sacrifice: true, counter: false, doubleSwitch: false, entryAbility: true, support: false, ppLoop: false },
   switchInSafety: 20,
   otherMoveKoRisk: 0.15,
+}
+
+const DRAKE_ATTACK: Genome = {
+  members: [
+    { role: 'attacker', params: { safetyPct: 50 }, sacrificePriority: 0.6257624004501849 },
+    { role: 'setupSweeper', params: { safetyPct: 25, targetStage: 6 }, sacrificePriority: 0.13490898022428155 },
+    { role: 'attacker', params: { safetyPct: 75 }, sacrificePriority: 0.9026200084481388 },
+    { role: 'attacker', params: { safetyPct: 25 }, sacrificePriority: 0.4397510732524097 },
+    { role: 'setupSweeper', params: { safetyPct: 25, targetStage: 3 }, sacrificePriority: 0.4717843388207257 },
+    { role: 'setupSweeper', params: { safetyPct: 25, targetStage: 3 }, sacrificePriority: 0.11491349851712584 },
+  ],
+  lead: 5,
+  purposeOrder: ['doubleSwitch', 'counter', 'preserve', 'entryAbility', 'support', 'sacrifice', 'ppLoop'],
+  purposeFlags: { preserve: true, sacrifice: true, counter: true, doubleSwitch: false, entryAbility: false, support: true, ppLoop: false },
+  switchInSafety: 20,
+  otherMoveKoRisk: 0.3,
 }
 
 function attackFight(trainer: string, genome: Genome, items: string[]): PolicyComparisonFight {
@@ -60,6 +80,7 @@ function buildPosition(
   ourHp: Record<number, number>,
   foeHp: Record<number, number>,
   megaFoe: boolean,
+  foeActiveSlot = 0,
 ): BattleSession {
   const setup = buildFightSetup(data, fight)
   const s = createSession({
@@ -74,6 +95,14 @@ function buildPosition(
     battleEvents: setup.fightSpec.battleEvents,
     startFieldEffects: setup.fightSpec.startFieldEffects,
   })
+  if (foeActiveSlot !== 0) {
+    s.state.battlers[1] = createBattlerState(1, toBattleMon(s.state.sides[1].party[foeActiveSlot]!), foeActiveSlot)
+    applySwitchInAbilities(s.state, 1, {
+      grounding: s.turnDeps.grounding,
+      dataContext: data.dataContext,
+      statStageRatios: data.statStageRatios,
+    }, [])
+  }
   if (megaFoe) {
     const deps = {
       dataContext: data.dataContext,
@@ -115,6 +144,26 @@ describe('activeIsSpent', () => {
   })
 })
 
+describe('activeCanDamage', () => {
+  it('is false when the only usable move is Electric into a Ground-type foe', () => {
+    const fight = attackFight('TRAINER_GLACIA', GLACIA_ATTACK, GLACIA_ITEMS)
+    const s = buildPosition(fight, 3, {}, { 0: 373 }, true)
+    patchMon(s.state, 1, 0, { types: ['GROUND', 'MYSTERY', 'MYSTERY'] })
+    const pp = s.state.sides[0].party[3]!.pp.map(() => 15)
+    patchMon(s.state, 0, 3, { moves: ['MOVE_THUNDERBOLT', null, null, null], pp })
+    expect(activeCanDamage(s)).toBe(false)
+  })
+
+  it('is true when a second move can damage the Ground-type foe', () => {
+    const fight = attackFight('TRAINER_GLACIA', GLACIA_ATTACK, GLACIA_ITEMS)
+    const s = buildPosition(fight, 3, {}, { 0: 373 }, true)
+    patchMon(s.state, 1, 0, { types: ['GROUND', 'MYSTERY', 'MYSTERY'] })
+    const pp = s.state.sides[0].party[3]!.pp.map(() => 15)
+    patchMon(s.state, 0, 3, { moves: ['MOVE_THUNDERBOLT', 'MOVE_SURF', null, null], pp })
+    expect(activeCanDamage(s)).toBe(true)
+  })
+})
+
 describe('cyclerpa: a spent active mon stays instead of sacrificing fodder', () => {
   it('returns a sacrifice-tagged move instead of switching fodder in at 1 HP', () => {
     const fight = attackFight('TRAINER_GLACIA', GLACIA_ATTACK, GLACIA_ITEMS)
@@ -134,5 +183,25 @@ describe('cyclerpa: a spent active mon stays instead of sacrificing fodder', () 
     expect(fired(spentResult.trace)).toBe(true)
     expect(spentResult.choice.switchTo).toBeUndefined()
     expect(spentResult.choice.action.action).toBe('USE_MOVE')
+  })
+})
+
+describe('sacrifice stay-by-rank: a mon that cannot damage the foe switches instead', () => {
+  it('Drake: switches fodder in instead of staying with only Ground moves vs Rayquaza', () => {
+    const fight = attackFight('TRAINER_DRAKE', DRAKE_ATTACK, DRAKE_ITEMS)
+    // Lead Sopranice (slot 5) ranks lowest, so it stays by rank when it can damage.
+    const baseline = buildPosition(fight, 5, {}, { 0: 0, 5: 282 }, true, 5)
+    const baselineResult = callPolicy(makeLayer(DRAKE_ATTACK), baseline, 2)
+    expect(fired(baselineResult.trace)).toBe(true)
+    expect(baselineResult.choice.action.action).toBe('USE_MOVE')
+
+    // Ground is immune on Rayquaza (Dragon/Flying): no legal move can damage it.
+    const s = buildPosition(fight, 5, {}, { 0: 0, 5: 282 }, true, 5)
+    const pp = s.state.sides[0].party[5]!.pp.map(() => 15)
+    patchMon(s.state, 0, 5, { moves: ['MOVE_EARTHQUAKE', null, null, null], pp })
+    const result = callPolicy(makeLayer(DRAKE_ATTACK), s, 2)
+    expect(fired(result.trace)).toBe(true)
+    expect(result.choice.action.action).toBe('SWITCH')
+    expect(result.choice.switchTo).toBeDefined()
   })
 })

@@ -74,7 +74,7 @@ import {
   supportEffectPending,
   switchChoice,
 } from './rolePolicy'
-import { activeIsSpent, stayAndAttackChoice } from './sacrificeStay'
+import { activeCanDamage, activeIsSpent, stayAndAttackChoice } from './sacrificeStay'
 import type { BattleSession } from './session'
 import {
   aiDamageDepsFor,
@@ -952,8 +952,8 @@ function ruleSacrifice(
     if (lowestPool === null || compareSacrificeRank(slot, lowestPool, genes) < 0) lowestPool = slot
   }
 
-  if (lowestPool === null || compareSacrificeRank(active.partyIndex, lowestPool, genes) <= 0) {
-    // Active mon ranks lowest: it stays and attacks.
+  if (lowestPool === null || (compareSacrificeRank(active.partyIndex, lowestPool, genes) <= 0 && activeCanDamage(session))) {
+    // Active mon ranks lowest (and can hurt the foe): it stays and attacks.
     const choice = stayAndAttackChoice(session)
     return choice ? { choice, counterSlot: designatedCounter.slot } : null
   }

@@ -3,7 +3,7 @@
 
 import type { PlayerChoice } from './expectimax'
 import { legalChoices } from './expectimax'
-import { bestByDamage, evaluateMoves, statusMoveWorks } from './rolePolicy'
+import { bestByDamage, evaluateMoves, highestRoll, statusMoveWorks } from './rolePolicy'
 import type { BattleSession } from './session'
 
 /** Active mon ranks lowest, or is spent: it stays and attacks. */
@@ -31,6 +31,15 @@ export function stayAndAttackChoice(session: BattleSession): PlayerChoice | null
         legalChoices(session)[0] ??
         null
   return choice
+}
+
+/** Some usable move can deal damage to the active foe: unblocked, a non-immune
+ * range, and at least one roll above zero. */
+export function activeCanDamage(session: BattleSession): boolean {
+  return evaluateMoves(session, null).some(
+    (info) =>
+      !info.blocked && info.range !== null && !info.range.isImmune && highestRoll(info.range) > 0,
+  )
 }
 
 /** At or below 25% HP (MODEL CHOICE: losing a mon at 1 HP costs nothing, while
