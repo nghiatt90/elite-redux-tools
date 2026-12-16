@@ -41,6 +41,18 @@ def seed_of(g, fi):
     return ((z ^ (z >> 16)) | 1) & m
 
 
+def stage_seed(g, fi, stage):
+    """Seed per chain stage: stage 0 keeps seed_of(g, fi) exactly (non-chain results unchanged), later stages mix in k."""
+    s = seed_of(g, fi)
+    if stage == 0:
+        return s
+    m = 0xffffffff
+    z = (s + stage * 0x9e3779b9) & m
+    z = ((z ^ (z >> 16)) * 0x85ebca6b) & m
+    z = ((z ^ (z >> 13)) * 0xc2b2ae35) & m
+    return ((z ^ (z >> 16)) | 1) & m
+
+
 class Bridge:
     """The Node bridge server: one JSON request per line, one JSON response per line."""
 
@@ -65,18 +77,21 @@ class Bridge:
 
 
 class Game:
-    def __init__(self, bridge, fi, config, g, dump_turns=(), carry=None):
+    def __init__(self, bridge, fi, config, g, dump_turns=(), stage=0, carry=None):
         self.e = Eng()
         self.b = bridge
         self.fi, self.config, self.g = fi, config, g
+        self.stage = stage
         self.carry = carry      # optional {"hp": [...6], "status": [...6]} in packed-team party slot order
-        self.seed = seed_of(g, fi)
+        self.seed = stage_seed(g, fi, stage)
         self.dump_turns = set(dump_turns)
         self.tenure = 0
         self.unmapped = {}
         self.c = dict(fallback=0, rejected=0, harnessPicked=0, noPrompt=0, hang=0, chooseMismatch=0, nullChoice=0, struggle=0)
         self.turns = []
         self.bridge_ms = 0.0
+        self.stages = 1
+        self.start_reply = None
 
     def ask(self, o):
         t = time.perf_counter()
@@ -191,18 +206,32 @@ class Game:
         e.tap(KA, 3, 4)
         e.cmd("frames 6")
 
+    def begin(self):
+        """Send the start request for this stage and remember how many stages the fight has."""
+        start = self.ask(dict(type="start", fight=self.fi, config=self.config, seed=self.seed, stage=self.stage))
+        self.start_reply = start
+        self.stages = start.get("stages", 1)
+        return start
+
     def play(self):
+        """Play this stage; a chain fight started at stage 0 plays the whole chain."""
+        start = self.begin()
+        if self.stage == 0 and self.stages > 1 and not getattr(self, "_chain", False):
+            return play_chain(self.fi, self.config, self.g, self.dump_turns, bridge=self.b, first_game=self, first_start=start)
+        return self.play_stage(start)
+
+    def play_stage(self, start):
         e = self.e
         t0 = time.perf_counter()
-        start = self.ask(dict(type="start", fight=self.fi, config=self.config, seed=self.seed))
         level = start["level"]
+        trainer = start.get("trainer", FIGHTS[self.fi]["trainer"])
         fight = dict(FIGHTS[self.fi], lead=start["lead"])
         team = ordered_team(fight)
         assert [m["species"] for m in team] == start["team"], (team, start)
         e.cmd("loadfile " + S + "/built_patched/boot.state")
         e.init_pick()
         e.set_pref([])
-        e.cmd("wblob %x %s" % (HARN, pack_team(team, level, TRAINER_ID[fight["trainer"]], 2, self.seed).hex()))
+        e.cmd("wblob %x %s" % (HARN, pack_team(team, level, TRAINER_ID[trainer], 2, self.seed).hex()))
         if self.carry is not None:
             write_carry(e, self.carry["hp"], self.carry["status"])
         e.cmd("w32 %x 1" % HARN)
@@ -269,7 +298,7 @@ class Game:
             self.turns.append(rec)
         mine, foe = decode_party(e), decode_party(e, ENEMY)
         e.close()
-        out = dict(fight=self.fi, trainer=FIGHTS[self.fi]["trainer"], kind=FIGHTS[self.fi]["kind"], config=self.config, game=self.g,
+        out = dict(fight=self.fi, trainer=trainer, kind=FIGHTS[self.fi]["kind"], config=self.config, game=self.g, stage=self.stage,
                    seed=self.seed, lead=start["lead"], level=level, expectimax=start.get("expectimax"), result=res, turns=turn, wall=round(time.perf_counter() - t0, 2),
                    bridge_s=round(self.bridge_ms / 1000, 2), counters=self.c,
                    clean=res in ("win", "loss") and not any(v for k, v in self.c.items() if k not in ("noPrompt", "struggle")),
@@ -280,16 +309,91 @@ class Game:
                    unmapped=self.unmapped)
         os.makedirs(OUTDIR, exist_ok=True)
         name = "%s/f%d_%s_g%03d" % (OUTDIR, self.fi, self.config, self.g)
+        if self.stages > 1:
+            name += "_s%d" % self.stage
         json.dump(dict(out, turnLog=self.turns), open(name + ".json", "w"))
         if dumps:
             json.dump(dumps, open(name + ".dumps.json", "w"))
         return out
 
 
+def _stage_count(game, rec):
+    for n in (getattr(game, "stages", None), rec.get("stages"),
+              (getattr(game, "start_reply", None) or {}).get("stages") if isinstance(getattr(game, "start_reply", None), dict) else None,
+              (getattr(game, "start", None) or {}).get("stages") if isinstance(getattr(game, "start", None), dict) else None):
+        if isinstance(n, int) and n >= 1:
+            return n
+    return 1
+
+
+def play_chain(fi, config, g, dump_turns=(), bridge=None, first_game=None, first_start=None):
+    """Play a heal-free chain stage by stage on one Bridge, carrying each stage's HP/status.
+
+    Stage k's carry is stage k-1's oursSlots hp/status in the same packed-team party slot order; play stops
+    at the first non-win result. Returns one combined record: result is "win" only when every stage won,
+    else the first non-win stage's result, plus the per-stage records (no turnLog), stageReached (0-based
+    index of the last stage played) and summed turns/wall. Per-stage turn logs are written as
+    f<fi>_<config>_g<g>_s<k>.json; the combined record keeps the existing f<fi>_<config>_g<g>.json name.
+    """
+    b = bridge if bridge is not None else Bridge()
+    records = []
+    carry = None
+    stage = 0
+    total = 1
+    while True:
+        if stage == 0 and first_game is not None:
+            game = first_game
+            game._chain = True
+            last = game.play_stage(first_start) if first_start is not None else game.play()
+        else:
+            game = Game(b, fi, config, g, dump_turns, stage=stage, carry=carry)
+            game._chain = True
+            last = game.play()
+        total = _stage_count(game, last)
+        records.append({k: v for k, v in last.items() if k != "turnLog"})
+        if last.get("result") != "win" or stage + 1 >= total:
+            break
+        slots = last.get("oursSlots") or []
+        carry = {"hp": [s["hp"] for s in slots], "status": [s["status"] for s in slots]}
+        stage += 1
+    first_non_win = next((r for r in records if r.get("result") != "win"), None)
+    if first_non_win is None and len(records) == total:
+        result = "win"
+    else:
+        result = (first_non_win or records[-1]).get("result")
+    combined = dict(records[-1])
+    combined["result"] = result
+    combined["stages"] = [dict(r) for r in records]
+    combined["stageReached"] = stage
+    combined["turns"] = sum(int(r.get("turns", 0) or 0) for r in records)
+    combined["wall"] = round(sum(float(r.get("wall", 0) or 0) for r in records), 2)
+    combined["bridge_s"] = round(sum(float(r.get("bridge_s", 0) or 0) for r in records), 2)
+    combined["clean"] = all(r.get("clean") is True for r in records)
+    counters = {}
+    for r in records:
+        for k, v in (r.get("counters") or {}).items():
+            counters[k] = counters.get(k, 0) + (v or 0)
+    combined["counters"] = counters
+    unmapped = {}
+    for r in records:
+        unmapped.update(r.get("unmapped") or {})
+    combined["unmapped"] = unmapped
+    combined["seed"] = records[0].get("seed", combined.get("seed"))
+    combined["trainer"] = records[0].get("trainer", combined.get("trainer"))
+    os.makedirs(OUTDIR, exist_ok=True)
+    name = "%s/f%d_%s_g%03d" % (OUTDIR, fi, config, g)
+    json.dump(combined, open(name + ".json", "w"))
+    return combined
+
+
 def play(fi, config, g, dump_turns=()):
     b = Bridge()
     try:
-        return Game(b, fi, config, g, dump_turns).play()
+        game = Game(b, fi, config, g, dump_turns)
+        start = game.begin()
+        if start.get("stages", 1) > 1:
+            return play_chain(fi, config, g, dump_turns, bridge=b, first_game=game, first_start=start)
+        return game.play_stage(start)
     finally:
         b.close()
 
