@@ -26,6 +26,11 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import rom_check  # noqa: E402
+
 CB_PICK = os.path.join(HERE, "cbridge_pick.py")
 CB_BATCH = os.path.join(HERE, "cbridge_batch.py")
 CB_SCORE = os.path.join(HERE, "cbridge_score.py")
@@ -98,6 +103,36 @@ def _check_cli(path):
 def _fail_log(log_path):
     print(log_path, file=sys.stderr)
     raise SystemExit(1)
+
+
+# Stages whose subprocesses drive the C engine (cbridge_pick.py / cbridge_batch.py).
+C_STAGES = ("pick", "playbook")
+
+
+def _missing_harness_symbols():
+    with open(rom_check.DEFAULT_PATCH) as f:
+        patch_text = f.read()
+    with open(rom_check.DEFAULT_SYMS) as f:
+        syms = json.load(f)
+    return rom_check.missing(patch_text, syms)
+
+
+def _needs_new_rom(args):
+    if getattr(args, "include_deferred", False):
+        return True
+    for name, value in vars(args).items():
+        if ("chain" in name or "double" in name) and value:
+            return True
+    return False
+
+
+def _check_rom(args):
+    missing = _missing_harness_symbols()
+    if not missing:
+        return
+    print(rom_check.stale_message(missing), file=sys.stderr)
+    if _needs_new_rom(args):
+        raise SystemExit(2)
 
 
 def chunk_fights(n, chunks):
@@ -397,6 +432,7 @@ def main(argv=None):
     workdir = args.workdir
     os.makedirs(workdir, exist_ok=True)
     stages = parse_stages(args.stages)
+    rom_checked = False
 
     for stage in stages:
         out_path = os.path.join(workdir, OUTPUTS[stage])
@@ -405,6 +441,10 @@ def main(argv=None):
             if stage in ("pick", "playbook"):
                 _write_summary(workdir)
             continue
+
+        if stage in C_STAGES and not rom_checked:
+            _check_rom(args)
+            rom_checked = True
 
         t0 = time.monotonic()
         if stage == "fixture":
