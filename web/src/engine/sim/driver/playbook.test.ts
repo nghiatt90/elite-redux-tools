@@ -1,0 +1,405 @@
+/* eslint-disable react-hooks/rules-of-hooks -- useMove is the sim's action builder, not a React hook */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_STAT_STAGE, STAT_ATK, STAT_SPEED } from '../constants'
+import { createRandomSource } from '../rng'
+import { buildPlayerParty } from './buildParty'
+import { loadSimData } from './loadSimData'
+import { createPlaybookPolicy, validatePlaybook, type Playbook } from './playbook'
+import { renderPlaybookMarkdown } from './playbookMarkdown'
+import { playPolicyBattle, type PolicyTraceEntry } from './policyBattle'
+import { buildFightSetup, type PolicyComparisonFixture } from './policyComparison'
+import { moveIdOf } from './rolePolicy'
+import { createSession } from './session'
+
+const data = loadSimData()
+
+const FIXTURE_PATH = resolve(
+  import.meta.dirname,
+  '../../../../../docs/battle-sim/role-policy-test-fights.json',
+)
+
+const SPECS = [
+  {
+    species: 'SPECIES_TYRANITAR',
+    level: 50,
+    nature: 'NATURE_ADAMANT',
+    evs: { hp: 252, atk: 252, spdef: 4 },
+    ability: 'ABILITY_SAND_STREAM',
+    item: 'ITEM_SMOOTH_ROCK',
+    moves: ['MOVE_STONE_EDGE', 'MOVE_CRUNCH', 'MOVE_EARTHQUAKE', 'MOVE_ICE_PUNCH'],
+  },
+  {
+    species: 'SPECIES_POLITOED',
+    level: 50,
+    nature: 'NATURE_BOLD',
+    evs: { hp: 252, def: 252, spdef: 4 },
+    ability: 'ABILITY_DRIZZLE',
+    item: 'ITEM_LEFTOVERS',
+    moves: ['MOVE_SCALD', 'MOVE_ICE_BEAM', 'MOVE_TOXIC', 'MOVE_PROTECT'],
+  },
+  {
+    species: 'SPECIES_SWAMPERT',
+    level: 50,
+    nature: 'NATURE_ADAMANT',
+    evs: { hp: 252, atk: 252, def: 4 },
+    ability: 'ABILITY_TORRENT',
+    item: 'ITEM_LEFTOVERS',
+    moves: ['MOVE_WATERFALL', 'MOVE_EARTHQUAKE', 'MOVE_ICE_PUNCH', 'MOVE_STEALTH_ROCK'],
+  },
+]
+
+function makeSession(seed = 1) {
+  return createSession({
+    data,
+    playerParty: buildPlayerParty(SPECS, 50, data),
+    opponentTrainer: data.trainersById.get('TRAINER_SAWYER_1')!,
+    rng: createRandomSource(seed),
+  })
+}
+
+describe('validatePlaybook', () => {
+  it('accepts a valid playbook', () => {
+    const raw: Playbook = {
+      version: 1,
+      source: 'test',
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_TYRANITAR: [
+              {
+                if: {
+                  foe: ['SPECIES_MUK', 'SPECIES_MAGNEZONE'],
+                  ourHpPctBelow: 50,
+                  ourHpPctAtLeast: 10,
+                  foeHpPctBelow: 80,
+                  ourStageAtLeast: { stat: 'atk', n: 1 },
+                  turnAtMost: 3,
+                },
+                do: { move: 'MOVE_EARTHQUAKE' },
+                note: 'hit hard',
+              },
+              { do: { switch: 'SPECIES_POLITOED' } },
+            ],
+          },
+          replace: ['SPECIES_POLITOED', 'SPECIES_SWAMPERT'],
+        },
+      ],
+    }
+    expect(validatePlaybook(raw)).toEqual(raw)
+  })
+
+  it('rejects version != 1', () => {
+    expect(() => validatePlaybook({ version: 2, fights: [] })).toThrow(/version must be 1/i)
+  })
+
+  it('rejects missing do action', () => {
+    expect(() =>
+      validatePlaybook({
+        version: 1,
+        fights: [{ trainer: 'T1', rules: { SPECIES_TYRANITAR: [{}] }, replace: [] }],
+      }),
+    ).toThrow(/missing "do"/i)
+  })
+
+  it('rejects unknown condition keys', () => {
+    expect(() =>
+      validatePlaybook({
+        version: 1,
+        fights: [
+          {
+            trainer: 'T1',
+            rules: {
+              SPECIES_TYRANITAR: [{ if: { bogusKey: 1 }, do: { move: 'MOVE_CRUNCH' } }],
+            },
+            replace: [],
+          },
+        ],
+      }),
+    ).toThrow(/unknown condition key "bogusKey"/i)
+  })
+
+  it('rejects a bad stat name in ourStageAtLeast', () => {
+    expect(() =>
+      validatePlaybook({
+        version: 1,
+        fights: [
+          {
+            trainer: 'T1',
+            rules: {
+              SPECIES_TYRANITAR: [
+                { if: { ourStageAtLeast: { stat: 'evasion', n: 1 } }, do: { move: 'MOVE_CRUNCH' } },
+              ],
+            },
+            replace: [],
+          },
+        ],
+      }),
+    ).toThrow(/invalid stat "evasion"/i)
+  })
+})
+
+describe('createPlaybookPolicy', () => {
+  it('throws if trainer has no fight in the playbook', () => {
+    const pb: Playbook = { version: 1, fights: [] }
+    expect(() => createPlaybookPolicy(pb, 'TRAINER_MISSING')).toThrow(/no fight found/i)
+  })
+
+  it('matches each condition kind and ANDs conditions in one rule', () => {
+    const session = makeSession()
+    const our = session.state.battlers[0]!
+    const foe = session.state.battlers[1]!
+    const foeSpecies = foe.mon.speciesId
+
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_TYRANITAR: [
+              { if: { foe: ['SPECIES_MUK'] }, do: { move: 'MOVE_STONE_EDGE' } },
+              {
+                if: {
+                  foe: [foeSpecies],
+                  ourHpPctBelow: 60,
+                  ourHpPctAtLeast: 20,
+                  foeHpPctBelow: 90,
+                  ourStageAtLeast: { stat: 'atk', n: 2 },
+                  turnAtMost: 3,
+                },
+                do: { move: 'MOVE_EARTHQUAKE' },
+              },
+              { if: { ourStageAtLeast: { stat: 'spe', n: 1 } }, do: { move: 'MOVE_ICE_PUNCH' } },
+              { do: { move: 'MOVE_CRUNCH' } },
+            ],
+          },
+          replace: ['SPECIES_POLITOED'],
+        },
+      ],
+    }
+    const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+
+    // At full HP and 0 stages, only the unconditional rule (index 3) matches.
+    const trace1: PolicyTraceEntry[] = []
+    const c1 = policy(session, 1, trace1)
+    expect(moveIdOf(c1!)).toBe('MOVE_CRUNCH')
+    expect(trace1).toEqual([{ turn: 1, choice: 'playbook:3 MOVE_CRUNCH', tags: ['playbook'] }])
+
+    // Set conditions to satisfy rule 1 (all 6 conditions ANDed).
+    our.mon.hp = Math.floor(our.mon.maxHp * 0.4)
+    foe.mon.hp = Math.floor(foe.mon.maxHp * 0.5)
+    our.mon.statStages[STAT_ATK] = DEFAULT_STAT_STAGE + 2
+    const trace2: PolicyTraceEntry[] = []
+    const c2 = policy(session, 3, trace2)
+    expect(moveIdOf(c2!)).toBe('MOVE_EARTHQUAKE')
+    expect(trace2).toEqual([{ turn: 3, choice: 'playbook:1 MOVE_EARTHQUAKE', tags: ['playbook'] }])
+
+    // Turn 4 violates turnAtMost: 3 -> skips rule 1. Boost speed to +1 -> hits rule 2.
+    our.mon.statStages[STAT_SPEED] = DEFAULT_STAT_STAGE + 1
+    const trace3: PolicyTraceEntry[] = []
+    const c3 = policy(session, 4, trace3)
+    expect(moveIdOf(c3!)).toBe('MOVE_ICE_PUNCH')
+    expect(trace3).toEqual([{ turn: 4, choice: 'playbook:2 MOVE_ICE_PUNCH', tags: ['playbook'] }])
+  })
+
+  it('uses first-match order and skips illegal actions (0 PP move, fainted switch target)', () => {
+    const session = makeSession()
+    const our = session.state.battlers[0]!
+    // Drain PP of MOVE_CRUNCH (slot 1) and faint Politoed (party slot 1).
+    our.mon.pp[1] = 0
+    session.state.sides[0].party[1]!.hp = 0
+
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_TYRANITAR: [
+              { do: { move: 'MOVE_CRUNCH' } },
+              { do: { switch: 'SPECIES_POLITOED' } },
+              { do: { switch: 'SPECIES_SWAMPERT' } },
+              { do: { move: 'MOVE_EARTHQUAKE' } },
+            ],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+    const trace: PolicyTraceEntry[] = []
+    const choice = policy(session, 1, trace)
+    expect(choice?.action.action).toBe('SWITCH')
+    expect(choice?.switchTo).toBe(2)
+    expect(trace).toEqual([{ turn: 1, choice: 'playbook:2 SWITCH SPECIES_SWAMPERT', tags: ['playbook'] }])
+  })
+
+  it('falls back to first legal move in moveset order when no rule matches', () => {
+    const session = makeSession()
+    const our = session.state.battlers[0]!
+    // Drain slot 0 (MOVE_STONE_EDGE) so slot 1 (MOVE_CRUNCH) is the first legal move.
+    our.mon.pp[0] = 0
+
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_TYRANITAR: [{ if: { turnAtMost: 0 }, do: { move: 'MOVE_EARTHQUAKE' } }],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+    const trace: PolicyTraceEntry[] = []
+    const choice = policy(session, 1, trace)
+    expect(moveIdOf(choice!)).toBe('MOVE_CRUNCH')
+    expect(trace).toEqual([{ turn: 1, choice: 'playbook:fallback MOVE_CRUNCH', tags: ['playbook'] }])
+  })
+
+  it('uses battler current species so base-species rules do not apply after form/Mega change', () => {
+    const session = makeSession()
+    const our = session.state.battlers[0]!
+    our.mon.speciesId = 'SPECIES_TYRANITAR_MEGA'
+
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_TYRANITAR: [{ do: { move: 'MOVE_EARTHQUAKE' } }],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+    const trace: PolicyTraceEntry[] = []
+    const choice = policy(session, 1, trace)
+    expect(moveIdOf(choice!)).toBe('MOVE_STONE_EDGE')
+    expect(trace).toEqual([{ turn: 1, choice: 'playbook:fallback MOVE_STONE_EDGE', tags: ['playbook'] }])
+  })
+
+  it('picks replacement by priority order and falls back to first alive non-active slot', () => {
+    const session = makeSession()
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {},
+          replace: ['SPECIES_SWAMPERT', 'SPECIES_POLITOED'],
+        },
+      ],
+    }
+    const { replacement } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+
+    // Swampert is alive at slot 2.
+    expect(replacement(session.state, 0)).toBe(2)
+
+    // Faint Swampert -> picks Politoed at slot 1.
+    session.state.sides[0].party[2]!.hp = 0
+    expect(replacement(session.state, 0)).toBe(1)
+
+    // Unlisted species in replace -> falls back to first alive non-active slot (slot 1).
+    const pbFallback: Playbook = {
+      version: 1,
+      fights: [{ trainer: 'TRAINER_SAWYER_1', rules: {}, replace: ['SPECIES_MUK'] }],
+    }
+    const { replacement: fallbackReplacement } = createPlaybookPolicy(pbFallback, 'TRAINER_SAWYER_1')
+    expect(fallbackReplacement(session.state, 0)).toBe(1)
+  })
+})
+
+describe('renderPlaybookMarkdown', () => {
+  it('renders a 2-rule fight cleanly', () => {
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_BRAWLY_1',
+          rules: {
+            SPECIES_TAILLOW: [
+              {
+                if: { foe: ['SPECIES_MUK', 'SPECIES_MAGNEZONE'], ourHpPctBelow: 50 },
+                do: { move: 'MOVE_EARTHQUAKE' },
+              },
+              {
+                do: { switch: 'SPECIES_POLITOED' },
+              },
+            ],
+          },
+          replace: ['SPECIES_POLITOED', 'SPECIES_SWAMPERT'],
+        },
+      ],
+    }
+
+    expect(renderPlaybookMarkdown(pb)).toMatchInlineSnapshot(`
+      "_Species matching uses the battler's current species (Mega/form changes use their new id and do not inherit base-species rules)._
+
+      ## TRAINER_BRAWLY_1
+
+      ### Taillow
+      1. vs Muk, Magnezone and your HP < 50%: use Earthquake
+      2. otherwise: switch to Politoed
+
+      Replacement order: Politoed > Swampert
+      No rule matches: use the first usable move in moveset order.
+      "
+    `)
+  })
+})
+
+describe('playPolicyBattle integration', () => {
+  it('plays a real fixture fight with a fixed-move playbook and records playbook: traces every turn', () => {
+    const fixture = JSON.parse(readFileSync(FIXTURE_PATH, 'utf8')) as PolicyComparisonFixture
+    const fight = fixture.fights[0]!
+    const setup = buildFightSetup(data, fight)
+    const leadSpecies = fight.team[fight.lead]!.species
+
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: fight.trainer,
+          rules: {
+            [leadSpecies]: [{ do: { move: 'MOVE_CUT' } }],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const { policy, replacement } = createPlaybookPolicy(pb, fight.trainer)
+
+    const result = playPolicyBattle({
+      data: setup.data,
+      playerParty: setup.party,
+      opponentTrainer: setup.trainer,
+      tier: setup.tier,
+      seed: 1,
+      leadIndex: setup.leadIndex,
+      battleEvents: setup.fightSpec.battleEvents,
+      format: setup.fightSpec.format,
+      startFieldEffects: setup.fightSpec.startFieldEffects,
+      inverseBattle: setup.fightSpec.inverseBattle,
+      policy,
+      playerReplacement: replacement,
+      maxTurns: 30,
+    })
+
+    expect(result.turns).toBeGreaterThan(0)
+    expect(result.trace).toHaveLength(result.turns)
+    expect(result.trace[0]?.choice).toBe('playbook:0 MOVE_CUT')
+    for (let i = 0; i < result.trace.length; i++) {
+      expect(result.trace[i]!.turn).toBe(i + 1)
+      expect(result.trace[i]!.choice.startsWith('playbook:')).toBe(true)
+      expect(result.trace[i]!.tags).toEqual(['playbook'])
+    }
+  })
+})
