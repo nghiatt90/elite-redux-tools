@@ -22,9 +22,16 @@ index.
 
 The output fixture is the first --fixtures file with each selected fight
 replaced by the picked candidate's fight and source suffixed with
-"+cbridge_pick". The report is a list of
+"+cbridge_pick". League fights (LEAGUE_TRAINERS: Elite Four + Champion) are
+picked as one group: every selected league fight is evaluated per distinct
+candidate as above, then the single candidate with the most summed wins across
+all selected league fights (tie: more summed clean, then lowest candidate index)
+is chosen for all selected league fights. Non-league fights are picked per
+fight. All candidates and the final output must satisfy the league move lock
+(a species appearing in multiple league fights must carry the same move set).
+The report is a list of
 {fight, trainer, kind, evaluated, picked, scores: [{candidate, wins, clean}]}
-where picked is an index into --fixtures.
+(with "group": "league" on league fights) where picked is an index into --fixtures.
 """
 import argparse
 import copy
@@ -36,10 +43,40 @@ import sys
 
 BATCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cbridge_batch.py")
 
+LEAGUE_TRAINERS = frozenset({
+    "TRAINER_SIDNEY",
+    "TRAINER_PHOEBE",
+    "TRAINER_GLACIA",
+    "TRAINER_DRAKE",
+    "TRAINER_STEVEN",
+})
+
 
 def _fail(msg):
     print(msg, file=sys.stderr)
     raise SystemExit(2)
+
+
+def league_violations(fixture):
+    """Return one message per species whose move sets differ across league fights."""
+    by_species = {}
+    for fight in fixture.get("fights", []):
+        if fight.get("trainer") not in LEAGUE_TRAINERS:
+            continue
+        for mon in fight.get("team", []):
+            if not isinstance(mon, dict):
+                continue
+            species = mon.get("species")
+            if not species:
+                continue
+            moves = frozenset(mon.get("moves") or ())
+            by_species.setdefault(species, set()).add(moves)
+    violations = []
+    for species, move_sets in by_species.items():
+        if len(move_sets) > 1:
+            formatted = ", ".join(str(sorted(ms)) for ms in sorted(move_sets, key=sorted))
+            violations.append("%s has differing move sets across league fights: %s" % (species, formatted))
+    return violations
 
 
 def validate(fixtures, paths):
@@ -85,13 +122,17 @@ def default_run_batch(fight, config, games, first, procs, fixture_path, outdir, 
 
 
 def pick(fixtures, fights, games, first, procs, config, workdir, run_batch=default_run_batch):
-    """Pick the best candidate per fight; return (output_fixture, report)."""
+    """Pick the best candidate per fight (and as one group for league fights); return (output_fixture, report)."""
     paths = [str(p) for p in fixtures]
     loaded = []
     for p in paths:
         with open(p) as f:
             loaded.append(json.load(f))
     n = validate(loaded, paths)
+    for path, fx in zip(paths, loaded):
+        violations = league_violations(fx)
+        if violations:
+            _fail("league move lock violation in %s: %s" % (path, violations[0]))
     if fights is None:
         fights = list(range(n))
     else:
@@ -103,26 +144,32 @@ def pick(fixtures, fights, games, first, procs, config, workdir, run_batch=defau
     os.makedirs(workdir, exist_ok=True)
     out = copy.deepcopy(loaded[0])
     report = []
+    league_entries = []
+    league_totals = [[0, 0] for _ in loaded]
+
     for i in fights:
         trainer = loaded[0]["fights"][i].get("trainer")
         kind = loaded[0]["fights"][i].get("kind")
-        seen = set()
+        is_league = trainer in LEAGUE_TRAINERS
+        sig_to_rep = {}
         distinct = []
+        rep_of = {}
         for k, fx in enumerate(loaded):
             sig = json.dumps(fx["fights"][i], sort_keys=True)
-            if sig in seen:
+            if sig in sig_to_rep:
+                rep_of[k] = sig_to_rep[sig]
                 continue
-            seen.add(sig)
+            sig_to_rep[sig] = k
+            rep_of[k] = k
             distinct.append(k)
 
         scores = []
         if len(distinct) == 1:
-            picked = distinct[0]
             evaluated = False
-            wins = 0
-            out["fights"][i] = copy.deepcopy(loaded[picked]["fights"][i])
+            cand_stats = [(0, 0) for _ in loaded]
         else:
             evaluated = True
+            rep_stats = {}
             for k in distinct:
                 outdir = os.path.join(workdir, "f%d_c%d" % (i, k))
                 log_path = os.path.join(workdir, "f%d_c%d.log" % (i, k))
@@ -132,15 +179,41 @@ def pick(fixtures, fights, games, first, procs, config, workdir, run_batch=defau
                 w = sum(1 for r in records if r.get("result") == "win")
                 c = sum(1 for r in records if r.get("clean") is True)
                 scores.append({"candidate": k, "wins": w, "clean": c})
-            best = min(scores, key=lambda s: (-s["wins"], -s["clean"], s["candidate"]))
-            picked = best["candidate"]
-            wins = best["wins"]
-            out["fights"][i] = copy.deepcopy(loaded[picked]["fights"][i])
+                rep_stats[k] = (w, c)
+            cand_stats = [rep_stats[rep_of[k]] for k in range(len(loaded))]
 
-        report.append({"fight": i, "trainer": trainer, "kind": kind, "evaluated": evaluated,
-                       "picked": picked, "scores": scores})
-        print("f%d %s picked c%d wins %d/%d (%s)" % (
-            i, trainer, picked, wins, games, ",".join(str(s["wins"]) for s in scores)))
+        if not is_league:
+            if len(distinct) == 1:
+                picked = distinct[0]
+                wins = 0
+            else:
+                best = min(scores, key=lambda s: (-s["wins"], -s["clean"], s["candidate"]))
+                picked = best["candidate"]
+                wins = best["wins"]
+            out["fights"][i] = copy.deepcopy(loaded[picked]["fights"][i])
+            report.append({"fight": i, "trainer": trainer, "kind": kind, "evaluated": evaluated,
+                           "picked": picked, "scores": scores})
+            print("f%d %s picked c%d wins %d/%d (%s)" % (
+                i, trainer, picked, wins, games, ",".join(str(s["wins"]) for s in scores)))
+        else:
+            for k, (w, c) in enumerate(cand_stats):
+                league_totals[k][0] += w
+                league_totals[k][1] += c
+            entry = {"fight": i, "trainer": trainer, "kind": kind, "evaluated": evaluated,
+                     "picked": None, "group": "league", "scores": scores}
+            report.append(entry)
+            league_entries.append((i, trainer, entry, cand_stats))
+
+    if league_entries:
+        league_picked = min(range(len(loaded)),
+                            key=lambda k: (-league_totals[k][0], -league_totals[k][1], k))
+        for i, trainer, entry, cand_stats in league_entries:
+            out["fights"][i] = copy.deepcopy(loaded[league_picked]["fights"][i])
+            entry["picked"] = league_picked
+            wins = cand_stats[league_picked][0]
+            print("f%d %s picked c%d (league) wins %d/%d (%s)" % (
+                i, trainer, league_picked, wins, games,
+                ",".join(str(s["wins"]) for s in entry["scores"])))
 
     out["source"] = (out.get("source") or "") + "+cbridge_pick"
     return out, report
@@ -169,6 +242,9 @@ def main(argv=None, run_batch=default_run_batch):
         os.makedirs(parent, exist_ok=True)
         with open(path, "w") as f:
             json.dump(obj, f, indent=2)
+    out_violations = league_violations(out)
+    if out_violations:
+        _fail("league move lock violation in %s: %s" % (args.out, out_violations[0]))
     return out, report
 
 

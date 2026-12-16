@@ -72,10 +72,12 @@ def test_fight_zero_copied_and_winning_candidate_picked(tmp_path):
     r0, r1 = report
     assert r0["fight"] == 0 and r0["trainer"] == "TRAINER_SIDNEY" and r0["kind"] == "attack"
     assert r0["evaluated"] is False
-    assert r0["picked"] == 0
+    assert r0["picked"] == 1
+    assert r0["group"] == "league"
     assert r0["scores"] == []
     assert r1["fight"] == 1 and r1["evaluated"] is True
     assert r1["picked"] == 1
+    assert r1["group"] == "league"
     assert r1["scores"] == [
         {"candidate": 0, "wins": 3, "clean": 5},
         {"candidate": 1, "wins": 5, "clean": 5},
@@ -209,3 +211,117 @@ def test_dedupe_keeps_first_occurrence_and_skips_duplicate_runs(tmp_path):
         {"candidate": 1, "wins": 2, "clean": 3},
     ]
     assert out["fights"][0] == fights_a[0]
+
+
+def _team_fight(trainer, kind, species_moves, item="ITEM_LEFTOVERS"):
+    return {
+        "trainer": trainer,
+        "kind": kind,
+        "lead": 0,
+        "team": [{"species": sp, "item": item, "moves": mv} for sp, mv in species_moves],
+    }
+
+
+def test_league_group_picks_single_candidate_by_summed_wins(tmp_path):
+    # Candidate A wins Sidney (3 vs 2), Candidate B wins Steven by more (4 vs 1):
+    # total wins A=4, B=6 -> both league fights taken from B, report has group="league", picked=1.
+    a_fights = [
+        _team_fight("TRAINER_SIDNEY", "attack", [("SPECIES_SWAMPERT", ["MOVE_SURF", "MOVE_EARTHQUAKE"])],
+                    item="ITEM_LEFTOVERS"),
+        _team_fight("TRAINER_STEVEN", "attack", [("SPECIES_SWAMPERT", ["MOVE_EARTHQUAKE", "MOVE_SURF"])],
+                    item="ITEM_CHOICE_BAND"),
+    ]
+    b_fights = [
+        _team_fight("TRAINER_SIDNEY", "attack", [("SPECIES_SWAMPERT", ["MOVE_SURF", "MOVE_ICE_BEAM"])]),
+        _team_fight("TRAINER_STEVEN", "attack", [("SPECIES_SWAMPERT", ["MOVE_ICE_BEAM", "MOVE_SURF"])]),
+    ]
+    a = _write_fixture(tmp_path / "a.json", a_fights, source="A")
+    b = _write_fixture(tmp_path / "b.json", b_fights, source="B")
+    spec = {
+        (0, 0): [("win", True)] * 3 + [("loss", True)] * 2,
+        (0, 1): [("win", True)] * 2 + [("loss", True)] * 3,
+        (1, 0): [("win", True)] * 1 + [("loss", True)] * 4,
+        (1, 1): [("win", True)] * 4 + [("loss", True)] * 1,
+    }
+    runner, _ = _fake_runner(spec)
+
+    out, report = cbridge_pick.pick([a, b], None, 5, 1, 2, "role", str(tmp_path / "work"), run_batch=runner)
+
+    assert out["fights"] == b_fights
+    assert len(report) == 2
+    assert all(r["group"] == "league" and r["picked"] == 1 for r in report)
+    assert cbridge_pick.league_violations(out) == []
+
+
+def test_league_violation_in_candidate_exits_2_naming_file(tmp_path, capsys):
+    a_fights = [
+        _team_fight("TRAINER_SIDNEY", "attack", [("SPECIES_SWAMPERT", ["MOVE_SURF", "MOVE_EARTHQUAKE"])]),
+        _team_fight("TRAINER_STEVEN", "attack", [("SPECIES_SWAMPERT", ["MOVE_SURF", "MOVE_EARTHQUAKE"])]),
+    ]
+    b_fights = [
+        _team_fight("TRAINER_SIDNEY", "attack", [("SPECIES_SWAMPERT", ["MOVE_SURF", "MOVE_EARTHQUAKE"])]),
+        _team_fight("TRAINER_STEVEN", "attack", [("SPECIES_SWAMPERT", ["MOVE_SURF", "MOVE_ICE_BEAM"])]),
+    ]
+    a = _write_fixture(tmp_path / "a.json", a_fights)
+    b = _write_fixture(tmp_path / "bad_cand.json", b_fights)
+
+    with pytest.raises(SystemExit) as ei:
+        cbridge_pick.pick([a, b], None, 1, 1, 1, "role", str(tmp_path / "work"))
+    assert ei.value.code == 2
+    err = capsys.readouterr().err
+    assert "bad_cand.json" in err and "SPECIES_SWAMPERT" in err
+
+
+def test_non_league_fights_still_pick_per_fight(tmp_path):
+    a_fights = [
+        _team_fight("TRAINER_ROXANNE", "attack", [("SPECIES_SWAMPERT", ["MOVE_SURF"])]),
+        _team_fight("TRAINER_BRAWLY", "attack", [("SPECIES_SWAMPERT", ["MOVE_EARTHQUAKE"])]),
+    ]
+    b_fights = [
+        _team_fight("TRAINER_ROXANNE", "attack", [("SPECIES_SWAMPERT", ["MOVE_ICE_BEAM"])]),
+        _team_fight("TRAINER_BRAWLY", "attack", [("SPECIES_SWAMPERT", ["MOVE_ROCK_SLIDE"])]),
+    ]
+    a = _write_fixture(tmp_path / "a.json", a_fights)
+    b = _write_fixture(tmp_path / "b.json", b_fights)
+    spec = {
+        (0, 0): [("win", True)] * 4 + [("loss", True)],
+        (0, 1): [("win", True)] * 1 + [("loss", True)] * 4,
+        (1, 0): [("win", True)] * 2 + [("loss", True)] * 3,
+        (1, 1): [("win", True)] * 5,
+    }
+    runner, _ = _fake_runner(spec)
+
+    out, report = cbridge_pick.pick([a, b], None, 5, 1, 2, "role", str(tmp_path / "work"), run_batch=runner)
+
+    assert out["fights"] == [a_fights[0], b_fights[1]]
+    assert [r["picked"] for r in report] == [0, 1]
+    assert all("group" not in r for r in report)
+
+
+def test_post_write_league_check_exits_2_on_partial_league_selection(tmp_path, capsys):
+    # Selecting only Sidney from B while Steven stays from A creates a league violation in --out.
+    a_fights = [
+        _team_fight("TRAINER_SIDNEY", "attack", [("SPECIES_SWAMPERT", ["MOVE_SURF"])]),
+        _team_fight("TRAINER_STEVEN", "attack", [("SPECIES_SWAMPERT", ["MOVE_SURF"])]),
+    ]
+    b_fights = [
+        _team_fight("TRAINER_SIDNEY", "attack", [("SPECIES_SWAMPERT", ["MOVE_ICE_BEAM"])]),
+        _team_fight("TRAINER_STEVEN", "attack", [("SPECIES_SWAMPERT", ["MOVE_ICE_BEAM"])]),
+    ]
+    a = _write_fixture(tmp_path / "a.json", a_fights)
+    b = _write_fixture(tmp_path / "b.json", b_fights)
+    spec = {
+        (0, 0): [("loss", True)] * 2,
+        (0, 1): [("win", True)] * 2,
+    }
+    runner, _ = _fake_runner(spec)
+
+    with pytest.raises(SystemExit) as ei:
+        cbridge_pick.main(
+            ["--fixtures", a, b, "--out", str(tmp_path / "out.json"),
+             "--report", str(tmp_path / "report.json"), "--workdir", str(tmp_path / "work"),
+             "--games", "2", "--fights", "0"],
+            run_batch=runner,
+        )
+    assert ei.value.code == 2
+    assert "SPECIES_SWAMPERT" in capsys.readouterr().err
