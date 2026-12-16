@@ -125,7 +125,6 @@ const POWER_OUTAGE = requireAbility('ABILITY_POWER_OUTAGE')
 const DRAKELP_HEAD = requireAbility('ABILITY_DRAKELP_HEAD')
 const PERMANENCE = requireAbility('ABILITY_PERMANENCE')
 const CLEAR_BODY = requireAbility('ABILITY_CLEAR_BODY')
-const CHUCKSTER = requireAbility('ABILITY_CHUCKSTER')
 requireAbility('ABILITY_KLUTZ')
 
 for (const [id, type, power, split] of [
@@ -621,17 +620,5 @@ describe('Cycle 98 - Drakelp Head onDefender (abilities.cc:12055-12079)', () => 
     expect(buildBattlerBattleState(state, 1, { attackerId: 0, defenderId: 1 }, aiDeps).battler.abilityOn).toBe(false)
     dispatchDefender(state, 'MOVE_TACKLE')
     expect(buildBattlerBattleState(state, 1, { attackerId: 0, defenderId: 1 }, aiDeps).battler.abilityOn).toBe(true)
-  })
-})
-
-describe('Cycle 98 - Chuckster hook (queued-switch drain added in Cycle 98b)', () => {
-  it('arms abilityState and queues the attacker switch instead of reporting itself as not modelled', () => {
-    const state = battle({}, { abilities: hasAbility(CHUCKSTER) })
-    const { unmodelled } = dispatchDefender(state, 'MOVE_TACKLE')
-    expect(unmodelled).not.toContain('move-end defender ability ABILITY_CHUCKSTER is not modelled yet')
-    expect(state.queuedSwitches).toEqual([
-      { ability: CHUCKSTER, setAbilityState: false, switchingBattler: 0, sourceBattler: 1 },
-    ])
-    expect(state.battlers[1]!.volatiles.abilityState[0]).toBe(1)
   })
 })

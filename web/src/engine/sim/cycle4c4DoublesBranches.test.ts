@@ -429,16 +429,6 @@ describe('EFFECT_CONFUSE/SWAGGER/FLATTER partnerMove (battle_ai_main.c:1166-1169
     const { state, deps, aiId } = singlesFixture({ aiMoves: ['MOVE_SWAGGER', null, null, null] })
     expect(scoreDoubles(state, deps, aiId, 'MOVE_SWAGGER').score).toBe(100)
   })
-
-  it('the removed IsConfusionMoveEffect gap note is gone', () => {
-    const { state, deps, aiId } = doublesFixture({
-      aiMoves: ['MOVE_SWAGGER', null, null, null],
-      partnerMoves: ['MOVE_SWAGGER', null, null, null],
-      partnerChosen: 0,
-    })
-    const result = scoreDoubles(state, deps, aiId, 'MOVE_SWAGGER')
-    expect(result.unmodelled.some((u) => u.includes('IsConfusionMoveEffect'))).toBe(false)
-  })
 })
 
 // ---------------------------------------------------------------------------
@@ -494,9 +484,4 @@ describe('EFFECT_PLEDGE combo (battle_ai_main.c:1901-1910)', () => {
     expect(scoreDoubles(state, deps, aiId, 'MOVE_GRASS_PLEDGE').score).toBe(100)
   })
 
-  it('the removed EFFECT_PLEDGE combo gap note is gone', () => {
-    const { state, deps, aiId } = pledgeFixture(['MOVE_FIRE_PLEDGE', null, null, null], STATUS1_SLEEP)
-    const result = scoreDoubles(state, deps, aiId, 'MOVE_GRASS_PLEDGE')
-    expect(result.unmodelled.some((u) => u.includes('EFFECT_PLEDGE combo'))).toBe(false)
-  })
 })

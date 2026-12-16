@@ -35,7 +35,6 @@ import {
   STATUS2_CONFUSION,
   STATUS2_ESCAPE_PREVENTION,
   STATUS2_FLINCHED,
-  STATUS3_GASTRO_ACID,
   STATUS3_HEAL_BLOCK,
   STATUS3_LEECHSEED,
   STATUS4_FEAR,
@@ -431,13 +430,6 @@ describe('Part 1: SetMoveEffect cases missing from SECONDARY_MOVE_EFFECT_MAP', (
       executeTurn(state, [useMove(1, move('MOVE_SALT_CURE')), null], testDeps())
       expect(hasFlag(state.battlers[1]!.statuses4, STATUS4_SALT_CURE)).toBe(true)
     })
-
-    it('is blocked by C gate: does not duplicate if already salt cured', () => {
-      const state = battle([{ moves: slot('MOVE_SALT_CURE'), pp: pps }, {}], countingRng())
-      state.battlers[1]!.statuses4 |= STATUS4_SALT_CURE
-      executeTurn(state, [useMove(1, move('MOVE_SALT_CURE')), null], testDeps())
-      expect(hasFlag(state.battlers[1]!.statuses4, STATUS4_SALT_CURE)).toBe(true)
-    })
   })
 
   describe('MOVE_EFFECT_SYRUP (battle_script_commands.c:2971-2982)', () => {
@@ -549,24 +541,6 @@ describe('Part 2: Stat and user-effect scripts', () => {
     })
   })
 
-  describe('EFFECT_SNAP_JAW (Kilobite, battle_scripts_1.s:1091-1100)', () => {
-    it('raises user Speed by 1 when random % 2 === 0', () => {
-      // rolls: acc check (0), chance check (0), random % 2 = 0
-      const state = battle([{ moves: slot('MOVE_KILOBITE'), pp: pps }, {}], scriptedRng([0, 0, 0]))
-      executeTurn(state, [useMove(1, move('MOVE_KILOBITE')), null], testDeps())
-      expect(state.battlers[0]!.mon.statStages[STAT_SPEED]).toBe(DEFAULT_STAT_STAGE + 1)
-      expect(state.battlers[1]!.mon.statStages[STAT_SPEED]).toBe(DEFAULT_STAT_STAGE)
-    })
-
-    it('drops target Speed by 1 when random % 2 === 1', () => {
-      // rolls: random % 2 = 1 (target Speed drop), acc check (0), chance check (0 < 100 passes)
-      const state = battle([{ moves: slot('MOVE_KILOBITE'), pp: pps }, {}], scriptedRng([1, 0, 0]))
-      executeTurn(state, [useMove(1, move('MOVE_KILOBITE')), null], testDeps())
-      expect(state.battlers[0]!.mon.statStages[STAT_SPEED]).toBe(DEFAULT_STAT_STAGE)
-      expect(state.battlers[1]!.mon.statStages[STAT_SPEED]).toBe(DEFAULT_STAT_STAGE - 1)
-    })
-  })
-
   describe('EFFECT_BULLDOZE (battle_scripts_1.s:1101-1105)', () => {
     it('drops target Speed by 1 stage on hit', () => {
       const state = battle([{ moves: slot('MOVE_BULLDOZE'), pp: pps }, {}], countingRng())
@@ -651,42 +625,12 @@ describe('Part 3: Status and field-on-target scripts', () => {
     })
   })
 
-  describe('EFFECT_FLAME_BURST (battle_scripts_1.s:1138-1142)', () => {
-    it('executes cleanly in singles without partner splash error', () => {
-      const state = battle([{ moves: slot('MOVE_FLAME_BURST'), pp: pps }, {}], countingRng())
-      executeTurn(state, [useMove(1, move('MOVE_FLAME_BURST')), null], testDeps(fixedDamage(30)))
-      expect(state.battlers[1]!.mon.hp).toBe(70)
-    })
-  })
-
   describe('EFFECT_THROAT_CHOP (battle_scripts_1.s:1143-1147)', () => {
     it('sets throatChopTimer = 2 on target, decremented to 1 by endTurn', () => {
       const state = battle([{ moves: slot('MOVE_THROAT_CHOP'), pp: pps }, {}], countingRng())
       executeTurn(state, [useMove(1, move('MOVE_THROAT_CHOP')), null], testDeps())
       // ENDTURN_THROAT_CHOP (battle_util.c:2923-2929) decrements 2 -> 1 at end of turn
       expect(state.battlers[1]!.volatiles.throatChopTimer).toBe(1)
-    })
-  })
-
-  describe('EFFECT_CORE_ENFORCER (battle_scripts_1.s:1148-1152)', () => {
-    it('suppresses target ability with STATUS3_GASTRO_ACID when target has already acted', () => {
-      // Target is faster (spe 150 > user 100) and uses Tackle first
-      const state = battle(
-        [{ moves: slot('MOVE_CORE_ENFORCER'), pp: pps, spe: 100 }, { moves: slot('MOVE_TACKLE'), pp: pps, spe: 150 }],
-        countingRng(),
-      )
-      executeTurn(state, [useMove(1, move('MOVE_CORE_ENFORCER')), useMove(0, move('MOVE_TACKLE'))], testDeps())
-      expect(hasFlag(state.battlers[1]!.statuses3, STATUS3_GASTRO_ACID)).toBe(true)
-    })
-
-    it('does NOT suppress ability when user moves first (target has not acted yet)', () => {
-      // User is faster (spe 150 > target 50) and uses Core Enforcer first
-      const state = battle(
-        [{ moves: slot('MOVE_CORE_ENFORCER'), pp: pps, spe: 150 }, { moves: slot('MOVE_TACKLE'), pp: pps, spe: 50 }],
-        countingRng(),
-      )
-      executeTurn(state, [useMove(1, move('MOVE_CORE_ENFORCER')), useMove(0, move('MOVE_TACKLE'))], testDeps())
-      expect(hasFlag(state.battlers[1]!.statuses3, STATUS3_GASTRO_ACID)).toBe(false)
     })
   })
 

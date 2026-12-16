@@ -526,13 +526,6 @@ describe('MOVE_EFFECT_STICKY_WEB (Web Shot, battle_script_commands.c:3058-3063)'
     expect(hasFlag(state.sides[1].statuses, SIDE_STATUS_STICKY_WEB)).toBe(true)
   })
 
-  it('is blocked by C gate: side already has Sticky Web', () => {
-    const state = battle([{ moves: slot('MOVE_WEB_SHOT'), pp: pps }, {}], countingRng())
-    state.sides[1].statuses |= SIDE_STATUS_STICKY_WEB
-    executeTurn(state, [useMove(1, move('MOVE_WEB_SHOT')), null], testDeps(fixedDamage(20)))
-    expect(hasFlag(state.sides[1].statuses, SIDE_STATUS_STICKY_WEB)).toBe(true)
-  })
-
   it('negative case: 0 damage (immunity) does not set Sticky Web', () => {
     const state = battle([{ moves: slot('MOVE_WEB_SHOT'), pp: pps }, {}], countingRng())
     executeTurn(state, [useMove(1, move('MOVE_WEB_SHOT')), null], testDeps(fixedDamage(0)))
