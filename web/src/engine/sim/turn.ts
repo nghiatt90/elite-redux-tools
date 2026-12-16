@@ -165,8 +165,6 @@ import {
   dispatchMoveEndAttackerAbilities,
   dispatchMoveEndDefenderAbilities,
   getBattlerAbilitySlotsReverse,
-  HALF_RECOIL_ABILITIES,
-  NO_RECOIL_ABILITIES,
   runMoveEnd,
   runMoveEndBookkeeping,
   runMoveEndDancer,
@@ -175,7 +173,8 @@ import { applyAbsorbEffect } from './absorb'
 import { tryPreemptiveActions } from './preempt'
 import { checkMegaEvolutionBeforeTurn, undoFormChange, undoMegaEvolution } from './formChange'
 import { setSingleUseAbilityCounter, tryEndNeutralizingGas } from './switchInAbility'
-import { resolveBeforeAttackTypeChange } from './beforeAttack'
+import { applyBeforeAttackTypeChange } from './beforeAttack'
+import { attackerIsRecoilImmune, hasHalfRecoilAbility } from './turnRecoilHelpers'
 import {
   BATTLE_TYPE_ARENA,
   BATTLE_TYPE_DOUBLE,
@@ -714,20 +713,6 @@ function isAbilityOnField(state: BattleState, abilityId: string, deps: { dataCon
   return state.battlers.some(
     (b) => b !== null && b.mon.hp > 0 && battlerHasSimAbility(state, b, abilityId, false, b.id, false, deps.dataContext),
   )
-}
-
-/** The `jumpifabilityflag ... ABILITY_ROCK_HEAD` / `jumpifmagicguard` pair guarding Steel Beam's and Mind Blown's dmg_1_2_attackerhp
- * (data/battle_scripts_1.s:80-82, 3540-3542): the noRecoil ability flag, or Magic Guard. */
-function attackerIsRecoilImmune(state: BattleState, attacker: BattlerState, battlerId: number, deps: { dataContext: SimDataContext }): boolean {
-  return (
-    isMagicGuardProtected(state, attacker, deps.dataContext) ||
-    [...NO_RECOIL_ABILITIES].some((ab) => battlerHasSimAbility(state, attacker, ab, false, battlerId, false, deps.dataContext))
-  )
-}
-
-/** ON_ABILITY(gBattlerAttacker, FALSE, halfRecoil, ...) in Cmd_manipulatedamage, battle_script_commands.c:9358-9362. */
-function hasHalfRecoilAbility(state: BattleState, attacker: BattlerState, battlerId: number, deps: { dataContext: SimDataContext }): boolean {
-  return [...HALF_RECOIL_ABILITIES].some((ab) => battlerHasSimAbility(state, attacker, ab, false, battlerId, false, deps.dataContext))
 }
 
 /**
@@ -3769,20 +3754,7 @@ export function executeAction(
       }
     }
 
-    // Cmd_attackcanceler's onBeforeAttack loop, src/battle_script_commands.c:1104-1131.
-    // Runs after the :1093 MOVES_BLOCK checks above and before HITMARKER_OBEYS (:1146),
-    // magic coat (:1153) and the accuracy check. Protean's SET_BATTLER_TYPE here is
-    // what makes StabMultiplierInHalves (battle_util.c:7450-7461) see the move's type.
-    const beforeAttackTypes = resolveBeforeAttackTypeChange(
-      state,
-      battlerId,
-      attackerBattler.mon.types,
-      currentMove.id,
-      currentMove.resolvedType.replace(/^TYPE_/, ''),
-      deps.dataContext,
-      true,
-    )
-    if (beforeAttackTypes) attackerBattler.mon.types = beforeAttackTypes
+    applyBeforeAttackTypeChange(state, battlerId, currentMove.id, currentMove.resolvedType, deps.dataContext)
 
     // Past the :1093 ability blocks, Cmd_attackcanceler sets HITMARKER_OBEYS (:1146). The marker stays set
     // for every later target of a spread move (:3761-3769 does not clear it).

@@ -34,6 +34,7 @@
 // Protean family keeps the default APPLY_ON_SELF, so only the attacker's own slots
 // are scanned for it.
 
+import type { DamageCalcScenario } from '../calculate'
 import type { BattleState } from './state'
 import type { SimDataContext } from './dataContext'
 import { isSimAbilitySuppressed } from './statBuffs'
@@ -97,4 +98,61 @@ export function resolveBeforeAttackTypeChange(
     return [moveType, moveType, 'MYSTERY']
   }
   return null
+}
+
+/** Cmd_attackcanceler's onBeforeAttack loop, src/battle_script_commands.c:1104-1131.
+ * Runs after the :1093 MOVES_BLOCK checks and before HITMARKER_OBEYS (:1146),
+ * magic coat (:1153) and the accuracy check. Protean's SET_BATTLER_TYPE here is
+ * what makes StabMultiplierInHalves (battle_util.c:7450-7461) see the move's type. */
+export function applyBeforeAttackTypeChange(
+  state: BattleState,
+  battlerId: number,
+  moveId: string,
+  moveType: string,
+  dataContext: SimDataContext,
+): void {
+  const battler = state.battlers[battlerId]
+  if (!battler) return
+  const beforeAttackTypes = resolveBeforeAttackTypeChange(
+    state,
+    battlerId,
+    battler.mon.types,
+    moveId,
+    moveType.replace(/^TYPE_/, ''),
+    dataContext,
+    true,
+  )
+  if (beforeAttackTypes) battler.mon.types = beforeAttackTypes
+}
+
+/** Cmd_attackcanceler's onBeforeAttack loop (battle_script_commands.c:1104-1131)
+ * runs before the accuracy check and damage calc, retyping the attacker
+ * (Protean, src/abilities.cc:2331-2342) so StabMultiplierInHalves sees the
+ * move's type. Preview the same retype on the scenario copy without touching
+ * state or the once-per-turn counter (consume=false). */
+export function applyBeforeAttackTypePreview(
+  scenario: DamageCalcScenario,
+  state: BattleState,
+  attackerId: number,
+  moveId: string,
+  moveType: string,
+  dataContext: SimDataContext,
+): void {
+  const attackerTypesNow = state.battlers[attackerId]?.mon.types ?? scenario.attacker.types
+  const beforeAttackTypes = resolveBeforeAttackTypeChange(
+    state,
+    attackerId,
+    [attackerTypesNow[0] ?? 'MYSTERY', attackerTypesNow[1] ?? 'MYSTERY', attackerTypesNow[2] ?? 'MYSTERY'],
+    moveId,
+    moveType,
+    dataContext,
+    false,
+  )
+  if (beforeAttackTypes) {
+    scenario.attacker = {
+      ...scenario.attacker,
+      types: beforeAttackTypes,
+      isGrounded: !beforeAttackTypes.includes('FLYING'),
+    }
+  }
 }

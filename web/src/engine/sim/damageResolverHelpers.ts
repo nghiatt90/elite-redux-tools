@@ -3,6 +3,9 @@ import type { AbilitySlots } from '../abilities/dispatch'
 import type { DamageResolver } from './turn'
 import { isSimAbilitySuppressed, hasAbilityShieldItem } from './statBuffs'
 import type { BridgeDeps } from './bridge'
+import { calculateMoveDamage } from '../calculate'
+import { buildBattlerBattleState, buildFieldBattleState, gapsToUnmodelled } from './bridge'
+import type { BridgeDamageResolverDeps } from './damageResolver'
 
 export interface DamageRange {
   min: number
@@ -53,4 +56,48 @@ export function suppressSlots(
   // matters while true; keep the absent case off the object so the existing
   // callers' slot shapes are unchanged.
   return hasAbilityShieldItem(battler, dataContext) ? { ...suppressed, abilityShield: true } : suppressed
+}
+
+export function resolveConfusionSelfHit(
+  state: BattleState,
+  battlerId: number,
+  power: number,
+  deps: BridgeDamageResolverDeps,
+): { damage: number | null; unmodelled: string[] } {
+  // MOVE_NONE is a physical NORMAL move with power 0 (moves.json); the C overrides the power and passes TYPE_MYSTERY
+  // as the move type, so there is no STAB and no type effectiveness.
+  const moveNone = deps.moveData('MOVE_NONE')
+  if (!moveNone) return { damage: null, unmodelled: ['confusion self-hit: MOVE_NONE data is unavailable'] }
+  const roles = { attackerId: battlerId, defenderId: battlerId }
+  const self = buildBattlerBattleState(state, battlerId, roles, deps)
+  const selfState = state.battlers[battlerId]
+  const selfBattler = selfState
+    ? { ...self.battler, abilitySlots: suppressSlots(state, selfState, self.battler.abilitySlots, battlerId, deps.dataContext) }
+    : self.battler
+  const field = buildFieldBattleState(state, roles, deps)
+  const unmodelled = [...gapsToUnmodelled(self.gaps).map((gap) => `attacker.${gap}`), ...gapsToUnmodelled(field.gaps)]
+  const result = calculateMoveDamage({
+    move: { ...moveNone, power, type: 'MYSTERY' },
+    attacker: selfBattler,
+    defender: selfBattler,
+    field: field.field,
+    typeChart: deps.typeChart,
+    inverseTypeChart: deps.inverseTypeChart,
+    moveBehaviors: deps.moveBehaviors,
+    battleConstants: deps.battleConstants,
+    attackerActsFirst: false,
+    sameMoveTurnsInARow: 0,
+    hitCount: 0,
+    defenderIsSwitching: false,
+    magnitudeTier: null,
+    attackerRolloutCounter: 0,
+    attackerHasDefenseCurl: false,
+    attackerWasHitThisTurn: false,
+    beatUpBaseAttack: self.battler.rawStats.atk,
+    beatUpHitCount: 1,
+    defenderUsedGlaiveRush: false,
+  })
+  unmodelled.push(...result.unmodelled)
+  // randomFactor is 0 in the C call, so the roll is the full-damage entry (index 15 of the ascending 85-100% array).
+  return { damage: result.isImmune ? 0 : (result.rolls?.[15] ?? null), unmodelled }
 }

@@ -44,10 +44,10 @@ import { isBattlerTerrainAffected } from './statusEffects'
 import { getBattlerBattleMoveTargetFlags } from './moveTargetFlags'
 import { getMoveTargetCount } from '../moveTargetCount'
 import { isBattlerAlive, type DamageResolution, type DamageResolveContext } from './turn'
-import { magnitudeTier, suppressSlots, type DamageRangeResolver } from './damageResolverHelpers'
+import { magnitudeTier, resolveConfusionSelfHit, suppressSlots, type DamageRangeResolver } from './damageResolverHelpers'
 import type { ChosenAction } from './turnOrder'
 import { effectiveMovePriorityIgnoringExtraAttacks } from './priority'
-import { resolveBeforeAttackTypeChange } from './beforeAttack'
+import { applyBeforeAttackTypePreview } from './beforeAttack'
 
 export interface BridgeDamageResolverDeps extends BridgeDeps {
   moveData(id: string): MoveData | undefined
@@ -269,29 +269,7 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
     resolveMoveType(scenario, move.type ?? 'NORMAL').moveType,
     statusDeps,
   )
-  // Cmd_attackcanceler's onBeforeAttack loop (battle_script_commands.c:1104-1131)
-  // runs before the accuracy check and damage calc, retyping the attacker
-  // (Protean, src/abilities.cc:2331-2342) so StabMultiplierInHalves sees the
-  // move's type. Preview the same retype on the scenario copy without touching
-  // state or the once-per-turn counter (consume=false).
-  const beforeAttackMoveType = resolveMoveType(scenario, move.type ?? 'NORMAL').moveType
-  const attackerTypesNow = state.battlers[attackerId]?.mon.types ?? attackerBattler.types
-  const beforeAttackTypes = resolveBeforeAttackTypeChange(
-    state,
-    attackerId,
-    [attackerTypesNow[0] ?? 'MYSTERY', attackerTypesNow[1] ?? 'MYSTERY', attackerTypesNow[2] ?? 'MYSTERY'],
-    move.id,
-    beforeAttackMoveType,
-    deps.dataContext,
-    false,
-  )
-  if (beforeAttackTypes) {
-    scenario.attacker = {
-      ...scenario.attacker,
-      types: beforeAttackTypes,
-      isGrounded: !beforeAttackTypes.includes('FLYING'),
-    }
-  }
+  applyBeforeAttackTypePreview(scenario, state, attackerId, move.id, resolveMoveType(scenario, move.type ?? 'NORMAL').moveType, deps.dataContext)
   scenario.effectivePriority = effectivePriority
   scenario.immunityMovePriority = state.processingExtraAttacks ? 0 : effectivePriority
   return { scenario, unmodelled }
@@ -460,42 +438,7 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
     },
 
     confusionSelfHit(state: BattleState, battlerId: number, power: number) {
-      // MOVE_NONE is a physical NORMAL move with power 0 (moves.json); the C overrides the power and passes TYPE_MYSTERY
-      // as the move type, so there is no STAB and no type effectiveness.
-      const moveNone = deps.moveData('MOVE_NONE')
-      if (!moveNone) return { damage: null, unmodelled: ['confusion self-hit: MOVE_NONE data is unavailable'] }
-      const roles = { attackerId: battlerId, defenderId: battlerId }
-      const self = buildBattlerBattleState(state, battlerId, roles, deps)
-      const selfState = state.battlers[battlerId]
-      const selfBattler = selfState
-        ? { ...self.battler, abilitySlots: suppressSlots(state, selfState, self.battler.abilitySlots, battlerId, deps.dataContext) }
-        : self.battler
-      const field = buildFieldBattleState(state, roles, deps)
-      const unmodelled = [...gapsToUnmodelled(self.gaps).map((gap) => `attacker.${gap}`), ...gapsToUnmodelled(field.gaps)]
-      const result = calculateMoveDamage({
-        move: { ...moveNone, power, type: 'MYSTERY' },
-        attacker: selfBattler,
-        defender: selfBattler,
-        field: field.field,
-        typeChart: deps.typeChart,
-        inverseTypeChart: deps.inverseTypeChart,
-        moveBehaviors: deps.moveBehaviors,
-        battleConstants: deps.battleConstants,
-        attackerActsFirst: false,
-        sameMoveTurnsInARow: 0,
-        hitCount: 0,
-        defenderIsSwitching: false,
-        magnitudeTier: null,
-        attackerRolloutCounter: 0,
-        attackerHasDefenseCurl: false,
-        attackerWasHitThisTurn: false,
-        beatUpBaseAttack: self.battler.rawStats.atk,
-        beatUpHitCount: 1,
-        defenderUsedGlaiveRush: false,
-      })
-      unmodelled.push(...result.unmodelled)
-      // randomFactor is 0 in the C call, so the roll is the full-damage entry (index 15 of the ascending 85-100% array).
-      return { damage: result.isImmune ? 0 : (result.rolls?.[15] ?? null), unmodelled }
+      return resolveConfusionSelfHit(state, battlerId, power, deps)
     },
   }
 }
