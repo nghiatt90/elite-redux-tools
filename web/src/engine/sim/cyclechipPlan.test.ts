@@ -40,7 +40,7 @@ import {
   type RolloutEnd,
   type RolloutStop,
   type TeamGenes,
-} from './driver/teamLayer'
+} from './driver/teamChip'
 
 const REPO = resolve(import.meta.dirname, '../../../../')
 const FIXTURE_DIR = resolve(REPO, 'tools/c-engine/fixtures/trial-attack')
