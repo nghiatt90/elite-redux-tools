@@ -94,3 +94,86 @@ describe('pl1216ac: pickGreedyDamagingMoves breaks zero-gain ties by standalone 
     ])
   })
 })
+
+describe('pl1217f: pickGreedyDamagingMoves prefers a new move type on zero-gain ties', () => {
+  // MOVE_A scores 10 + 70/100 = 10.7 on the foe. SAME (Normal, max 50) and
+  // NEW (Fighting, max 20) are both weaker, so after MOVE_A is picked either
+  // one leaves the unit score at 10.7 (zero gain). standaloneDamage favours
+  // SAME (50 > 20); only the new-type rule picks NEW.
+  const table = tableOf([
+    foe({
+      MOVE_A: { minPct: 60, maxPct: 70 },
+      MOVE_SAME: { minPct: 40, maxPct: 50 },
+      MOVE_NEW: { minPct: 10, maxPct: 20 },
+    }),
+  ])
+  const pool = ['MOVE_A', 'MOVE_SAME', 'MOVE_NEW']
+  const types: Record<string, string> = {
+    MOVE_A: 'TYPE_NORMAL',
+    MOVE_SAME: 'TYPE_NORMAL',
+    MOVE_NEW: 'TYPE_FIGHTING',
+  }
+  const moveType = (id: string): string | undefined => types[id]
+
+  it('(a) a zero-gain tie goes to a new type over a same-type higher-standalone move', () => {
+    expect(pickGreedyDamagingMoves(table, pool, new Set(), 2, moveType)).toEqual([
+      'MOVE_A',
+      'MOVE_NEW',
+    ])
+    // Without moveType the old standaloneDamage tie-break picks SAME.
+    expect(pickGreedyDamagingMoves(table, pool, new Set(), 2)).toEqual([
+      'MOVE_A',
+      'MOVE_SAME',
+    ])
+    // Negative control: once NEW's type is the picked one, a lower-standalone
+    // move of a different type still wins the zero-gain tie.
+    const controlTable = tableOf([
+      foe({
+        MOVE_NEW: { minPct: 60, maxPct: 70 },
+        MOVE_FIGHT2: { minPct: 40, maxPct: 50 },
+        MOVE_NORM: { minPct: 10, maxPct: 20 },
+      }),
+    ])
+    const controlTypes: Record<string, string> = {
+      MOVE_NEW: 'TYPE_FIGHTING',
+      MOVE_FIGHT2: 'TYPE_FIGHTING',
+      MOVE_NORM: 'TYPE_NORMAL',
+    }
+    expect(
+      pickGreedyDamagingMoves(
+        controlTable,
+        ['MOVE_NEW', 'MOVE_FIGHT2', 'MOVE_NORM'],
+        new Set(),
+        2,
+        (id) => controlTypes[id],
+      ),
+    ).toEqual(['MOVE_NEW', 'MOVE_NORM'])
+  })
+
+  it('(b) a new type with a lower unit score is not picked', () => {
+    const twoFoeTable = tableOf([
+      foe({
+        MOVE_A: { minPct: 60, maxPct: 70 },
+        MOVE_SAME: { minPct: 10, maxPct: 20 },
+        MOVE_NEW: { minPct: 10, maxPct: 20 },
+      }),
+      foe({
+        MOVE_A: { minPct: 20, maxPct: 30 },
+        MOVE_SAME: { minPct: 50, maxPct: 60 },
+        MOVE_NEW: { minPct: 40, maxPct: 50 },
+      }),
+    ])
+    // Slot 1: A scores 10.7 + 0.3 = 11.0, SAME 0.2 + 10.6 = 10.8, so A wins.
+    // Slot 2: SAME raises the second foe to 10.6 (total 21.3); NEW, despite its
+    // new type, only raises it to 0.5 (total 11.0). Rule (b) never overrides a
+    // real unit-score gap.
+    expect(pickGreedyDamagingMoves(twoFoeTable, pool, new Set(), 2, moveType)).toEqual([
+      'MOVE_A',
+      'MOVE_SAME',
+    ])
+    // Negative control: when SAME is banned, NEW is picked for the same slot.
+    expect(
+      pickGreedyDamagingMoves(twoFoeTable, pool, new Set(['MOVE_SAME']), 2, moveType),
+    ).toEqual(['MOVE_A', 'MOVE_NEW'])
+  })
+})

@@ -500,7 +500,7 @@ function buildBestVariantForSpecies(
     const sampleSession = cached.baseline.sampleSession
 
     // Step 5.1: Greedy damaging moves (4 slots).
-    let moves: string[] = pickGreedyDamagingMoves(baseTable, damagingPool, banned, 4)
+    let moves: string[] = pickGreedyDamagingMoves(baseTable, damagingPool, banned, 4, (id) => data.movesById.get(id)?.type)
 
     let activeTable = baseTable
     let scored = scoreUnitWithTable(activeTable, moves)
