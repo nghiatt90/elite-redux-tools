@@ -130,13 +130,15 @@ import {
   isBattlerProtected,
   PROTECT_LIKE_MOVE_EFFECTS,
   handleProtectLikeMoveEnd,
-  type StatChangeOutcome,
-  type StatusAppliedOutcome,
-  type DamageResolution,
-  type DamageResolveContext,
-  type DamageResolver,
-  type TurnLoopDeps,
 } from './turnProtect'
+import type {
+  StatChangeOutcome,
+  StatusAppliedOutcome,
+  DamageResolution,
+  DamageResolveContext,
+  DamageResolver,
+  TurnLoopDeps,
+} from './turnTypes'
 export {
   ProtectType,
   isBattlerProtected,
