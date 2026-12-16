@@ -55,30 +55,9 @@ export const PRESETS: readonly VariantPreset[] = [
 export const CHOICE_ITEMS: ReadonlySet<string> = new Set(['ITEM_CHOICE_BAND', 'ITEM_CHOICE_SPECS', 'ITEM_CHOICE_SCARF'])
 
 // Tie-break order only, not a filter: each of these descriptions names only an ally/partner effect.
-export const PARTNER_ONLY_ABILITIES: ReadonlySet<string> = new Set([
-  'ABILITY_FRIEND_GUARD',
-  'ABILITY_TELEPATHY',
-  'ABILITY_PLUS',
-  'ABILITY_MINUS',
-  'ABILITY_BATTERY',
-  'ABILITY_POWER_SPOT',
-  'ABILITY_RECEIVER',
-  'ABILITY_CURIOUS_MEDICINE',
-  'ABILITY_COSTAR',
-  'ABILITY_COMMANDER',
-  'ABILITY_SYMBIOSIS',
-])
-
-/** Stable reorder: partner-only abilities go after all others, preserving relative order. */
-export function orderPartnerOnlyAbilitiesLast(abilities: readonly string[]): string[] {
-  const singles: string[] = []
-  const partnerOnly: string[] = []
-  for (const ability of abilities) {
-    if (PARTNER_ONLY_ABILITIES.has(ability)) partnerOnly.push(ability)
-    else singles.push(ability)
-  }
-  return [...singles, ...partnerOnly]
-}
+export const PARTNER_ONLY_ABILITIES: ReadonlySet<string> = new Set(['ABILITY_FRIEND_GUARD', 'ABILITY_TELEPATHY', 'ABILITY_PLUS', 'ABILITY_MINUS', 'ABILITY_BATTERY', 'ABILITY_POWER_SPOT', 'ABILITY_RECEIVER', 'ABILITY_CURIOUS_MEDICINE', 'ABILITY_COSTAR', 'ABILITY_COMMANDER', 'ABILITY_SYMBIOSIS'])
+// Stable reorder: partner-only abilities go after all others, preserving relative order.
+export const orderPartnerOnlyAbilitiesLast = (abilities: readonly string[]): string[] => [...abilities.filter((a) => !PARTNER_ONLY_ABILITIES.has(a)), ...abilities.filter((a) => PARTNER_ONLY_ABILITIES.has(a))]
 
 const WEATHER_MOVE_BITS: Readonly<Record<string, number>> = {
   MOVE_RAIN_DANCE: WEATHER_RAIN_TEMPORARY,
