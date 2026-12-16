@@ -31,7 +31,12 @@ import { EV_TEMPLATES, ITEM_POOL, candidateMoves } from './solver'
 
 export interface MoveFoeMatchup { minPct: number; maxPct: number }
 export interface FoeMatchupEntry { outspeeds: boolean; moves: Record<string, MoveFoeMatchup> }
-export interface BuildUnitSetsOptions { maxUtility?: number }
+export interface BuildUnitSetsOptions {
+  maxUtility?: number
+  /** Explicit level cap per trainer id, for rows whose cap the caller derived from
+   * the FIGHTS row itself (a deferred row has no cap from `levelCapForTrainer`). */
+  levelCaps?: Readonly<Record<string, number>>
+}
 export interface BuildUnitSetsResult { sets: PlayerMonSpec[][]; itemsPerFight: string[][][]; unitScores: number[][] }
 export { pickGreedyDamagingMoves } from './greedyDamagingMoves'
 interface VariantPreset { nature: string; evs: Partial<Record<StatKey, number>> }
@@ -122,11 +127,10 @@ interface SpecFightSetup {
  */
 function setupSpecFight(
   data: SimDataBundle,
-  trainerId: string,
+  fight: FightContext,
   spec: PlayerMonSpec,
   skipBattleStartPass: boolean,
 ): SpecFightSetup {
-  const fight = resolveFightContext(data, trainerId)
   const party = buildPlayerParty([spec], fight.levelCap, data, { levelCap: fight.levelCap })
   const session = createSession({
     data,
@@ -152,7 +156,12 @@ export function specFightSession(
   spec: PlayerMonSpec,
   options?: { skipBattleStartPass?: boolean },
 ): BattleSession {
-  return setupSpecFight(data, trainerId, spec, options?.skipBattleStartPass ?? false).session
+  return setupSpecFight(
+    data,
+    resolveFightContext(data, trainerId),
+    spec,
+    options?.skipBattleStartPass ?? false,
+  ).session
 }
 
 /**
@@ -168,7 +177,7 @@ export function scoreFoesForSpec(
 ): FoeMatchupEntry[] {
   const { fight, party, session } = setupSpecFight(
     data,
-    trainerId,
+    resolveFightContext(data, trainerId),
     spec,
     options?.skipBattleStartPass ?? false,
   )
@@ -201,10 +210,20 @@ export function moveRateFactor(data: SimDataBundle, state: BattleState, moveId: 
   return 1
 }
 
-function resolveFightContext(data: SimDataBundle, trainerId: string): FightContext {
-  const capInfo = levelCapForTrainer(trainerId)
-  if (!capInfo || !('cap' in capInfo)) {
-    throw new Error(`setBuilder: trainer ${trainerId} has no level cap`)
+function resolveFightContext(
+  data: SimDataBundle,
+  trainerId: string,
+  levelCapOverride?: number,
+): FightContext {
+  let levelCap: number
+  if (levelCapOverride !== undefined) {
+    levelCap = levelCapOverride
+  } else {
+    const capInfo = levelCapForTrainer(trainerId)
+    if (!capInfo || !('cap' in capInfo)) {
+      throw new Error(`setBuilder: trainer ${trainerId} has no level cap`)
+    }
+    levelCap = capInfo.cap
   }
   const fightSpec = fightSpecFor(data, trainerId)
   const trainer = data.trainersById.get(trainerId)
@@ -213,7 +232,7 @@ function resolveFightContext(data: SimDataBundle, trainerId: string): FightConte
   }
   return {
     trainerId,
-    levelCap: capInfo.cap,
+    levelCap,
     fightSpec,
     trainer,
   }
@@ -333,7 +352,7 @@ export function anyWeatherSpeedGain(
       item: ITEM_POOL[0]!,
       moves: [null, null, null, null],
     }
-    const { party, session } = setupSpecFight(data, fight.trainerId, spec, true)
+    const { party, session } = setupSpecFight(data, fight, spec, true)
     const foeParty = session.state.sides[1].party
     const mod: TableModifier = { weatherBit, statBoosts: new Map() }
     for (let itemIdx = 0; itemIdx < ITEM_POOL.length; itemIdx++) {
@@ -377,7 +396,7 @@ function buildVariantTable(
       item: ITEM_POOL[0]!,
       moves: [null, null, null, null],
     }
-    const { party, session } = setupSpecFight(data, fight.trainerId, spec, true)
+    const { party, session } = setupSpecFight(data, fight, spec, true)
     if (!sampleSession) sampleSession = session
 
     const foeParty = session.state.sides[1].party
@@ -862,7 +881,9 @@ export function buildUnitSets(
     throw new Error('buildUnitSets: trainerIds must not be empty')
   }
   const maxUtility = options?.maxUtility ?? 1
-  const fights = trainerIds.map((id) => resolveFightContext(data, id))
+  const fights = trainerIds.map((id) =>
+    resolveFightContext(data, id, options?.levelCaps?.[id]),
+  )
   const minLevelCap = Math.min(...fights.map((f) => f.levelCap))
 
   const allSets: PlayerMonSpec[][] = []

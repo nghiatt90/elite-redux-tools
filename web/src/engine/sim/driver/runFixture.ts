@@ -15,6 +15,9 @@ import { buildUnitSets } from './setBuilder'
 export interface RunFixtureOptions {
   fightIds?: readonly string[]
   branchChoice?: Readonly<Record<string, string>>
+  /** Build deferred single fights that have no chainId, using the level and run
+   * team deriveRunTeams derives from the row itself. Default false. */
+  includeDeferred?: boolean
 }
 
 export interface RunFixtureSkip {
@@ -61,9 +64,26 @@ export function buildRunFixture(
       skipped.push({ fightId: row.fightId, reason: `unknown FIGHTS row ${row.fightId}` })
       continue
     }
-    if (row.status !== 'placed') {
+    const isDeferred = row.status === 'deferred'
+    if (row.status !== 'placed' && !(isDeferred && options?.includeDeferred === true)) {
       skipped.push({ fightId: row.fightId, reason: row.status })
       continue
+    }
+    if (isDeferred) {
+      if (figRow.chainId !== undefined) {
+        skipped.push({ fightId: row.fightId, reason: 'deferred chain' })
+        continue
+      }
+      // deriveRunTeams derives every row's cap with
+      // levelCapFor(highestBadgeRange(row).min); a deferred row has no route
+      // position of its own, so a row with no derivable cap stays skipped.
+      if (typeof row.cap !== 'number' || !Number.isFinite(row.cap)) {
+        skipped.push({
+          fightId: row.fightId,
+          reason: `deferred: no level (cap ${String(row.cap)})`,
+        })
+        continue
+      }
     }
     if (figRow.format !== 'single') {
       skipped.push({ fightId: row.fightId, reason: `format ${figRow.format}` })
@@ -76,7 +96,13 @@ export function buildRunFixture(
 
     let built: ReturnType<typeof buildUnitSets>
     try {
-      built = buildUnitSets(data, [row.fightId], row.species, 1)
+      built = buildUnitSets(
+        data,
+        [row.fightId],
+        row.species,
+        1,
+        isDeferred ? { levelCaps: { [row.fightId]: row.cap } } : undefined,
+      )
     } catch (err) {
       skipped.push({
         fightId: row.fightId,

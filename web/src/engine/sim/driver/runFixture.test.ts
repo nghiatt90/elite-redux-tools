@@ -1,13 +1,24 @@
 /* eslint-disable react-hooks/rules-of-hooks -- useMove is the sim's action builder, not a React hook */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { FIGHTS } from './fights'
 import { loadSimData } from './loadSimData'
 import { buildFightSetup, type PolicyComparisonFixture } from './policyComparison'
 import { deriveRunTeams } from './runTeam'
 import { buildRunFixture, type RunFixtureResult } from './runFixture'
 import { parseRunFixtureArgs } from './runFixtureCli'
+import { buildUnitSets } from './setBuilder'
+
+vi.mock('./setBuilder', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./setBuilder')>()
+  return {
+    ...actual,
+    buildUnitSets: vi.fn(actual.buildUnitSets),
+  }
+})
+
+const realBuildUnitSets = vi.mocked(buildUnitSets).getMockImplementation()!
 
 const data = loadSimData()
 
@@ -32,6 +43,40 @@ const referenceFixture = JSON.parse(
 
 // De-duplicated trainer ids from the reference fixture, in fixture order.
 const E4_FIGHT_IDS = [...new Set(referenceFixture.fights.map((fight) => fight.trainer))]
+
+const DEFERRED_SINGLE_IDS = [
+  'TRAINER_MAY_ROUTE_103_TORCHIC',
+  'TRAINER_GRUNT_SUNHOLLOW_1',
+  'TRAINER_GRUNT_SPACE_CENTER_2',
+  'TRAINER_TIFFANY',
+] as const
+
+const DEFERRED_CHAIN_IDS = ['TRAINER_BRIDGET', 'TRAINER_DAPHNE', 'TRAINER_OLIVIA'] as const
+const EXCLUDED_IDS = ['TRAINER_WALLY_VR_1', 'TRAINER_WALLY_VR_2'] as const
+
+const DEFERRED_CAPS: Record<(typeof DEFERRED_SINGLE_IDS)[number], number> = {
+  TRAINER_MAY_ROUTE_103_TORCHIC: 16,
+  TRAINER_GRUNT_SUNHOLLOW_1: 50,
+  TRAINER_GRUNT_SPACE_CENTER_2: 70,
+  TRAINER_TIFFANY: 70,
+}
+
+function stubBuildUnitSetsForGuardTests(): void {
+  vi.mocked(buildUnitSets).mockImplementation(
+    (_data, _trainerIds, speciesIds) => ({
+      sets: speciesIds.map((species) => [
+        {
+          species,
+          ability: null,
+          evs: {},
+          moves: [null, null, null, null],
+        },
+      ]),
+      itemsPerFight: speciesIds.map(() => [['ITEM_NONE']]),
+      unitScores: speciesIds.map(() => [0]),
+    }),
+  )
+}
 
 describe('buildRunFixture', () => {
   let result: RunFixtureResult
@@ -134,12 +179,135 @@ describe('buildRunFixture', () => {
       buildRunFixture(data, BASE_TEAM, { fightIds: ['TRAINER_NOT_A_REAL_FIGHT'] }),
     ).toThrow(/unknown fight id TRAINER_NOT_A_REAL_FIGHT/)
   })
+
+  it('keeps the default built set at the unchanged 30 fights', () => {
+    vi.mocked(buildUnitSets).mockClear()
+    stubBuildUnitSetsForGuardTests()
+    try {
+      const built = buildRunFixture(data, BASE_TEAM)
+      expect(built.fightIds).toHaveLength(30)
+      expect(built.fixture.fights).toHaveLength(30)
+      expect(vi.mocked(buildUnitSets)).toHaveBeenCalledTimes(30)
+      for (const id of [...DEFERRED_SINGLE_IDS, ...DEFERRED_CHAIN_IDS, ...EXCLUDED_IDS]) {
+        expect(built.fightIds).not.toContain(id)
+      }
+      expect(built.skipped).toEqual([
+        { fightId: 'TRAINER_MAY_ROUTE_103_TORCHIC', reason: 'deferred' },
+        { fightId: 'TRAINER_TATE_AND_LIZA_1', reason: 'format double' },
+        { fightId: 'TRAINER_JUAN_1', reason: 'format tag' },
+        { fightId: 'TRAINER_COURTNEY_METEOR_FALLS', reason: 'format multi_2_vs_2' },
+        { fightId: 'TRAINER_GRUNT_SUNHOLLOW_1', reason: 'deferred' },
+        { fightId: 'TRAINER_GRUNT_SPACE_CENTER_2', reason: 'deferred' },
+        { fightId: 'TRAINER_MAXIE_MOSSDEEP', reason: 'format multi_2_vs_2' },
+        { fightId: 'TRAINER_WALLY_VR_1', reason: 'excluded' },
+        { fightId: 'TRAINER_WALLY_VR_2', reason: 'excluded' },
+        { fightId: 'TRAINER_TIFFANY', reason: 'deferred' },
+        { fightId: 'TRAINER_BRIDGET', reason: 'deferred' },
+        { fightId: 'TRAINER_DAPHNE', reason: 'deferred' },
+        { fightId: 'TRAINER_OLIVIA', reason: 'deferred' },
+      ])
+    } finally {
+      vi.mocked(buildUnitSets).mockImplementation(realBuildUnitSets)
+      vi.mocked(buildUnitSets).mockClear()
+    }
+  }, 60_000)
+
+  it('adds the four deferred singles with includeDeferred and keeps chain/excluded rows skipped', () => {
+    vi.mocked(buildUnitSets).mockClear()
+    stubBuildUnitSetsForGuardTests()
+    try {
+      const built = buildRunFixture(data, BASE_TEAM, { includeDeferred: true })
+      expect(built.fightIds).toHaveLength(34)
+      expect(built.fixture.fights).toHaveLength(34)
+      for (const id of DEFERRED_SINGLE_IDS) {
+        expect(built.fightIds).toContain(id)
+      }
+      for (const id of [...DEFERRED_CHAIN_IDS, ...EXCLUDED_IDS]) {
+        expect(built.fightIds).not.toContain(id)
+      }
+      expect(built.skipped).toEqual([
+        { fightId: 'TRAINER_TATE_AND_LIZA_1', reason: 'format double' },
+        { fightId: 'TRAINER_JUAN_1', reason: 'format tag' },
+        { fightId: 'TRAINER_COURTNEY_METEOR_FALLS', reason: 'format multi_2_vs_2' },
+        { fightId: 'TRAINER_MAXIE_MOSSDEEP', reason: 'format multi_2_vs_2' },
+        { fightId: 'TRAINER_WALLY_VR_1', reason: 'excluded' },
+        { fightId: 'TRAINER_WALLY_VR_2', reason: 'excluded' },
+        { fightId: 'TRAINER_BRIDGET', reason: 'deferred chain' },
+        { fightId: 'TRAINER_DAPHNE', reason: 'deferred chain' },
+        { fightId: 'TRAINER_OLIVIA', reason: 'deferred chain' },
+      ])
+      for (const id of DEFERRED_SINGLE_IDS) {
+        const call = vi.mocked(buildUnitSets).mock.calls.find((args) => args[1][0] === id)
+        expect(call, `expected a buildUnitSets call for ${id}`).toBeDefined()
+        expect(call![4]).toEqual({ levelCaps: { [id]: DEFERRED_CAPS[id] } })
+      }
+    } finally {
+      vi.mocked(buildUnitSets).mockImplementation(realBuildUnitSets)
+      vi.mocked(buildUnitSets).mockClear()
+    }
+  }, 60_000)
+
+  it('builds deferred singles for real with includeDeferred, using their derived level', () => {
+    const baseTeam = ['SPECIES_MARILL']
+    const rows = deriveRunTeams(data, baseTeam)
+    for (const id of DEFERRED_SINGLE_IDS) {
+      const row = rows.find((candidate) => candidate.fightId === id)
+      expect(row, `missing run row ${id}`).toBeDefined()
+      expect(row!.status).toBe('deferred')
+      expect(row!.cap).toBe(DEFERRED_CAPS[id])
+    }
+
+    const skippedByDefault = buildRunFixture(data, baseTeam, { fightIds: [...DEFERRED_SINGLE_IDS] })
+    expect(skippedByDefault.fightIds).toEqual([])
+    expect(skippedByDefault.skipped).toEqual(
+      DEFERRED_SINGLE_IDS.map((id) => ({ fightId: id, reason: 'deferred' })),
+    )
+
+    const built = buildRunFixture(data, baseTeam, {
+      fightIds: [...DEFERRED_SINGLE_IDS],
+      includeDeferred: true,
+    })
+    expect(built.skipped).toEqual([])
+    expect(built.fightIds).toEqual([...DEFERRED_SINGLE_IDS])
+    expect(built.fixture.fights.map((fight) => fight.trainer)).toEqual([...DEFERRED_SINGLE_IDS])
+    for (const fight of built.fixture.fights) {
+      const row = rows.find((candidate) => candidate.fightId === fight.trainer)!
+      expect(fight.team.map((member) => member.species)).toEqual(row.species)
+      for (const member of fight.team) {
+        expect(member.moves).toHaveLength(4)
+        expect(member.moves.filter((move) => move !== null).length).toBeGreaterThan(0)
+      }
+    }
+  }, 600_000)
 })
 
 describe('parseRunFixtureArgs', () => {
   it('requires --species and --out with a usage string', () => {
     expect(() => parseRunFixtureArgs(['--out', 'x.json'])).toThrow(/Usage:/)
     expect(() => parseRunFixtureArgs(['--species', 'A,B,C,D,E,F'])).toThrow(/Usage:/)
+  })
+
+  it('parses --include-deferred without consuming another flag as its value', () => {
+    expect(
+      parseRunFixtureArgs([
+        '--include-deferred',
+        '--species',
+        'SPECIES_MARILL,SPECIES_SUDOWOODO,SPECIES_POLITOED,SPECIES_HOPPIP,SPECIES_AIPOM,SPECIES_SUNKERN',
+        '--out',
+        'out.json',
+      ]),
+    ).toEqual({
+      species: [
+        'SPECIES_MARILL',
+        'SPECIES_SUDOWOODO',
+        'SPECIES_POLITOED',
+        'SPECIES_HOPPIP',
+        'SPECIES_AIPOM',
+        'SPECIES_SUNKERN',
+      ],
+      out: 'out.json',
+      includeDeferred: true,
+    })
   })
 
   it('parses species, out, fights and branch choices', () => {

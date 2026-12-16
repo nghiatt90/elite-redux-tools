@@ -1,7 +1,7 @@
 // Command line entry for the C-bridge run fixture generator.
 //
 //   node runFixtureCli.mjs --species S1,S2,S3,S4,S5,S6 --out PATH \
-//     [--fights ID1,ID2] [--branch FROM=TO,...]
+//     [--fights ID1,ID2] [--branch FROM=TO,...] [--include-deferred]
 
 import * as fs from 'node:fs'
 import { realpathSync } from 'node:fs'
@@ -12,7 +12,9 @@ import { loadSimData } from './loadSimData'
 import { buildRunFixture } from './runFixture'
 
 const USAGE =
-  'Usage: runFixtureCli --species S1,S2,S3,S4,S5,S6 --out PATH [--fights ID1,ID2] [--branch FROM=TO,...]'
+  'Usage: runFixtureCli --species S1,S2,S3,S4,S5,S6 --out PATH [--fights ID1,ID2] [--branch FROM=TO,...] [--include-deferred]'
+
+const BOOLEAN_FLAGS = new Set(['include-deferred'])
 
 function parseListFlag(raw: string, flag: string): string[] {
   const parts = raw.split(',').map((s) => s.trim())
@@ -27,6 +29,7 @@ export interface RunFixtureArgs {
   out: string
   fightIds?: string[]
   branchChoice?: Record<string, string>
+  includeDeferred?: boolean
 }
 
 export function parseRunFixtureArgs(argv: readonly string[]): RunFixtureArgs {
@@ -37,6 +40,10 @@ export function parseRunFixtureArgs(argv: readonly string[]): RunFixtureArgs {
       throw new Error(`${USAGE}\nUnexpected argument: ${token}`)
     }
     const name = token.slice(2)
+    if (BOOLEAN_FLAGS.has(name)) {
+      flags.set(name, 'true')
+      continue
+    }
     const value = argv[i + 1]
     if (value === undefined || value.startsWith('--')) {
       throw new Error(`${USAGE}\nMissing value for --${name}`)
@@ -45,7 +52,7 @@ export function parseRunFixtureArgs(argv: readonly string[]): RunFixtureArgs {
     i++
   }
 
-  const allowedFlags = new Set(['species', 'out', 'fights', 'branch'])
+  const allowedFlags = new Set(['species', 'out', 'fights', 'branch', 'include-deferred'])
   for (const key of flags.keys()) {
     if (!allowedFlags.has(key)) {
       throw new Error(`${USAGE}\nUnknown flag: --${key}`)
@@ -87,6 +94,7 @@ export function parseRunFixtureArgs(argv: readonly string[]): RunFixtureArgs {
     out,
     ...(fightIds !== undefined ? { fightIds } : {}),
     ...(branchChoice !== undefined ? { branchChoice } : {}),
+    ...(flags.has('include-deferred') ? { includeDeferred: true } : {}),
   }
 }
 
@@ -98,6 +106,7 @@ async function main(): Promise<void> {
   const result = buildRunFixture(data, args.species, {
     ...(args.fightIds !== undefined ? { fightIds: args.fightIds } : {}),
     ...(args.branchChoice !== undefined ? { branchChoice: args.branchChoice } : {}),
+    ...(args.includeDeferred ? { includeDeferred: true } : {}),
   })
 
   const locked = applyLeagueMoveLock(data, result.fixture, { games: 10, seedOffset: 0 })
