@@ -94,7 +94,8 @@ interface FodderFixture {
   s: BattleSession
 }
 
-/** Snorlax (active, 20 HP, doomed) + Aggron (an unsafe good counter, excluded
+/** Snorlax (active, 80 HP, above the 25% spent line so the sacrifice switch
+ * rule still applies) + Aggron (an unsafe good counter, excluded
  * from the fodder pool) + two Donphan bench fodder mons. Aggron's move decides
  * whether it threatens the foe: Iron Head for a non-Fire foe, Rock Slide for a
  * Fire one (Steel is 0.5x on Fire). */
@@ -111,8 +112,8 @@ function fodderFixture(foeMons: TrainerMonData[], aggronMoves: string[] = ['MOVE
   )
   // Foe at 150 HP so Aggron's Iron Head is a good counter (2 * 78 >= 150).
   patchMon(s.state, 1, 0, { hp: 150, maxHp: 150 })
-  // Active Snorlax at 20 HP: Body Slam is a KO threat and Snorlax cannot KO them.
-  patchMon(s.state, 0, 0, { hp: 20 })
+  // Active Snorlax at 80 HP (above 25%): Snorlax cannot KO them.
+  patchMon(s.state, 0, 0, { hp: 80 })
   return { layer, s }
 }
 

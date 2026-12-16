@@ -102,7 +102,7 @@ function fodderFixture(foeMons: TrainerMonData[], aggronMoves: string[] = ['MOVE
     layer.replacement,
   )
   patchMon(s.state, 1, 0, { hp: 150, maxHp: 150 })
-  patchMon(s.state, 0, 0, { hp: 20 })
+  patchMon(s.state, 0, 0, { hp: 80 })
   return { layer, s }
 }
 
@@ -229,7 +229,7 @@ describe('cycle s20icb - fodder ability probe, RNG drift and ranking cost', () =
       layer.replacement,
     )
     patchMon(s.state, 1, 0, { hp: 150, maxHp: 150 })
-    patchMon(s.state, 0, 0, { hp: 20 })
+    patchMon(s.state, 0, 0, { hp: 80 })
     for (const slot of [2, 3, 4]) {
       patchMon(s.state, 0, slot, {
         hp: 5,

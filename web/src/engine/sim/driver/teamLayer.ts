@@ -58,7 +58,6 @@ import type { MoveChoiceInfo, PredictionView, RoleMemory, RoleName, RoleParams }
 import {
   DEFAULT_SAFETY_PCT,
   SAMPLE_COUNT,
-  bestByDamage,
   chooseRoleAction,
   damageDistribution,
   evaluateMoves,
@@ -75,6 +74,7 @@ import {
   supportEffectPending,
   switchChoice,
 } from './rolePolicy'
+import { activeIsSpent, stayAndAttackChoice } from './sacrificeStay'
 import type { BattleSession } from './session'
 import {
   aiDamageDepsFor,
@@ -921,6 +921,13 @@ function ruleSacrifice(
   const designatedCounter = pickBestBench(counters)!
   const pool = livingBenchSlots(session).filter((slot) => slot !== designatedCounter.slot)
 
+  const active = session.state.battlers[0]
+  if (!active) return null
+  if (activeIsSpent(active.mon.hp, active.mon.maxHp)) {
+    const choice = stayAndAttackChoice(session)
+    return choice ? { choice, counterSlot: designatedCounter.slot } : null
+  }
+
   // Fodder ability exception: a pool slot whose ability or innate shows a gain
   // in the 32-seed probe is sacrificed ahead of the priority ranking. The
   // preserve member is never chosen for its ability. Probing is 32 sim runs per
@@ -940,9 +947,6 @@ function ruleSacrifice(
     }
   }
 
-  const active = session.state.battlers[0]
-  if (!active) return null
-
   let lowestPool: number | null = null
   for (const slot of pool) {
     if (lowestPool === null || compareSacrificeRank(slot, lowestPool, genes) < 0) lowestPool = slot
@@ -950,28 +954,7 @@ function ruleSacrifice(
 
   if (lowestPool === null || compareSacrificeRank(active.partyIndex, lowestPool, genes) <= 0) {
     // Active mon ranks lowest: it stays and attacks.
-    const moves = evaluateMoves(session, null)
-    // A move CANCELLER_PSYCHIC_TERRAIN stops is no move at all (battle_util.c:3542-3549),
-    // so the damaging, status and generic picks all skip it; `moves[0]` stays the
-    // last resort for a position where every move is blocked.
-    const unblocked = moves.filter((info) => !info.blocked)
-    const damaging = unblocked.filter((info) => info.range !== null && !info.range.isImmune)
-    const choice =
-      damaging.length > 0
-        ? bestByDamage(damaging).choice
-        : unblocked.find(
-            (info) =>
-              info.moveId !== '' &&
-              statusMoveWorks(
-                session,
-                info.moveId,
-                session.data.dataContext.move(info.moveId)?.effect ?? '',
-              ),
-          )?.choice ??
-          unblocked[0]?.choice ??
-          moves[0]?.choice ??
-          legalChoices(session)[0] ??
-          null
+    const choice = stayAndAttackChoice(session)
     return choice ? { choice, counterSlot: designatedCounter.slot } : null
   }
 

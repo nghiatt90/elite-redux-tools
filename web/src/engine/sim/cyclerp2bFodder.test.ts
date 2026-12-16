@@ -80,7 +80,8 @@ interface FodderFixture {
   s: BattleSession
 }
 
-/** Snorlax (active, 20 HP, doomed) + Aggron (slot 1, the designated unsafe good
+/** Snorlax (active, 80 HP, above the 25% spent line so the sacrifice switch
+ * rule still applies) + Aggron (slot 1, the designated unsafe good
  * counter, excluded from the fodder pool) + two Donphan bench fodder mons. The
  * foe is at 150 HP so Aggron's Iron Head is a good counter (2 * 78 >= 150);
  * switchInSafety 3 makes the 5-damage Body Slam entry unsafe (5 * 100 > 3 * 165).
@@ -101,7 +102,7 @@ function fodderFixture(
     layer.replacement,
   )
   patchMon(s.state, 1, 0, { hp: 150, maxHp: 150 })
-  patchMon(s.state, 0, 0, { hp: 20 })
+  patchMon(s.state, 0, 0, { hp: 80 })
   return { layer, s }
 }
 

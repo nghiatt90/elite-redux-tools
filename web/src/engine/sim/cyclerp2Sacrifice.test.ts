@@ -79,8 +79,9 @@ const OUR_DONPHAN: PlayerMonSpec = { species: 'SPECIES_DONPHAN', level: 50, move
 const OUR_JOLTEON: PlayerMonSpec = { species: 'SPECIES_JOLTEON', level: 50, moves: ['MOVE_TACKLE'] }
 const MACHAMP_BODY_SLAM = ['MOVE_BODY_SLAM']
 
-/** Snorlax active (20 HP, doomed) + Aggron (slot 1, the good but unsafe counter)
- * + two extra bench mons, their Machamp at 150 HP. switchInSafety 3 makes the
+/** Snorlax active (80 HP, above the 25% spent line so the sacrifice switch
+ * rule still applies) + Aggron (slot 1, the good but unsafe counter) + two
+ * extra bench mons, their Machamp at 150 HP. switchInSafety 3 makes the
  * 5-damage Body Slam entry (5 * 100 > 3 * 145) unsafe for Aggron. Mirrors the
  * Drake position shape: active, fodder and an unsafe good counter. */
 function fodderFixture(
@@ -96,7 +97,7 @@ function fodderFixture(
   })
   const s = session(playerMons, foeMons, 1, layer.replacement)
   patchMon(s.state, 1, 0, { hp: 150, maxHp: 150 })
-  patchMon(s.state, 0, 0, { hp: 20 })
+  patchMon(s.state, 0, 0, { hp: 80 })
   return { layer, s }
 }
 
