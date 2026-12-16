@@ -44,6 +44,25 @@ Build into a scratch path first; `cmp` against the existing `harness3` is byte-i
 - `ER_SRC_DIR`, `ER_CONFIG_DIR`, `ER_TOOLCHAIN`, `ER_KOTLIN_BIN`, `ER_PORYSCRIPT_DIR`: only for the rebuild scripts.
 - TS tests: `REPO_ROOT` (default: this checkout) and `ER_C_ENGINE_HOME` (output dir `ts/`).
 
+## Rebuild the ROM
+
+`bash tools/c-engine/rom_refresh.sh` rebuilds `$ER_C_ENGINE_HOME/built_patched/pokeemerald_modern.{gba,elf,map}` in one
+command (`--dry-run` prints the steps without running anything). It:
+
+1. clones `pipeline/.upstream/eliteredux-source` into `$ER_SRC_DIR` (default `$ER_C_ENGINE_HOME/src-bdebcbb`) at `bdebcbb`
+   detached, or hard-resets and cleans an existing copy while keeping `build/`;
+2. local-clones `pipeline/.upstream/er-config` into `$ER_SRC_DIR/proto` at `1b8e2cc` (no network submodule init);
+3. symlinks `poryscript`, `command_config.json` and `font_config.json` from `$ER_PORYSCRIPT_DIR` (default
+   `$HOME/toolchains/poryscript/poryscript-linux`) into `$ER_SRC_DIR/tools/poryscript/`;
+4. applies `tools/c-engine/harness_entry.patch` (after `git apply --check`);
+5. runs `build_rom.sh SCRIPT=tools/poryscript/poryscript`;
+6. copies `built_patched` to `built_patched.prev-<YYYYmmdd-HHMM>` and runs `rebuild_sync.sh` (regenerates `syms_map.json`
+   and `boot.state`).
+
+It needs the pinned clones in `pipeline/.upstream/`, the poryscript binaries above, and the toolchain env used by
+`build_rom.sh` (`ER_TOOLCHAIN`, `ER_KOTLIN_BIN`, `JAVA_HOME`). Wall time: not measured (runs `make -j8`; with `build/`
+kept, later rebuilds are incremental). The lower-level scripts are `build_rom.sh`, `try_commit.sh` and `rebuild_sync.sh`.
+
 ## Run (from anywhere; use the full path to the script)
 - verify teams build: `python3 -I tools/c-engine/t_start.py 0 20` (fight index 0..5 = Sidney, Phoebe, Glacia atk, Drake, Steven, Glacia stall)
 - lookahead win rate: `python3 -I tools/c-engine/batch.py <fight> <games> 4 <seedbase>`
@@ -75,8 +94,7 @@ Build into a scratch path first; `cmp` against the existing `harness3` is byte-i
   The policy bridge itself is `web/src/engine/sim/driver/cEngineBridge{,Server}.ts` (bundled by `npm --prefix web run solver:build`);
   its harness-side driver (`cbridge.py`, `cbridge_batch.py`) lives in `$ER_C_ENGINE_HOME`, see its README.
 - `ts/`: `turn1.test.ts` (turn-1 outcomes), `capture.test.ts` (expectimax wins), `ai.test.ts`, `order.test.ts`, `probe.test.ts`.
-- `build_rom.sh`, `try_commit.sh`, `rebuild_sync.sh`: rebuild the ROM in a source copy (git worktree of eliteredux-source at bdebcbb, proto = er-config 1b8e2cc,
-  tools/poryscript installed). `make` needs `SCRIPT=tools/poryscript/poryscript`. Apply `harness_entry.patch` first.
+- `rom_refresh.sh`, `build_rom.sh`, `try_commit.sh`, `rebuild_sync.sh`: rebuild the ROM (see "Rebuild the ROM").
 
 ## Speed bench (see docs/battle-sim/c-vs-ts-engine-speed.md)
 - `ts/speed.test.ts` (TS side: `FIGHT N NDEC K` env), `bench_c.py <fight> <n> <seedbase> <K> <procs> [tag]` (C side; `ER_FAST=9` sends the harness `fast` frameskip), `bench_c_all.sh`, `bench_ts_all.sh`, `bench_c_dec_serial.sh`, `waitquiet.sh` (wait for a quiet machine).
