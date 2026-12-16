@@ -306,8 +306,8 @@ def snapshot(e):
 # ---------------------------------------------------------------- per-frame polled advance
 P_LO = G["gBattlersCount"]                       # 0x201c484: one blob covers the turn globals and gBattleMons
 P_LEN = G["gHitMarker"] + 4 - P_LO
-P_MF = G["gBattleMainFunc"]                      # 0x3002020: gBattleMainFunc .. gBattlerControllerFuncs[1]
-P_MFLEN = G["gBattlerControllerFuncs"] + 8 - P_MF
+P_MF = G["gBattleMainFunc"]                      # 0x3002020: gBattleMainFunc .. gBattlerControllerFuncs[3]
+P_MFLEN = G["gBattlerControllerFuncs"] + 16 - P_MF
 
 
 def poll(e, nframes=1):
@@ -329,14 +329,15 @@ def poll(e, nframes=1):
     sp = [u16(bm + i * 104 + 0x14) for i in range(4)]
     return dict(
         mf=struct.unpack_from("<I", m, 0)[0], ctrl0=struct.unpack_from("<I", m, G["gBattlerControllerFuncs"] - P_MF)[0], cb2=cb2,
+        ctrl=[struct.unpack_from("<I", m, G["gBattlerControllerFuncs"] - P_MF + 4 * i)[0] for i in range(4)],
         outcome=c[G["gBattleOutcome"] - G["gBattleCommunication"]], comm=list(c[:4]),
         hp=hp, species=sp, bpi=[u16(G["gBattlerPartyIndexes"] + 2 * i) for i in range(4)],
         actions=[u8(G["gActionsByTurnOrder"] + i) for i in range(4)], order=[u8(G["gBattlerByTurnOrder"] + i) for i in range(4)],
         can=u8(G["gCurrentTurnActionNumber"]), afid=u8(G["gCurrentActionFuncId"]), attacker=u8(G["gBattlerAttacker"]),
         target=u8(G["gBattlerTarget"]), move=u16(G["gCurrentMove"]), crit=u8(G["gIsCriticalHit"]), nb=u8(G["gBattlersCount"]),
         chosenAct=[u8(G["gChosenActionByBattler"] + i) for i in range(4)], chosenMove=[u16(G["gChosenMoveByBattler"] + 2 * i) for i in range(4)],
-        stat=[list(b[bm + i * 104 + 60 - P_LO: bm + i * 104 + 68 - P_LO]) for i in range(2)],
-        status1=[struct.unpack_from("<I", b, bm + i * 104 + 8 - P_LO)[0] for i in range(2)])
+        stat=[list(b[bm + i * 104 + 60 - P_LO: bm + i * 104 + 68 - P_LO]) for i in range(4)],
+        status1=[struct.unpack_from("<I", b, bm + i * 104 + 8 - P_LO)[0] for i in range(4)])
 
 
 def polled_advance(e, maxf=6000, stop_between_turns=True, log=None):
