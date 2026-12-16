@@ -119,9 +119,10 @@ export function ruleSacrifice(
         return null
       }
       // Prefer counters that survive or outspeed the move the AI would use on them; fall back to the others when none does.
+      // Rank a surviving counter by that move's own score, since the designated counter enters for free after the fodder faints.
       const own = scoreBench(session, slot, predictedAgainstCandidate(session, session.state, slot), genes.switchInSafety)
-      if (!own || (own.incomingFraction >= 1 && !own.outspeeds)) ownFailedCounters.push(score)
-      else goodUnsafeCounters.push(score)
+      if (!own || (own.incomingFraction >= 1 && !own.outspeeds)) ownFailedCounters.push(own ?? score)
+      else goodUnsafeCounters.push(own)
     }
   }
 

@@ -78,9 +78,9 @@ describe('pl1216ab: Space Center 2F chain scored as one fight', () => {
         1000,
         [SPACE_CENTER_5, SPACE_CENTER_6, SPACE_CENTER_7],
       )
-      // Stage 1 is won with damage: the lead (Swampert, slot 0) faints, Garchomp
-      // (slot 1) survives at 104/253 and Tyranitar (slot 4) at 96/285; Blissey
-      // (slot 5) is untouched at 502/502. carryParty keeps HP, keeps fainted slots
+      // Stage 1 is won with damage: only Blissey (slot 5) survives at 169/502;
+      // Swampert (slot 0), Garchomp (slot 1), slot 2, slot 3 and Tyranitar
+      // (slot 4) faint. carryParty keeps HP, keeps fainted slots
       // at 0 and carries status1 (battle_controller_player.c:3821,3823;
       // pokemon.c:1027-1043); PP and items are restored at battle end
       // (pokemon.c:1013-1019, battle_util.c:8478-8498).
@@ -89,11 +89,11 @@ describe('pl1216ab: Space Center 2F chain scored as one fight', () => {
       expect(first!.record.outcome).toBe('WON')
       expect(first!.startParty.map((mon) => mon.hp)).toEqual([285, 253, 243, 193, 285, 502])
       // Exact carried HP entering battle 2 (the assertion the task asks for).
-      expect(second!.startParty.map((mon) => mon.hp)).toEqual([0, 104, 0, 0, 96, 502])
-      expect(second!.startParty[1]!.hp).toBe(104)
-      expect(second!.startParty[1]!.hp).toBeLessThan(first!.startParty[1]!.maxHp)
+      expect(second!.startParty.map((mon) => mon.hp)).toEqual([0, 0, 0, 0, 0, 169])
+      expect(second!.startParty[5]!.hp).toBe(169)
+      expect(second!.startParty[5]!.hp).toBeLessThan(first!.startParty[5]!.maxHp)
       // Negative: a fresh-heal party would enter battle 2 at full HP.
-      expect(second!.startParty[1]!.hp).not.toBe(first!.startParty[1]!.hp)
+      expect(second!.startParty[5]!.hp).not.toBe(first!.startParty[5]!.hp)
 
       // Battle 2 is lost, so the whole chain is a loss even though battle 1 was won;
       // battle 3 is never played.
