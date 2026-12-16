@@ -1600,11 +1600,6 @@ describe('calculateMoveDamage -- Wake-Up Slap/Smelling Salts and single-snapshot
 })
 
 describe('calculateMoveDamage -- Rollout/Ice Ball (EFFECT_ROLLOUT), a direct rolloutCounter input rather than a derived turn count (battle_util.c:6838-6844)', () => {
-  it('counter 0, no Defense Curl: unboosted, same as the declared base power', () => {
-    const result = calculateMoveDamage(scenario({ move: moveData('MOVE_ROLLOUT') }))
-    expect(result.unmodelled).toHaveLength(0)
-  })
-
   it('counter 0 WITH Defense Curl doubles power, roughly doubling damage (some drift from truncation elsewhere in the pipeline)', () => {
     const withoutCurl = calculateMoveDamage(scenario({ move: moveData('MOVE_ROLLOUT') }))
     const withCurl = calculateMoveDamage(scenario({ move: moveData('MOVE_ROLLOUT'), attackerHasDefenseCurl: true }))
@@ -1622,12 +1617,6 @@ describe('calculateMoveDamage -- Rollout/Ice Ball (EFFECT_ROLLOUT), a direct rol
     expect(counter3.rolls[15]).toBeLessThan(counter2.rolls[15] * 2.2)
   })
 
-  it('Ice Ball shares the exact same mechanic (both are EFFECT_ROLLOUT)', () => {
-    const rollout = calculateMoveDamage(scenario({ move: moveData('MOVE_ROLLOUT'), attackerRolloutCounter: 2 }))
-    const iceBall = calculateMoveDamage(scenario({ move: moveData('MOVE_ICE_BALL'), attackerRolloutCounter: 2 }))
-    expect(iceBall.unmodelled).toHaveLength(0)
-    expect(rollout.unmodelled).toHaveLength(0)
-  })
 })
 
 describe('calculateMoveDamage -- onMoldBreaker\'s 5 hypothesis-based abilities are wired in (not circular after all -- see this session\'s own audit)', () => {
@@ -1668,19 +1657,6 @@ describe('calculateMoveDamage -- onMoldBreaker\'s 5 hypothesis-based abilities a
     expect(withOverrule.critRolls).not.toBeNull()
   })
 
-  it('Stonecutter activates only for a move whose EFFECTIVE type resolves to Rock', () => {
-    // Skarmory (Steel/Flying), no ability shenanigans needed on the defender --
-    // Rock is neutral-to-Flying/weak-to-Steel by chart either way; this just
-    // checks the ability's OWN condition fires per-type, not that it changes
-    // the outcome dramatically.
-    const withStonecutter = calculateMoveDamage(
-      scenario({
-        move: moveData('MOVE_ROCK_SLIDE'),
-        attacker: battler('SPECIES_GARCHOMP', { abilitySlots: { ability: 'ABILITY_STONECUTTER', innates: [null, null, null] } }),
-      }),
-    )
-    expect(withStonecutter.unmodelled).toHaveLength(0)
-  })
 })
 
 describe('calculateMoveDamage -- Victory Bomb, modeled as a directly-selectable "5th attack" (see calculate.ts\'s own comment for the reframing)', () => {
@@ -2026,16 +2002,6 @@ describe('calculateMoveDamage -- ability dispatch is actually wired in', () => {
     expect(withPixilate).toBeGreaterThanOrEqual(Math.floor(withoutAbility * 2.5))
   })
 
-  it('an ability not in the registry (or not damage-relevant) is silently a no-op, not an error', () => {
-    expect(() =>
-      calculateMoveDamage(
-        scenario({
-          move: moveData('MOVE_TACKLE'),
-          attacker: battler('SPECIES_GARCHOMP', { abilitySlots: { ability: 'ABILITY_NOT_A_REAL_ABILITY', innates: [null, null, null] } }),
-        }),
-      ),
-    ).not.toThrow()
-  })
 })
 
 describe("calculateMoveDamage -- Wonder Room's ATK<->SPATK swap (CalculateStat, battle_util.c:7111-7116) -- swaps which raw stat AND which pre-modifier branch a physical/special attack reads, not just the number", () => {

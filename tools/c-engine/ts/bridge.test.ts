@@ -2,7 +2,7 @@
 // snapshots in $ER_C_ENGINE_HOME/diff/states. Fight 0 turn 1 always runs; ALL=1
 // runs every f<N>_t<T>[_tag].json present (turn 1 and the mid-battle captures).
 
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -105,21 +105,6 @@ function getAt(root: any, path: Array<string | number>): any {
     cur = cur[seg as any]
   }
   return cur
-}
-
-/** Bucket a diff path for the report: mon / volatiles / round / turn / side /
- * field / history / glob. */
-function areaOf(path: string): string {
-  const mon = /battlers\[\d+\]\.mon/.test(path)
-  if (mon) return 'mon'
-  if (/battlers\[\d+\]\.volatiles/.test(path)) return 'volatiles'
-  if (/battlers\[\d+\]\.round/.test(path)) return 'round'
-  if (/battlers\[\d+\]\.turn/.test(path)) return 'turn'
-  if (path.startsWith('battlers')) return 'battler'
-  if (path.startsWith('sides')) return 'side'
-  if (path.startsWith('field')) return 'field'
-  if (path.startsWith('battleHistory')) return 'field'
-  return 'glob'
 }
 
 describe('C snapshot <-> BattleState bridge', () => {
@@ -256,21 +241,6 @@ describe('C snapshot <-> BattleState bridge', () => {
     }
     expect(checked).toBeGreaterThan(0)
     expect(problems).toEqual([])
-  })
-
-  // --- raw-diff report (not an assertion about content) -------------------
-  it('logs the raw fresh-state diff for every snapshot', () => {
-    for (const file of allSnapshotFiles()) {
-      const snap = readSnapshotFile(file)
-      const fight = fightOf(file, snap)
-      const diffs = bridge.diffSnapshot(freshTsState(fight, snap), snap, undefined, baseSpecies)
-      writeFileSync(`${ER_HOME}/diff/bridge_${file.replace(/\.json$/, '')}.json`, JSON.stringify(diffs, null, 1))
-      if (file === 'f0_t1.json') {
-        const counts: Record<string, number> = {}
-        for (const d of diffs) counts[areaOf(d.path)] = (counts[areaOf(d.path)] ?? 0) + 1
-        console.log(`f0_t1 raw diff entries: ${diffs.length}`, JSON.stringify(counts))
-      }
-    }
   })
 
   // --- base-species party match (A3b) -------------------------------------

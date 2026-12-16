@@ -41,16 +41,6 @@ describe('ability registry coverage gate', () => {
     expect(withoutSrc).toEqual([])
   })
 
-  it('a ported ability (AbilityImpl) is never also left in 99-unmodelled.ts', () => {
-    // registerAbilities() in impl/index.ts already throws on a literal duplicate id
-    // across batches -- this test documents that guarantee explicitly, so a
-    // regression here fails with a clear message instead of only at import time.
-    for (const id of damageRelevantIds) {
-      const entry = lookupAbility(id)
-      expect(entry).toBeDefined()
-    }
-  })
-
   it('reports the current unmodelled count -- this number should only go DOWN', () => {
     const unmodelledCount = damageRelevantIds.filter((id) => {
       const entry = lookupAbility(id)

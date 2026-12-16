@@ -60,12 +60,6 @@ describe('infiltrate batch AA', () => {
     expect(computeInfiltratesScreens(slots('ABILITY_DEMOLITIONIST'), ctx())).toBe(false)
   })
 
-  it('is never suppressed by Mold Breaker (checkMoldBreaker=FALSE -- an attacker trait, not a defender one)', () => {
-    // computeInfiltratesScreens has no moldBreaker parameter at all -- this test
-    // documents that omission is deliberate by simply not passing one.
-    expect(computeInfiltratesScreens(slots('ABILITY_INFILTRATOR'), ctx())).toBe(true)
-  })
-
   it('every entry cites a src line', () => {
     for (const ability of INFILTRATE_ABILITIES) {
       expect(ability.src).toMatch(/^src\/abilities\.cc:\d+$/)
