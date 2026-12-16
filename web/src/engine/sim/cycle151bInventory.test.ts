@@ -393,9 +393,9 @@ describe('cycle 151b: a real port counts and a stub does not', () => {
 
   it('the cycle98 module-scope sentinel is outside every qualifying block', () => {
     const lines = readFileSync(join(SIM_DIR, 'cycle98AiState.test.ts'), 'utf-8').split('\n')
-    expect(lines[149]).toContain('MOVE_HYPER_VOICE')
-    expect(lines[149]).toContain('flags?.sound')
-    const header = lines.slice(0, 150).join('\n')
+    expect(lines[148]).toContain('MOVE_HYPER_VOICE')
+    expect(lines[148]).toContain('flags?.sound')
+    const header = lines.slice(0, 149).join('\n')
     expect(buildTestEvidence(header).blocks).toHaveLength(0)
     // The module-scope fixture names MOVE_HYPER_VOICE but is not inside an `it(...)` block,
     // so it is no evidence for the move either: the cycle 151e flag kind is gone, and the
