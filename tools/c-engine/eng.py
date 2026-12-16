@@ -33,6 +33,7 @@ PMSLOT = A("gPartyMenu") + 9
 HARN = A("gHarness")
 HPICK = A("gHarnessPick")
 HCARRY = A_opt("gHarnessCarry")  # optional: a ROM built before the carry struct lacks this symbol
+HSCRIPT = A_opt("gHarnessScript")  # optional: a ROM built before the script struct lacks this symbol
 ACTION_FN = A("HandleInputChooseActionPlayer") | 1
 MOVE_FN = A("HandleInputChooseMove") | 1
 TURNSEL_FN = A("HandleTurnActionSelectionState") | 1
@@ -151,6 +152,23 @@ def write_carry(e, hp, status):
     if HCARRY is None:
         raise RuntimeError("gHarnessCarry missing: rebuild the ROM (tools/c-engine/README.md)")
     e.cmd("wblob %x %s" % (HCARRY, pack_carry(hp, status).hex()))
+
+
+def pack_script(battle_type, field_effect_type, field_id, battle_event, inverse):
+    """struct HarnessScript: u32 enabled, u32 battleType, u16 fieldEffectType, u16 fieldId, u16 battleEvent, u8 inverse, u8 pad (16 bytes)."""
+    return struct.pack("<IIHHHBB", 1, battle_type, field_effect_type, field_id, battle_event, inverse, 0)
+
+
+def write_script(e, battle_type, field_effect_type, field_id, battle_event, inverse):
+    if HSCRIPT is None:
+        raise RuntimeError("gHarnessScript missing: rebuild the ROM (tools/c-engine/README.md)")
+    e.cmd("wblob %x %s" % (HSCRIPT, pack_script(battle_type, field_effect_type, field_id, battle_event, inverse).hex()))
+
+
+def reset_script(e):
+    if HSCRIPT is None:
+        raise RuntimeError("gHarnessScript missing: rebuild the ROM (tools/c-engine/README.md)")
+    e.cmd("wblob %x %s" % (HSCRIPT, "00" * 16))
 
 
 import os

@@ -29,7 +29,7 @@ new file mode 100644
 index 0000000000..b0ae7e2bc2
 --- /dev/null
 +++ b/src/harness.c
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,171 @@
 +// Scratch harness entry: an external driver fills gHarness in EWRAM and sets go=1; the next CB2_Overworld frame builds the
 +// party with the game's own CreateMon/SetMonData/CalculateMonStats and starts a trainer battle.
 +#include "global.h"
@@ -41,7 +41,9 @@ index 0000000000..b0ae7e2bc2
 +#include "overworld.h"
 +#include "main.h"
 +#include "event_data.h"
++#include "battle_events.h"
 +#include "constants/battle.h"
++#include "constants/battle_events.h"
 +#include "constants/pokemon.h"
 +#include "constants/party_menu.h"
 +#include "constants/flags.h"
@@ -75,6 +77,17 @@ index 0000000000..b0ae7e2bc2
 +    u16 hp[6];       // current HP per party slot
 +};
 +EWRAM_DATA volatile struct HarnessCarry gHarnessCarry = {0};
++
++struct HarnessScript {
++    u32 enabled;        // 0 = off (default after boot): no change from today
++    u32 battleType;     // ORed into gBattleTypeFlags (e.g. BATTLE_TYPE_DOUBLE)
++    u16 fieldEffectType; // value for VAR_BATTLE_FIELD_EFFECT_TYPE
++    u16 fieldId;        // value for VAR_BATTLE_FIELD_ID
++    u16 battleEvent;    // 0 = none, else BATTLE_EVENT_* passed to RegisterBattleEvent(e, 0, 0)
++    u8 inverse;         // 1 = FlagSet(FLAG_SYS_INVERSE_BATTLE)
++    u8 pad;
++};
++EWRAM_DATA volatile struct HarnessScript gHarnessScript = {0};
 +
 +#include <stddef.h>
 +const u32 gHarnessOffAiFinal = offsetof(struct BattleStruct, aiFinalScore);
@@ -174,6 +187,15 @@ index 0000000000..b0ae7e2bc2
 +
 +    gTrainerBattleOpponent_A = gHarness.trainer;
 +    gBattleTypeFlags = BATTLE_TYPE_TRAINER;
++    if (gHarnessScript.enabled) {
++        gBattleTypeFlags |= gHarnessScript.battleType;
++        VarSet(VAR_BATTLE_FIELD_EFFECT_TYPE, gHarnessScript.fieldEffectType);
++        VarSet(VAR_BATTLE_FIELD_ID, gHarnessScript.fieldId);
++        if (gHarnessScript.inverse)
++            FlagSet(FLAG_SYS_INVERSE_BATTLE);
++        if (gHarnessScript.battleEvent != 0)
++            RegisterBattleEvent(gHarnessScript.battleEvent, 0, 0);
++    }
 +    gMain.savedCallback = CB2_ReturnToField;
 +    gRngValue = gHarness.seed;
 +    gHarness.done = 1;
