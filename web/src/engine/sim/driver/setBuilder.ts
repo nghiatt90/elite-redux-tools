@@ -74,6 +74,12 @@ export const PRESETS: readonly VariantPreset[] = [
   { nature: 'NATURE_MODEST', evs: EV_TEMPLATES.spaSpe! },
 ]
 
+export const CHOICE_ITEMS: ReadonlySet<string> = new Set([
+  'ITEM_CHOICE_BAND',
+  'ITEM_CHOICE_SPECS',
+  'ITEM_CHOICE_SCARF',
+])
+
 const WEATHER_MOVE_BITS: Readonly<Record<string, number>> = {
   MOVE_RAIN_DANCE: WEATHER_RAIN_TEMPORARY,
   MOVE_SUNNY_DAY: WEATHER_SUN_TEMPORARY,
@@ -402,14 +408,26 @@ function buildVariantTable(
   return { table, sampleSession: sampleSession! }
 }
 
+/** Choice items get no benefit from a boost or weather move in their own set, so
+ * when a baseline table is supplied a Choice item is scored on that table. */
+function itemFightTable(
+  fightByItem: readonly (readonly FoeMatchupEntry[])[],
+  baseFightByItem: readonly (readonly FoeMatchupEntry[])[] | undefined,
+  i: number,
+): readonly FoeMatchupEntry[] {
+  if (baseFightByItem && CHOICE_ITEMS.has(ITEM_POOL[i]!)) return baseFightByItem[i]!
+  return fightByItem[i]!
+}
+
 function bestItemAndScoreForFight(
   fightByItem: readonly (readonly FoeMatchupEntry[])[],
   moves: readonly (string | null)[],
+  baseFightByItem?: readonly (readonly FoeMatchupEntry[])[],
 ): { itemIndex: number; item: string; score: number } {
   let bestIdx = 0
   let bestScore = -Infinity
   for (let i = 0; i < ITEM_POOL.length; i++) {
-    const score = fightTableScore(fightByItem[i]!, moves)
+    const score = fightTableScore(itemFightTable(fightByItem, baseFightByItem, i), moves)
     if (score > bestScore) {
       bestScore = score
       bestIdx = i
@@ -419,14 +437,16 @@ function bestItemAndScoreForFight(
 }
 
 /** Ranks every `ITEM_POOL` item by its table score against one fight, highest first.
- * Ties keep `ITEM_POOL` order. */
+ * Ties keep `ITEM_POOL` order. With `baseFightTable`, a Choice item is scored on the
+ * baseline fight table instead of the modified one. */
 export function rankItemsForFight(
   fightByItem: readonly (readonly FoeMatchupEntry[])[],
   moves: readonly (string | null)[],
+  baseFightTable?: readonly (readonly FoeMatchupEntry[])[],
 ): { item: string; score: number }[] {
   return ITEM_POOL.map((item, i) => ({
     item,
-    score: fightTableScore(fightByItem[i]!, moves),
+    score: fightTableScore(itemFightTable(fightByItem, baseFightTable, i), moves),
     order: i,
   }))
     .sort((a, b) => b.score - a.score || a.order - b.order)
@@ -590,12 +610,13 @@ export function buildMonCandidates(
 export function scoreUnitWithTable(
   table: readonly (readonly (readonly FoeMatchupEntry[])[])[],
   moves: readonly (string | null)[],
+  baseTable?: readonly (readonly (readonly FoeMatchupEntry[])[])[],
 ): { unitScore: number; items: string[]; itemIndices: number[] } {
   let unitScore = 0
   const items: string[] = []
   const itemIndices: number[] = []
   for (let f = 0; f < table.length; f++) {
-    const best = bestItemAndScoreForFight(table[f]!, moves)
+    const best = bestItemAndScoreForFight(table[f]!, moves, baseTable?.[f])
     unitScore += best.score
     items.push(best.item)
     itemIndices.push(best.itemIndex)
@@ -795,7 +816,7 @@ function buildBestVariantForSpecies(
           candidateMovesList[slot] = u
           const mod = modifierForMoves(sampleSession, candidateMovesList)
           const modTable = getTableForModifier(mod)
-          const candidateScored = scoreUnitWithTable(modTable, candidateMovesList)
+          const candidateScored = scoreUnitWithTable(modTable, candidateMovesList, baseTable)
           if (isWeather) {
             // Compare the weather table against the same set without the weather
             // bit: both carry the boosts already in the set, so an earlier Dragon
