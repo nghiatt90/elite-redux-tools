@@ -175,6 +175,7 @@ import { applyAbsorbEffect } from './absorb'
 import { tryPreemptiveActions } from './preempt'
 import { checkMegaEvolutionBeforeTurn, undoFormChange, undoMegaEvolution } from './formChange'
 import { setSingleUseAbilityCounter, tryEndNeutralizingGas } from './switchInAbility'
+import { resolveBeforeAttackTypeChange } from './beforeAttack'
 import {
   BATTLE_TYPE_ARENA,
   BATTLE_TYPE_DOUBLE,
@@ -3767,6 +3768,21 @@ export function executeAction(
         }
       }
     }
+
+    // Cmd_attackcanceler's onBeforeAttack loop, src/battle_script_commands.c:1104-1131.
+    // Runs after the :1093 MOVES_BLOCK checks above and before HITMARKER_OBEYS (:1146),
+    // magic coat (:1153) and the accuracy check. Protean's SET_BATTLER_TYPE here is
+    // what makes StabMultiplierInHalves (battle_util.c:7450-7461) see the move's type.
+    const beforeAttackTypes = resolveBeforeAttackTypeChange(
+      state,
+      battlerId,
+      attackerBattler.mon.types,
+      currentMove.id,
+      currentMove.resolvedType.replace(/^TYPE_/, ''),
+      deps.dataContext,
+      true,
+    )
+    if (beforeAttackTypes) attackerBattler.mon.types = beforeAttackTypes
 
     // Past the :1093 ability blocks, Cmd_attackcanceler sets HITMARKER_OBEYS (:1146). The marker stays set
     // for every later target of a spread move (:3761-3769 does not clear it).

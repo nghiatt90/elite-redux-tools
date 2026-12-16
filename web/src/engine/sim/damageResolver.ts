@@ -47,6 +47,7 @@ import { isBattlerAlive, type DamageResolution, type DamageResolveContext } from
 import { magnitudeTier, suppressSlots, type DamageRangeResolver } from './damageResolverHelpers'
 import type { ChosenAction } from './turnOrder'
 import { effectiveMovePriorityIgnoringExtraAttacks } from './priority'
+import { resolveBeforeAttackTypeChange } from './beforeAttack'
 
 export interface BridgeDamageResolverDeps extends BridgeDeps {
   moveData(id: string): MoveData | undefined
@@ -268,6 +269,29 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
     resolveMoveType(scenario, move.type ?? 'NORMAL').moveType,
     statusDeps,
   )
+  // Cmd_attackcanceler's onBeforeAttack loop (battle_script_commands.c:1104-1131)
+  // runs before the accuracy check and damage calc, retyping the attacker
+  // (Protean, src/abilities.cc:2331-2342) so StabMultiplierInHalves sees the
+  // move's type. Preview the same retype on the scenario copy without touching
+  // state or the once-per-turn counter (consume=false).
+  const beforeAttackMoveType = resolveMoveType(scenario, move.type ?? 'NORMAL').moveType
+  const attackerTypesNow = state.battlers[attackerId]?.mon.types ?? attackerBattler.types
+  const beforeAttackTypes = resolveBeforeAttackTypeChange(
+    state,
+    attackerId,
+    [attackerTypesNow[0] ?? 'MYSTERY', attackerTypesNow[1] ?? 'MYSTERY', attackerTypesNow[2] ?? 'MYSTERY'],
+    move.id,
+    beforeAttackMoveType,
+    deps.dataContext,
+    false,
+  )
+  if (beforeAttackTypes) {
+    scenario.attacker = {
+      ...scenario.attacker,
+      types: beforeAttackTypes,
+      isGrounded: !beforeAttackTypes.includes('FLYING'),
+    }
+  }
   scenario.effectivePriority = effectivePriority
   scenario.immunityMovePriority = state.processingExtraAttacks ? 0 : effectivePriority
   return { scenario, unmodelled }

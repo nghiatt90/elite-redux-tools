@@ -45,8 +45,10 @@ const abilityHooks: Record<string, AbilityHookRecord> = JSON.parse(readFileSync(
  * wired, so all 10 pairs count as ported and the total drops to 55. Cycle s20m adds Aerilate's
  * onStat (src/abilities.cc:2502) to the path exercised by cycles20mSpeedAbilities.test.ts, so its
  * (ability, onStat) pair moves from unported to ported and the total drops to 54.
+ * pl1216p ports the Protean onBeforeAttack lambda and its three exact aliases
+ * (Libero, RKS System, Pattern Change), dropping the total 53 -> 49.
  */
-export const UNPORTED_PAIR_COUNT = 53
+export const UNPORTED_PAIR_COUNT = 49
 
 /** Pinned today at 0 -- this number should only go DOWN. */
 export const UNCLASSIFIED_PAIR_COUNT = 0

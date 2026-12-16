@@ -18,7 +18,7 @@ A `(ability, hook)` pair is classified as **ported** only when an explicit regis
 5. **onEndTurn**: `runEndTurnAbilities` switch cases in `web/src/engine/sim/endTurn.ts`.
 6. **onAccuracy**: Cases in `runAttackerAbilityHook` and `runDefenderAbilityHook` in `web/src/engine/sim/accuracy.ts`.
 7. **onBattlerFaints**: Dispatched in `web/src/engine/sim/moveEnd.ts` (`dispatchOnBattlerFaints`): `ABILITY_STRIKEOUT`, `SET_STATE_ON_EFFECT_ABILITIES` (`web/src/engine/sim/statusEffects.ts`), keys of `KO_STAT_RAISES`, `KO_SOUL_EATER_ABILITIES`, `KO_JAWS_OF_CARNAGE_ABILITIES`, and `KO_CRIT_BOOST_ABILITIES`. All other `ON_BATTLER_FAINTS_ABILITIES` hit the unmodelled note.
-8. **onBeforeAttack**: Not ported (no handler in `web/src/engine/`).
+8. **onBeforeAttack**: Dispatched by `resolveBeforeAttackTypeChange` in `web/src/engine/sim/beforeAttack.ts` (called from `runMovePipeline` in `turn.ts`). Ported set: the case labels of `isProteanFamilyAbility` there, extracted from source text -- the Protean lambda (src/abilities.cc:2331-2342) and its Libero/RKS System/Pattern Change aliases. Color Change, DNA Scramble, Flammable Coat, Prismatic Fur and Stance Change stay unported.
 9. **onBlockStatDrops**: Case labels of `statDropBlockForAbility` (`web/src/engine/sim/statBuffs.ts`), extracted from source text.
 10. **onCanStatusType**: Quoted `ABILITY_...` ids inside `canPoisonType` and `canParalyzeType` (`web/src/engine/sim/statusEffects.ts`), extracted from source text: the CanPoisonType bypass array, the Angel's Wrath `MOVE_POISON_STING` comparison, and the CanParalyzeType bypass array.
 11. **onCopyMove**: Dispatched by `runCopyMoveHook` from `runMoveEndDancer` (`web/src/engine/sim/moveEnd.ts`, MOVEEND_DANCER). Ported set: the `abilityId === 'ABILITY_X'` comparisons inside `runCopyMoveHook`, extracted from source text -- Dancer and Samba (`IsDance`), Parroting (`IsSoundMove`) and Lunar Affinity (the move's `lunar` flag), all four `onCopyMove` hooks in the data.
@@ -47,7 +47,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onAfterTypeEffectiveness | 13 | 13 | 0 | 0 | 0 | 13 |
 | onAttacker | 144 | 139 | 0 | 5 | 0 | 144 |
 | onBattlerFaints | 55 | 38 | 0 | 17 | 0 | 38 |
-| onBeforeAttack | 9 | 0 | 0 | 9 | 0 | 4 |
+| onBeforeAttack | 9 | 4 | 0 | 5 | 0 | 4 |
 | onBlockStatDrops | 11 | 11 | 0 | 0 | 0 | 9 |
 | onCanStatusType | 8 | 8 | 0 | 0 | 0 | 8 |
 | onChooseDefensiveStat | 11 | 11 | 0 | 0 | 0 | 10 |
@@ -83,7 +83,7 @@ Move-end branch evidence: 0 of the 144 defined `onAttacker` pairs are listed in 
 | onTrap | 5 | 5 | 0 | 0 | 0 | 5 |
 | onTypeEffectiveness | 22 | 22 | 0 | 0 | 0 | 19 |
 | onWeather | 8 | 8 | 0 | 0 | 0 | 8 |
-| **Total** | **1498** | **1445** | **0** | **53** | **0** | **1400** |
+| **Total** | **1498** | **1449** | **0** | **49** | **0** | **1400** |
 
 ## Unported Ability Hook Pairs
 
@@ -117,16 +117,12 @@ Grouped by hook kind, sorted alphabetically. Source lines cite `pipeline/.upstre
 - `ABILITY_SIDEWINDER` (src/abilities.cc:8424) *(ability mentioned in test)*
 - `ABILITY_SUPER_STRAIN` (src/abilities.cc:6316) *(ability mentioned in test)*
 
-### onBeforeAttack (9)
+### onBeforeAttack (5)
 
 - `ABILITY_COLOR_CHANGE` (src/abilities.cc:680)
 - `ABILITY_DNA_SCRAMBLE` (src/abilities.cc:9657)
 - `ABILITY_FLAMMABLE_COAT` (src/abilities.cc:8320) *(ability mentioned in test)*
-- `ABILITY_LIBERO` (src/abilities.cc:3236)
-- `ABILITY_PATTERN_CHANGE` (src/abilities.cc:8300) *(ability mentioned in test)*
 - `ABILITY_PRISMATIC_FUR` (src/abilities.cc:5705) *(ability mentioned in test)*
-- `ABILITY_PROTEAN` (src/abilities.cc:2331)
-- `ABILITY_RKS_SYSTEM` (src/abilities.cc:3135)
 - `ABILITY_STANCE_CHANGE` (src/abilities.cc:2396) *(ability mentioned in test)*
 
 ### onDisguise (3)

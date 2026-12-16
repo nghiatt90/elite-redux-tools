@@ -256,6 +256,7 @@ const MOVE_END_PATH = join(ENGINE_DIR, 'sim/moveEnd.ts')
 const ABSORB_PATH = join(ENGINE_DIR, 'sim/absorb.ts')
 const ESCAPE_PATH = join(ENGINE_DIR, 'sim/escape.ts')
 const SWITCH_IN_PATH = join(ENGINE_DIR, 'sim/switchInAbility.ts')
+const BEFORE_ATTACK_PATH = join(ENGINE_DIR, 'sim/beforeAttack.ts')
 
 /**
  * Extracts the slice of code corresponding to a function declaration, from the declaration through
@@ -472,6 +473,11 @@ export function extractCopyMoveAbilities(source?: string): Set<string> {
     throw new Error('Zero labels extracted for declaration: function runCopyMoveHook(')
   }
   return result
+}
+
+export function extractBeforeAttackAbilities(source?: string): Set<string> {
+  const content = source ?? readFileSync(BEFORE_ATTACK_PATH, 'utf-8')
+  return extractCaseLabelsFromFunction(content, 'export function isProteanFamilyAbility(')
 }
 
 export function extractBattlerFaintsExtraAbilities(): Set<string> {
@@ -1284,6 +1290,12 @@ export const PORTED_MODIFY_MOVE_FLAGS_ABILITIES = extractModifyMoveFlagsAbilitie
  */
 export const PORTED_COPY_MOVE_ABILITIES = extractCopyMoveAbilities()
 
+/** The four onBeforeAttack abilities sharing the Protean lambda (src/abilities.cc:2331-2342):
+ * Protean and its exact aliases Libero (:3236), RKS System (:3135) and Pattern Change
+ * (:8300), extracted from the case labels of `isProteanFamilyAbility` in `sim/beforeAttack.ts`.
+ * Color Change, DNA Scramble, Flammable Coat, Prismatic Fur and Stance Change stay unported. */
+export const PORTED_BEFORE_ATTACK_ABILITIES = extractBeforeAttackAbilities()
+
 const CALC_HOOKS = new Set<HookKind>([
   'onOffensiveMultiplier',
   'onDefensiveMultiplier',
@@ -1354,7 +1366,7 @@ export function isDirectlyPorted(
     case 'onBattlerFaints':
       return PORTED_BATTLER_FAINTS_ABILITIES.has(abilityId)
     case 'onBeforeAttack':
-      return false
+      return PORTED_BEFORE_ATTACK_ABILITIES.has(abilityId)
     case 'onBlockStatDrops':
       return PORTED_BLOCK_STAT_DROP_ABILITIES_SET.has(abilityId)
     case 'onCanStatusType':
@@ -1628,7 +1640,7 @@ export function generateInventoryDoc(
   lines.push('5. **onEndTurn**: `runEndTurnAbilities` switch cases in `web/src/engine/sim/endTurn.ts`.')
   lines.push('6. **onAccuracy**: Cases in `runAttackerAbilityHook` and `runDefenderAbilityHook` in `web/src/engine/sim/accuracy.ts`.')
   lines.push('7. **onBattlerFaints**: Dispatched in `web/src/engine/sim/moveEnd.ts` (`dispatchOnBattlerFaints`): `ABILITY_STRIKEOUT`, `SET_STATE_ON_EFFECT_ABILITIES` (`web/src/engine/sim/statusEffects.ts`), keys of `KO_STAT_RAISES`, `KO_SOUL_EATER_ABILITIES`, `KO_JAWS_OF_CARNAGE_ABILITIES`, and `KO_CRIT_BOOST_ABILITIES`. All other `ON_BATTLER_FAINTS_ABILITIES` hit the unmodelled note.')
-  lines.push('8. **onBeforeAttack**: Not ported (no handler in `web/src/engine/`).')
+  lines.push('8. **onBeforeAttack**: Dispatched by `resolveBeforeAttackTypeChange` in `web/src/engine/sim/beforeAttack.ts` (called from `runMovePipeline` in `turn.ts`). Ported set: the case labels of `isProteanFamilyAbility` there, extracted from source text -- the Protean lambda (src/abilities.cc:2331-2342) and its Libero/RKS System/Pattern Change aliases. Color Change, DNA Scramble, Flammable Coat, Prismatic Fur and Stance Change stay unported.')
   lines.push('9. **onBlockStatDrops**: Case labels of `statDropBlockForAbility` (`web/src/engine/sim/statBuffs.ts`), extracted from source text.')
   lines.push('10. **onCanStatusType**: Quoted `ABILITY_...` ids inside `canPoisonType` and `canParalyzeType` (`web/src/engine/sim/statusEffects.ts`), extracted from source text: the CanPoisonType bypass array, the Angel\'s Wrath `MOVE_POISON_STING` comparison, and the CanParalyzeType bypass array.')
   lines.push('11. **onCopyMove**: Dispatched by `runCopyMoveHook` from `runMoveEndDancer` (`web/src/engine/sim/moveEnd.ts`, MOVEEND_DANCER). Ported set: the `abilityId === \'ABILITY_X\'` comparisons inside `runCopyMoveHook`, extracted from source text -- Dancer and Samba (`IsDance`), Parroting (`IsSoundMove`) and Lunar Affinity (the move\'s `lunar` flag), all four `onCopyMove` hooks in the data.')

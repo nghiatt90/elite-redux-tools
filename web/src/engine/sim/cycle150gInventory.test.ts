@@ -428,7 +428,7 @@ describe('Cycle 150g - real inventory counts for the six hook kinds', () => {
     })
   }
 
-  it('total unported is 53: the 10 onModifyMoveFlags pairs are ported', () => {
+  it('total unported is 49: the 10 onModifyMoveFlags pairs and 4 onBeforeAttack pairs are ported', () => {
     // Cycle 150g had 65 because seven flag-predicate branches counted as ports. Cycle 150i reverts
     // that: the consumers still read the static flags, so the 150b/150f total of 72 was correct.
     // Cycle 162b ports the three remaining onTerrain cases (Harukaze, Generator, Energized),
@@ -438,7 +438,9 @@ describe('Cycle 150g - real inventory counts for the six hook kinds', () => {
     // Cycle s20m adds Aerilate's onStat (src/abilities.cc:2502) to cycles20mSpeedAbilities.test.ts, so
     // that pair is now test-mentioned and ported: 55 -> 54.
     // Cycle 161d ports Cute Antecedence's onPriority (src/abilities.cc:7891): 54 -> 53.
-    expect(result.totalUnported).toBe(53)
+    // pl1216p ports the Protean onBeforeAttack lambda and its three exact aliases (Libero,
+    // RKS System, Pattern Change): 53 -> 49.
+    expect(result.totalUnported).toBe(49)
     const unported = result.unportedPairs.filter((p) => p.hook === 'onModifyMoveFlags').map((p) => p.ability).sort()
     expect(unported).toEqual([])
   })
