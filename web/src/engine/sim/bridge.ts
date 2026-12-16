@@ -85,6 +85,7 @@ import {
   isInfatuatedWith,
   isTransformed,
   recentlyFainted,
+  retaliateTimerActive,
   semiInvulnerableState,
   slowStartTimer,
 } from './unpack'
@@ -356,7 +357,7 @@ const BATCH1_GAPS: BridgeGap[] = [
   { field: 'condition.safePassage', reason: 'NEVER_UPDATED', detail: 'gRoundStructs.safePassage; written only on switch-in after MOVE_SAFE_PASSAGE (battle_main.c:2895), which is not in the 40 fights\' movesets' },
 
   // --- no honest source anywhere ------------------------------------------
-  { field: 'abilityOn', reason: 'NO_SOURCE', detail: 'reads Flash Fire, Slow Start, Ambush, Unburden, Stakeout, Power Outage (abilityState, written by moveEnd.ts:4239), Drakelp Head (single-use counter, written by moveEnd.ts:2626), Soothsayer (abilityState, set to 4 by switchInAbility.ts onEntry and ticked down by endTurn.ts; Cycle 109) and Illusion (battler.illusion.on && !broken, lazily armed by GetIllusionMonPtr; Cycle 109b); Chuckster now also writes abilityState (moveEnd.ts:2610-2623, Cycle 98b), but this closure does not read that slot' },
+  { field: 'abilityOn', reason: 'NO_SOURCE', detail: 'reads Flash Fire, Slow Start, Ambush, Unburden, Stakeout, Power Outage (abilityState, written by moveEnd.ts:4239), Drakelp Head (single-use counter, written by moveEnd.ts:2626), Soothsayer (abilityState, set to 4 by switchInAbility.ts onEntry and ticked down by endTurn.ts; Cycle 109) Illusion (battler.illusion.on && !broken, lazily armed by GetIllusionMonPtr; Cycle 109b) and Avenger (gSideTimers[side].retaliateTimer != 0 via unpack.ts retaliateTimerActive, abilities.cc:3881; Cycle pl1216q); Chuckster now also writes abilityState (moveEnd.ts:2610-2623, Cycle 98b), but this closure does not read that slot' },
 ]
 
 const bareType = (type: string): string => type.replace(/^TYPE_/, '')
@@ -540,8 +541,11 @@ export function buildBattlerBattleState(state: BattleState, battlerId: number, r
     // ABILITY_UNBURDEN / ABILITY_SUGAR_RUSH (abilityState[slot] > 0),
     // ABILITY_STAKEOUT / ABILITY_OVERWATCH (opponent volatiles.isFirstTurn === 2),
     // ABILITY_POWER_OUTAGE (volatiles.abilityState[slot], set by moveEnd.ts's
-    // :4239 block) and ABILITY_DRAKELP_HEAD (the real single-use counter store,
-    // battle_util.c:3944-3954, set by moveEnd.ts's :2626 block). Both are
+    // :4239 block), ABILITY_DRAKELP_HEAD (the real single-use counter store,
+    // battle_util.c:3944-3954, set by moveEnd.ts's :2626 block) and ABILITY_AVENGER
+    // (gSideTimers[GET_BATTLER_SIDE(battler)].retaliateTimer != 0, abilities.cc:3881
+    // -- the plain-nonzero predicate `retaliateTimerActive`, NOT the ==1 one that
+    // Retaliate's move effect uses; see unpack.ts). Drakelp Head/Power Outage are
     // INVERTED reads in the calculator (flag set == discharged), matching
     // abilities.cc:12364-12368 / :12073-12075 -- so `abilityOn` is the raw flag.
     // Soothsayer's read is the same shape: its onAfterTypeEffectiveness tests
@@ -578,7 +582,13 @@ export function buildBattlerBattleState(state: BattleState, battlerId: number, r
       const hasStakeout =
         (abilityIds.includes('ABILITY_STAKEOUT') || abilityIds.includes('ABILITY_OVERWATCH')) &&
         Boolean(state.battlers[opponentId]?.volatiles.isFirstTurn === 2)
-      return Boolean(battler.volatiles.flashFire) || hasSlowStart || hasAmbush || hasUnburden || hasSugarRush || hasStakeout || hasPowerOutage || hasDrakelpHead || hasSoothsayer || hasIllusion
+      // ABILITY_AVENGER, src/abilities.cc:3878-3882:
+      //     if (gSideTimers[GET_BATTLER_SIDE(battler)].retaliateTimer) MUL(1.5);
+      // Nonzero, not ==1 -- the side timer is set to 2 on the faint and decremented
+      // at end of turn (battle_script_commands.c:3238/:3242, battle_util.c:2182-2183),
+      // so the boost covers the faint turn and the turn after it, then expires.
+      const hasAvenger = abilityIds.includes('ABILITY_AVENGER') && retaliateTimerActive(state.sides[battlerId & 1].timers)
+      return Boolean(battler.volatiles.flashFire) || hasSlowStart || hasAmbush || hasUnburden || hasSugarRush || hasStakeout || hasPowerOutage || hasDrakelpHead || hasSoothsayer || hasIllusion || hasAvenger
     })(),
     gender: mon.gender,
     boostedStat: paradoxBoostedStat(battler),
