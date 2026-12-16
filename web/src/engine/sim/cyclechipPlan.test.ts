@@ -29,7 +29,6 @@ import {
   chipCandidates,
   chipOrders,
   chipReplacement,
-  compareChipScore,
   createTeamLayer,
   livingFoeSlots,
   scoreBaseline,
@@ -38,7 +37,6 @@ import {
   sweepValue,
   winConditionSlot,
   worstFoeAction,
-  type ChipScore,
   type RolloutEnd,
   type RolloutStop,
   type TeamGenes,
@@ -208,33 +206,6 @@ describe('chip1: win-condition scoring and the inert chip option', () => {
     expect(traceWithChip).toEqual(traceWithoutChip)
   })
 
-  // Report tables for REPORT.md.
-  it('prints the per-position chip-plan tables', () => {
-    for (const position of POSITIONS) {
-      const { session, genes } = positionFromSnapshot(position.name)
-      const foeSlots = foeSlotsWithoutThreat(session)
-      const threat = session.state.battlers[1]!
-      console.log(
-        `\n### ${position.name} — threat foe ${threat.partyIndex} ${threat.mon.speciesId} (hp ${threat.mon.hp})`,
-      )
-      console.log('| our slot | species | current HP | wins | hpAfter | races |')
-      console.log('|---|---|---|---|---|---|')
-      for (const slot of livingSlots(session)) {
-        const mon = session.state.sides[0].party[slot]!
-        const value = sweepValue(session, slot, foeSlots)
-        const races = sweepRaces(session, slot, foeSlots)
-          .map(
-            (race) =>
-              `foe ${race.foeIdx} ${race.foeSpeciesId}: ourHits=${race.ourHits} theirHits=${race.theirHits} movedFirst=${race.movedFirst} won=${race.won}`,
-          )
-          .join('; ')
-        console.log(
-          `| ${slot} | ${mon.speciesId} | ${mon.hp}/${mon.maxHp} | ${value.wins} | ${value.hpAfter.toFixed(4)} | ${races} |`,
-        )
-      }
-      console.log(`winConditionSlot: ${winConditionSlot(session, genes)}`)
-    }
-  })
 })
 
 const WIN_CON_PINS: Record<string, number> = {
@@ -300,10 +271,6 @@ function getCachedPosition(name: string): CachedPositionResult {
   }
   positionCache.set(name, entry)
   return entry
-}
-
-function formatScore(s: ChipScore): string {
-  return `[${s[0]}, ${s[1]}, ${s[2].toFixed(3)}, ${s[3]}, ${s[4].toFixed(3)}]`
 }
 
 describe('chip2: chip candidates, rollouts and order scoring', () => {
@@ -522,35 +489,4 @@ describe('chip2: chip candidates, rollouts and order scoring', () => {
     })
   }
 
-  // Report table for REPORT.md.
-  it('prints the chip2 rollout and scoring tables', () => {
-    for (const position of POSITIONS) {
-      const c = getCachedPosition(position.name)
-      console.log(
-        `\n### ${c.name} — threat foe ${c.threatIdx} ${c.threatSpecies}, winCon=${c.winCon}, candidates=[${c.candidates.join(', ')}], wall=${c.wallMs.toFixed(1)}ms`,
-      )
-      console.log(
-        '| line | ai score | ai stop (turns) | ai sent | worst score | worst stop (turns) | worst sent | combined | extra |',
-      )
-      console.log('|---|---|---|---|---|---|---|---|---|')
-      const strictlyBeats: string[] = []
-      for (const { order, result } of c.orders) {
-        const label = `[${order.join(',')}]`
-        if (compareChipScore(result.score, c.baseline.score) > 0) {
-          strictlyBeats.push(label)
-        }
-        console.log(
-          `| ${label} | ${formatScore(result.ai)} | ${result.aiEnd.stop} (${result.aiEnd.turns}) | [${result.aiEnd.sent.join(',')}] | ${formatScore(result.worst)} | ${result.worstEnd.stop} (${result.worstEnd.turns}) | [${result.worstEnd.sent.join(',')}] | ${formatScore(result.score)} | - |`,
-        )
-      }
-      const b = c.baseline
-      const t1Tags = b.aiEnd.trace.filter((t) => t.turn === 1).flatMap((t) => t.tags)
-      console.log(
-        `| baseline | ${formatScore(b.ai)} | ${b.aiEnd.stop} (${b.aiEnd.turns}) | [${b.aiEnd.sent.join(',')}] | ${formatScore(b.worst)} | ${b.worstEnd.stop} (${b.worstEnd.turns}) | [${b.worstEnd.sent.join(',')}] | ${formatScore(b.score)} | t1=[${t1Tags.join(',')}] |`,
-      )
-      console.log(
-        `Strictly beats baseline: ${strictlyBeats.length > 0 ? strictlyBeats.join(', ') : 'none'}`,
-      )
-    }
-  })
 })

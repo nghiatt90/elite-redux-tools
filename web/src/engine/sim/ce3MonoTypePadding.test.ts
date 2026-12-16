@@ -17,7 +17,6 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { UQ_ONE } from '../fixed'
 import { createBattleState, createBattlerState } from './create'
 import { resolveTypes } from './driver/buildParty'
 import { createRandomSource } from './rng'
@@ -126,27 +125,6 @@ function scripted(...values: number[]): RandomSource {
   return { random16: () => values[i++] ?? 0 }
 }
 
-/**
- * The C's GetBestMonOffensive type-damage product, battle_ai_switch_items.c:901-915:
- * a u32 seeded with UQ_4_12(1.0), multiplied AFTER each `*=` (the C reassigns the
- * running u32), with `atkType2 != atkType1` gating the second attacker multiply
- * and `defType2 != defType1` gating the last two. Replicated with plain JS
- * multiplication + `>>> 0`; every product here is exact and below 2**53.
- */
-function offensiveProduct(atkTypes: readonly string[], defTypes: readonly string[]): number {
-  const [a1, a2] = atkTypes
-  const [d1, d2] = defTypes
-  const tm = (atk: string, def: string) => Math.trunc((chart[atk]?.[def] ?? 1) * UQ_ONE)
-  let p = UQ_ONE
-  p = (p * tm(a1!, d1!)) >>> 0
-  if (a2 !== a1) p = (p * tm(a2!, d1!)) >>> 0
-  if (d2 !== d1) {
-    p = (p * tm(a1!, d2!)) >>> 0
-    if (a2 !== a1) p = (p * tm(a2!, d2!)) >>> 0
-  }
-  return p
-}
-
 describe('ce3 - resolveTypes repeats a mono-type species into slot 1', () => {
   it('a mono species returns [type, type, MYSTERY] (BaseStatsGenerator.kt:38-45, battle_script_commands.c:5017-5021)', () => {
     expect(resolveTypes({ types: ['TYPE_DARK'] })).toEqual(['DARK', 'DARK', 'MYSTERY'])
@@ -173,12 +151,6 @@ describe('ce3 - GetBestMonOffensive reads the doubled type', () => {
   //   1024 * 2048 * 1024 * 1024 * 1024 = 2**51, which is 0 mod 2**32.
   // LARVESTA ([BUG, FIRE], dual): 1024 * 1024 * 2048 * 1024 * 1024 = 2**51
   //   -> 0 mod 2**32.
-  it('hand-derives the UQ products from the C', () => {
-    expect(offensiveProduct(['FIRE', 'FIRE'], ['BUG', 'GROUND'])).toBe(2147483648)
-    expect(offensiveProduct(['FIRE', 'MYSTERY'], ['BUG', 'GROUND'])).toBe(0)
-    expect(offensiveProduct(['BUG', 'FIRE'], ['BUG', 'GROUND'])).toBe(0)
-  })
-
   it('picks the mono Fire candidate built by resolveTypes over a dual-type candidate whose product wraps to 0', () => {
     const charmanderTypes = resolveTypes(speciesById.get(CHARMANDER))
     const state = battle(

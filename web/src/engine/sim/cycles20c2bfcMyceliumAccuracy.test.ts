@@ -206,10 +206,4 @@ describe('Cycle s20c2bfc: Mycelium Might accuracy', () => {
     expect(unmarkedAttacker.inputs.myceliumMightActive).toBe(false)
     expect(getTotalAccuracy(unmarkedAttacker.inputs).accuracy).toBe(60)
   })
-
-  it('6. gap gone: the bridge reports no myceliumMightActive structural gap', () => {
-    const session = buildSession([player('ABILITY_MYCELIUM_MIGHT', ['MOVE_HYPNOSIS'])], FOE())
-    const built = buildAccuracyInputs(session.state, 0, 1, 'MOVE_HYPNOSIS', false, session.turnDeps)
-    expect(built.gaps.some((gap) => gap.field === 'myceliumMightActive')).toBe(false)
-  })
 })

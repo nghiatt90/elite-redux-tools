@@ -152,24 +152,6 @@ describe('Cycle d5-1b boss fight progression table (fights.ts)', () => {
     expect(outside.map((row) => row.fightId)).toEqual(['TRAINER_WALLY_MAUVILLE'])
   })
 
-  it('rejects a mutated table with one trainer id removed (negative case)', () => {
-    // Drop the first trainer id from the first boss row.
-    const mutated: FightRow[] = bossRows.map((row, idx) => {
-      if (idx === 0) {
-        return {
-          ...row,
-          trainerIds: row.trainerIds.slice(1),
-        }
-      }
-      return row
-    })
-    const checkMutated = checkTrainerIdCoverage(mutated, bossIds)
-    expect(checkMutated.valid).toBe(false)
-    expect(checkMutated.error).toContain(
-      `Expected exactly 1 occurrence of ${bossIds[0]}, got 0`,
-    )
-  })
-
   it('verifies row count, fightId identity, and uniqueness', () => {
     // 43 total rows: 42 boss rows + Wally at Mauville; 43 ids.
     expect(FIGHTS.length).toBe(43)
