@@ -95,9 +95,13 @@ describe('applyMoveBehaviorDamage -- declarative modifiers against the real data
   })
 
   it('EFFECT_MISTY_TERRAIN_BOOST: the float literal is applied via Math.trunc, not the fixed-point path', () => {
-    const inMisty = ctx({ attacker: battler(), field: { gravityActive: false, terrain: null, weather: 'NONE' } })
-    // multiply value from the data is 1.2999999523162842 (a float32 round-trip of 1.3)
-    expect(applyMoveBehaviorDamage(100, 'EFFECT_MISTY_TERRAIN_BOOST', behaviors, inMisty).power).toBe(100)
+    const notMisty = ctx({ attacker: battler(), field: { gravityActive: false, terrain: null, weather: 'NONE' } })
+    expect(applyMoveBehaviorDamage(100, 'EFFECT_MISTY_TERRAIN_BOOST', behaviors, notMisty).power).toBe(100)
+    // Grounded attacker on Misty Terrain: multiply value from the data is
+    // 1.2999999523162842 (a float32 round-trip of 1.3), so 100 * value =
+    // 129.99999523162842 and Math.trunc gives 129, not the fixed-point 130.
+    const inMisty = ctx({ attacker: battler(), field: { gravityActive: false, terrain: 'TERRAIN_MISTY', weather: 'NONE' } })
+    expect(applyMoveBehaviorDamage(100, 'EFFECT_MISTY_TERRAIN_BOOST', behaviors, inMisty).power).toBe(129)
   })
 
   it('EFFECT_PAY_DAY (SET behaves as ADD -- a real upstream codegen bug)', () => {

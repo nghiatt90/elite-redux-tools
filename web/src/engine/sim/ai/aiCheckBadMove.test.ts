@@ -225,10 +225,18 @@ describe('AI_CheckBadMove part 1 -- non-user-target checks', () => {
     expect(check(s, 'MOVE_SLEEP_POWDER').score).toBe(80) // magicCoatAffected in moves.json
   })
 
-  it('RETURN_SCORE_MINUS(10) for Contempt/Defiant/Competitive-class ability vs a stat-lowering move', () => {
+  it('RETURN_SCORE_MINUS(8) for Contempt/Defiant/Competitive-class ability vs a stat-lowering move', () => {
     const s = state({}, { abilities: { ability: 'ABILITY_DEFIANT', innates: [null, null, null] } })
-    // ABILITY_DEFIANT is matched by the CONTEMPT/DEFIANT/COMPETITIVE case (-8).
-    expect(check(s, 'MOVE_THUNDER_WAVE' /* status, but not stat-lowering */).score).toBe(100)
+    // ABILITY_DEFIANT is matched by the CONTEMPT/DEFIANT/COMPETITIVE case
+    // (battle_ai_main.c:649-652, RETURN_SCORE_MINUS(8)). MOVE_LEER is
+    // EFFECT_DEFENSE_DOWN, a real IsStatLoweringMoveEffect (battle_ai_util.c:
+    // 1096-1116). MOVE_GROWL is EFFECT_ATTACK_DOWN_HIT on this snapshot, not a
+    // stat-lowering effect, so it cannot reach the branch.
+    expect(check(s, 'MOVE_LEER').score).toBe(92)
+    // Negative: a status move that lowers no stat does not take the -8 branch.
+    expect(check(s, 'MOVE_THUNDER_WAVE').score).toBe(100)
+    // Negative: the same stat-lowering move with no Defiant-class ability is clean.
+    expect(check(state(), 'MOVE_LEER').score).toBe(100)
   })
 
   it('Magic Guard halves the Poison/Burn/Toxic/Leech-Seed-class score penalty to -5', () => {
@@ -271,11 +279,12 @@ describe('AI_CheckBadMove part 1 -- any-target checks', () => {
   it('throat chop zeroes the score for a sound move outright (return 0, not RETURN_SCORE_MINUS)', () => {
     const s = state()
     s.battlers[0]!.volatiles.throatChopTimer = 3
+    expect(moveById.get('MOVE_CONFUSE_RAY')!.flags?.sound).toBeFalsy()
     expect(check(s, 'MOVE_CONFUSE_RAY' /* not sound */).score).toBe(100)
-    // Growl/Roar-family are sound-flagged; use MOVE_ROAR (sound: true expected)
-    if (moveById.get('MOVE_ROAR')!.flags?.sound) {
-      expect(check(s, 'MOVE_ROAR').score).toBe(0)
-    }
+    // MOVE_ROAR carries the sound flag in moves.json; assert that first so the
+    // score assertion cannot silently skip.
+    expect(moveById.get('MOVE_ROAR')!.flags?.sound).toBe(true)
+    expect(check(s, 'MOVE_ROAR').score).toBe(0)
   })
 
   it('RETURN_SCORE_MINUS(30) for a weather-changing move under primal weather', () => {

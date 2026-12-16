@@ -284,11 +284,11 @@ describe('getMostSuitableMonToSwitchInto: the Truant exclusion', () => {
       scripted(),
     )
     const { partyIndex } = getMostSuitableMonToSwitchInto(state, 1, deps)
-    // Dmg step: both slot 1 (Truant, now eligible) and slot 2 are equal stats/moves,
-    // but slot 2 has less HP -- doesn't matter for Dmg, which reads raw stats only.
-    // Both would tie; whichever is reached is fine, the assertion is just that the
-    // Truant slot is REACHABLE at all here (not permanently invalid).
-    expect(partyIndex).not.toBe(PARTY_SIZE)
+    // Both reserves have identical raw stats and moves, so GetBestMonDmg's strict
+    // `bestDmg < dmg` keeps the first eligible slot in party order: slot 1, the
+    // Truant reserve itself. If the Truant exclusion wrongly fired, slot 1 would
+    // be marked invalid and slot 2 would be picked instead.
+    expect(partyIndex).toBe(1)
   })
 })
 

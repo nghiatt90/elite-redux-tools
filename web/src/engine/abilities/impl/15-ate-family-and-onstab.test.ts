@@ -80,7 +80,9 @@ describe('ate family + onStab batch', () => {
       matchesMoveFlag: () => false,
     }
     // Butterfly Wings -> Giant Wings: 1.3x on airBased moves
-    findAbility('ABILITY_BUTTERFLY_WINGS').onOffensiveMultiplier!({ ...ctx, moveFlags: { airBased: true as const } })
+    const butterflyCtx = { ...ctx, modifier: uq(1.0), moveFlags: { airBased: true as const } }
+    findAbility('ABILITY_BUTTERFLY_WINGS').onOffensiveMultiplier!(butterflyCtx)
+    expect(butterflyCtx.modifier).toBe(uq(1.3))
     // Lead Claws -> Big Pecks: 1.3x on contact
     const leadClawsCtx = { ...ctx, modifier: uq(1.0) }
     findAbility('ABILITY_LEAD_CLAWS').onOffensiveMultiplier!(leadClawsCtx)
@@ -89,6 +91,9 @@ describe('ate family + onStab batch', () => {
     const unicornCtx = { ...ctx, modifier: uq(1.0), moveFlags: { hornBased: true as const } }
     findAbility('ABILITY_UNICORN').onOffensiveMultiplier!(unicornCtx)
     expect(unicornCtx.modifier).toBe(uq(1.3))
+    const warriorsSpearCtx = { ...ctx, modifier: uq(1.0), moveFlags: { hornBased: true as const } }
+    findAbility('ABILITY_WARRIORS_SPEAR').onOffensiveMultiplier!(warriorsSpearCtx)
+    expect(warriorsSpearCtx.modifier).toBe(uq(1.3))
   })
 
   it('Draconize resolves a fully-blocked Dragon hit to neutral; Draconic Might aliases it', () => {
