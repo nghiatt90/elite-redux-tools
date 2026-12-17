@@ -832,12 +832,12 @@ function guaranteedKoMoves(
   moves: MoveChoiceInfo[],
   hp: number,
 ): MoveChoiceInfo[] {
-  if (foeSashHolds(session, hp)) return []
-  // MODEL CHOICE: multi-hit moves would break the Sash, but they are dropped too to keep this small.
+  const sash = foeSashHolds(session, hp)
   return moves.filter(
     (info) =>
       info.range !== null &&
       !info.range.isImmune &&
+      (!sash || info.range.totalRolls !== null) &&
       moveWorksThisTurn(session, info) &&
       guaranteedKo(info.range, hp),
   )

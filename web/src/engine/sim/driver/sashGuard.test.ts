@@ -81,6 +81,19 @@ function sashPosition(item: string): BattleSession {
   return s
 }
 
+/** Level 16 Snorlax with Double Hit against the level 16 full-HP Cacturne
+ * (opponent level follows the player's highest level): our attacker's Attack
+ * is raised so Double Hit's lowest total roll reaches the foe's HP. */
+function multiHitSashPosition(item: string): BattleSession {
+  const s = session(
+    [{ species: 'SPECIES_SNORLAX', level: 16, moves: ['MOVE_DOUBLE_HIT', 'MOVE_TACKLE'] }],
+    [foeCacturne(item)],
+  )
+  const lead = s.state.battlers[0]!
+  patchMon(s.state, 0, 0, { rawStats: { ...lead.mon.rawStats, atk: 500 } })
+  return s
+}
+
 function beginAndDecide(s: BattleSession): PolicyTraceEntry[] {
   beginTurn(s)
   const trace: PolicyTraceEntry[] = []
@@ -122,6 +135,26 @@ describe('sashGuard - a full-HP Focus Sash foe is not a guaranteed KO', () => {
     expect((bareRange.totalRolls ?? bareRange.rolls)[0]!).toBeGreaterThan(bare.state.battlers[1]!.mon.hp)
     const bareTags = beginAndDecide(bare)[0]!.tags
     expect(bareTags).toContain('ko')
+  })
+
+  it('attacker tags a guaranteed KO with our multi-hit move through a full-HP Sash holder', () => {
+    const s = multiHitSashPosition('ITEM_FOCUS_SASH')
+    const foe = s.state.battlers[1]!
+    const range = ourDamageRange(s, 'MOVE_DOUBLE_HIT', 0, 1)!
+    expect(range.totalRolls).not.toBeNull()
+    expect(range.totalRolls![0]!).toBeGreaterThanOrEqual(foe.mon.hp)
+    expect(foeSashHolds(s, foe.mon.hp)).toBe(true)
+
+    const sashTags = beginAndDecide(s)[0]!.tags
+    expect(sashTags).toContain('ko')
+
+    // Negative case: a single-hit move that reaches the same HP is still not a
+    // guaranteed KO against the Sash.
+    const single = sashPosition('ITEM_FOCUS_SASH')
+    const singleRange = ourDamageRange(single, 'MOVE_FLAMETHROWER', 0, 1)!
+    expect(singleRange.totalRolls).toBeNull()
+    expect(singleRange.rolls[0]!).toBeGreaterThan(single.state.battlers[1]!.mon.hp)
+    expect(beginAndDecide(single)[0]!.tags).not.toContain('ko')
   })
 })
 
