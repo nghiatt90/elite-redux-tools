@@ -1,7 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { memoString, tokenAppears } from './inventoryMemo'
 import { stripComments } from './moveInventory'
+
+export { tokenAppears } from './inventoryMemo'
 
 /**
  * Static completeness inventory for held items in `data/v2.65beta/items.json`.
@@ -804,14 +807,6 @@ export function upstreamDirFor(file: string): string {
   return isScriptTriggerFile(file) ? UPSTREAM_DATA : UPSTREAM_SRC
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-export function tokenAppears(source: string, token: string): boolean {
-  return new RegExp(`\\b${escapeRegExp(token)}\\b`).test(source)
-}
-
 /** Removes data-only note blocks that intentionally list identifiers without handling them. */
 export function stripNoteOnlyBlocks(repoRelative: string, source: string): string {
   let out = source
@@ -924,9 +919,11 @@ export function stripTestTitles(source: string): string {
 }
 
 /** Prepares test source by stripping comments, skipped test blocks, and title strings. */
-export function cleanTestSource(source: string): string {
+function cleanTestSourceUncached(source: string): string {
   return stripTestTitles(stripSkippedTests(stripComments(source)))
 }
+
+export const cleanTestSource = memoString(cleanTestSourceUncached)
 
 /** Extracts the body of a top-level function or exported function from source code. */
 export function extractFunctionBody(source: string, functionName: string): string | null {
@@ -1630,13 +1627,13 @@ export function findMegaStoneTestFile(
   const sweepFile = testSources.find((file) => {
     if (
       file.file.startsWith('web/src/engine/sim/ai/') ||
-      file.file.startsWith('web/src/engine/sim/driver/')
+      file.file.startsWith('web/src/engine/sim/driver/') ||
+      !file.file.endsWith('cycle152d4MegaStones.test.ts')
     ) {
       return false
     }
     const clean = cleanTestSource(file.source)
     return (
-      file.file.endsWith('cycle152d4MegaStones.test.ts') &&
       tokenAppears(clean, 'MEGA_STONE_SWEEP') &&
       tokenAppears(clean, 'megaEvolveBattler')
     )
