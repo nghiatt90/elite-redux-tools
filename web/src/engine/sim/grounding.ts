@@ -6,7 +6,7 @@
 // so this is a real port, not another seam.
 
 import type { BattleState } from './state'
-import { B_SIDE_PLAYER, STATUS3_MAGNET_RISE, STATUS3_ROOTED, STATUS3_SMACKED_DOWN, STATUS3_TELEKINESIS, STATUS_FIELD_GRAVITY, hasFlag } from './constants'
+import { B_SIDE_PLAYER, SIDE_STATUS_TAILWIND, STATUS3_MAGNET_RISE, STATUS3_ROOTED, STATUS3_SMACKED_DOWN, STATUS3_TELEKINESIS, STATUS_FIELD_GRAVITY, hasFlag } from './constants'
 import { hasFlag as abilitySlotsHaveFlag } from '../abilities/dispatchCalc'
 
 /** Facts the grounding check needs that the state model does not itself carry. */
@@ -83,6 +83,21 @@ export function isBattlerGrounded(state: BattleState, battlerId: number, ctx: Gr
   // IS_BATTLER_OF_TYPE checks all three type slots (include/battle.h:753-754).
   if (battler.mon.types.includes('FLYING')) return false
   return !checkLevitatingEffects(state, battlerId, ctx)
+}
+
+/** The calculator's three side-level speed modifiers (Tailwind, a FLYING
+ * Monotype Champion, and the swamp's Grounding gate), built from sim state. */
+export function secondarySpeedSideModifiers(
+  state: BattleState,
+  battlerId: number,
+  ctx: GroundingContext,
+): { tailwind: boolean; flyingChampion: boolean; swamp: boolean } {
+  const side = state.sides[battlerId & 1]
+  return {
+    tailwind: hasFlag(side.statuses, SIDE_STATUS_TAILWIND),
+    flyingChampion: (battlerId & 1) !== B_SIDE_PLAYER && ctx.monotypeChampType === 'FLYING',
+    swamp: side.timers.swampTimer !== 0 && isBattlerGrounded(state, battlerId, ctx),
+  }
 }
 
 // IsBattlerGroundedIgnoreType (src/battle_util.c:6674-6677) is the same test

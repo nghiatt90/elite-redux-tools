@@ -55,9 +55,8 @@ import { BATTLE_STAT_KEYS } from '../types'
 import type { BattleState, BattlerState } from './state'
 import type { SimDataContext } from './dataContext'
 import type { GroundingContext } from './grounding'
-// Only isGravityActive: the full grounding port belongs to the simulator's own
-// consumers, not to BattlerBattleState.isGrounded -- see that field's comment.
-import { isBattlerGrounded, isGravityActive } from './grounding'
+// Only these grounding helpers go here; full grounding stays with its consumers.
+import { isGravityActive, secondarySpeedSideModifiers } from './grounding'
 import { weatherHasEffect } from './fieldEndTurn'
 import { battlerHasSimAbility } from './statBuffs'
 import { findAbilitySlot } from './statusEffects'
@@ -86,7 +85,6 @@ import {
 } from './unpack'
 import {
   BATTLE_TYPE_DOUBLE,
-  B_SIDE_PLAYER,
   DEFAULT_STAT_STAGE,
   STAT_ATK,
   STAT_DEF,
@@ -112,7 +110,6 @@ import {
   SIDE_STATUS_LIGHTSCREEN,
   SIDE_STATUS_LUCKY_CHANT,
   SIDE_STATUS_REFLECT,
-  SIDE_STATUS_TAILWIND,
   WEATHER_FOG_PERMANENT,
   WEATHER_FOG_TEMPORARY,
   WEATHER_HAIL_PERMANENT,
@@ -552,11 +549,7 @@ export function buildBattlerBattleState(state: BattleState, battlerId: number, r
     holdEffectType: item?.holdEffectType ? bareType(item.holdEffectType) : null,
     naturalGift: item?.naturalGift ? { power: item.naturalGift.power, type: bareType(item.naturalGift.type) } : null,
     hiddenPowerType: mon.hiddenPowerType,
-    secondarySpeedSideModifiers: {
-      tailwind: hasFlag(state.sides[battlerId & 1].statuses, SIDE_STATUS_TAILWIND),
-      flyingChampion: (battlerId & 1) !== B_SIDE_PLAYER && deps.grounding.monotypeChampType === 'FLYING',
-      swamp: state.sides[battlerId & 1].timers.swampTimer !== 0 && isBattlerGrounded(state, battlerId, deps.grounding),
-    },
+    secondarySpeedSideModifiers: secondarySpeedSideModifiers(state, battlerId, deps.grounding),
     isTransformed: isTransformed(mon.status2),
     canEvolveStrict: (species?.evolutions?.length ?? 0) > 0,
     isInfatuatedWithOpponent: isInfatuatedWith(mon.status2, opponentId),
