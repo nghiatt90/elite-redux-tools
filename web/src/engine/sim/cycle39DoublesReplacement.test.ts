@@ -2,9 +2,9 @@
 // Cycle 39 (dbl-2b): the doubles replacement flow, absent battlers and the outcome
 // slot-range rule. Singles must stay bit-identical.
 //
-//   (A) applyEndOfTurnReplacements prompts battlers 0, 2, 1, 3 in a double
-//       (Cmd_openpartyscreen, src/battle_script_commands.c:5226-5319, and the second
-//       prompt for a side whose both battlers fainted at :5321-5350); singles keeps 0, 1.
+//   (A) applyEndOfTurnReplacements prompts battlers 0, 1, 2, 3 in a double
+//       (HandleFaintedMonActions case 4, src/battle_util.c:3128-3138; Cmd_checkteamslost
+//       takes the link-only branch, src/battle_script_commands.c:3726-3760); singles keeps 0, 1.
 //   (B) playerReplacement takes the fainting battler id, and firstLiveReplacement reads
 //       that battler's own slot range.
 //   (C) HasNoMonsToSwitch (src/battle_util.c:3607-3704) and the absent marking
@@ -144,13 +144,11 @@ const noReplacement: (state: BattleState, battlerId: number) => number = () => {
   throw new Error('chooseReplacement must not be called here')
 }
 
-describe('(A) replacement order is 0, 2, 1, 3 in a double (battle_script_commands.c:5226-5350)', () => {
-  it('four fainted battlers are replaced left-side-left, right-side-left, ...', () => {
-    // C: the BS_FAINTED_LINK_MULTIPLE_1 branch prompts 0 (:5231), then 2 (:5247), then
-    // 1 (:5262), then 3 (:5278). When BOTH of a side's battlers fainted, that side's
-    // second prompt comes from BS_FAINTED_LINK_MULTIPLE_2 (:5321-5350): 2 if 0 fainted
-    // too, then 3 if 1 fainted too -- the same 0-before-2 order, so one pass over
-    // [0, 2, 1, 3] models both branches.
+describe('(A) replacement order is 0, 1, 2, 3 in a double (battle_util.c:3128-3138)', () => {
+  it('four fainted battlers are replaced in battler order [0, 1, 2, 3]', () => {
+    // C: HandleFaintedMonActions case 4 walks faintedActionsBattlerId 0 ..
+    // gBattlersCount - 1 (battle_util.c:3128-3138). Cmd_checkteamslost only takes the
+    // "multiple" script branch for link battles (battle_script_commands.c:3726-3760).
     const state = doubleState(party(4))
     expect(state.battlers.map((b) => b?.partyIndex)).toEqual([0, 0, 1, 1])
     for (let id = 0; id < 4; id++) faint(state, id)
@@ -161,7 +159,21 @@ describe('(A) replacement order is 0, 2, 1, 3 in a double (battle_script_command
     const deps = spyDeps((s, battlerId) => firstLiveReplacement(s, battlerId))
     applyEndOfTurnReplacements(state, deps, hazardDeps(state), [])
 
-    expect(deps.calls).toEqual([0, 2, 1, 3])
+    expect(deps.calls).toEqual([0, 1, 2, 3])
+  })
+
+  it('battlers 0, 1 and 2 fainted are replaced in battler order [0, 1, 2]', () => {
+    // Negative against the old [0, 2, 1, 3] order, which would report [0, 2, 1].
+    const state = doubleState(party(4))
+    for (const id of [0, 1, 2]) faint(state, id)
+    expect(state.sides[0].party[2]!.hp).toBeGreaterThan(0)
+    expect(state.sides[1].party[2]!.hp).toBeGreaterThan(0)
+    expect(state.sides[0].party[3]!.hp).toBeGreaterThan(0)
+
+    const deps = spyDeps((s, battlerId) => firstLiveReplacement(s, battlerId))
+    applyEndOfTurnReplacements(state, deps, hazardDeps(state), [])
+
+    expect(deps.calls).toEqual([0, 1, 2])
   })
 
   it('singles keeps [0, 1]', () => {
@@ -229,7 +241,7 @@ describe('(C) HasNoMonsToSwitch and absent marking (battle_util.c:3607-3704)', (
     applyEndOfTurnReplacements(state, deps, hazardDeps(state), [])
     expect(deps.calls).toEqual([])
 
-    // :5234 -- gAbsentBattlerFlags |= gBitTable[gActiveBattler].
+    // battle_script_commands.c:5376-5381 -- gAbsentBattlerFlags |= gBitTable[gActiveBattler].
     expect(state.absentBattlerFlags & (1 << 2)).toBe(1 << 2)
     // The absent battler keeps hp 0, so an `hp == 0` target scan skips it
     // (battle_ai_main.c:354), and isBattlerAlive reads the flag (turn.ts:336).

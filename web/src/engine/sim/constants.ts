@@ -438,15 +438,6 @@ export const BATTLE_TYPE_INGAME_PARTNER = 1 << 22
  * the flank. */
 export const BIT_FLANK = 2
 
-/** The battler order Cmd_openpartyscreen prompts replacements in for a DOUBLE battle
- * (src/battle_script_commands.c:5226-5319, the BS_FAINTED_LINK_MULTIPLE_1 branch):
- * battler 0, then battler 2 (`gBitTable[2] & hitmarkerFaintBits && !(gBitTable[0] &
- * hitmarkerFaintBits)`, :5247), then battler 1 (:5262), then battler 3 (:5278). When
- * BOTH battlers of a side fainted, that side's second prompt instead comes from the
- * BS_FAINTED_LINK_MULTIPLE_2 branch below it (:5321-5350), which handles 2 then 3 --
- * still left battler before right. Singles keeps gBattlersCount order, `[0, 1]`. */
-export const REPLACEMENT_ORDER_DOUBLES: readonly number[] = [0, 2, 1, 3]
-
 /** include/battle.h:69 -- BattleResources.flags */
 export const RESOURCE_FLAG_ROOST = 0x2
 

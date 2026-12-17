@@ -59,7 +59,6 @@ import { clearBattlerLastTakenMove, createBattlerState } from './create'
 import {
   clearFlag,
   hasFlag,
-  REPLACEMENT_ORDER_DOUBLES,
   STATUS1_ANY,
   STATUS1_SLEEP,
   STATUS2_CONFUSION,
@@ -337,23 +336,23 @@ export function switchIn(
  * checkteamslost-then-jump-to-FaintedMonEnd shortcut. */
 export function applyEndOfTurnReplacements(state: BattleState, deps: ReplacementDeps, switchDeps: HazardDeps, unmodelled: string[]): void {
   if (state.battleOutcome) return
-  // ORDER: Cmd_openpartyscreen's BS_FAINTED_LINK_MULTIPLE_1 branch prompts battler 0,
-  // then 2, then 1, then 3 (src/battle_script_commands.c:5226-5319; see
-  // REPLACEMENT_ORDER_DOUBLES). When BOTH battlers of one side fainted, that side's
-  // second prompt comes from the BS_FAINTED_LINK_MULTIPLE_2 branch (:5321-5350), which
-  // handles battler 2 (if 0 fainted too) and then battler 3 (if 1 fainted too) -- the
-  // same left-before-right order, so one flat pass over [0, 2, 1, 3] covers both.
-  // Singles keeps gBattlersCount order.
-  const order: readonly number[] = state.battlersCount === 4 ? REPLACEMENT_ORDER_DOUBLES : [0, 1]
-  for (const battlerId of order) {
+  // ORDER: HandleFaintedMonActions case 4 (src/battle_util.c:3128-3138) walks
+  // faintedActionsBattlerId from 0 up to gBattlersCount - 1 and runs
+  // BattleScript_HandleFaintedMon once per fainted, non-absent battler; each run
+  // includes that battler's replacement and entry effects. Cmd_checkteamslost
+  // (src/battle_script_commands.c:3726-3760) only takes the "multiple" script branch
+  // under BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK; every non-link battle
+  // advances with `gBattlescriptCurrInstr += 5`. So doubles and singles both use
+  // plain battler order 0 .. battlersCount - 1.
+  for (let battlerId = 0; battlerId < state.battlersCount; battlerId++) {
     while (!state.battleOutcome && state.battlers[battlerId]?.mon.hp === 0 && hasLiveReserve(state, battlerId)) {
       const partyIndex = deps.chooseReplacement(state, battlerId, unmodelled)
       tryRecurringNightmare(state, battlerId, switchDeps)
       switchIn(state, battlerId, partyIndex, switchDeps, unmodelled)
     }
-    // Cmd_openpartyscreen's doubles branch marks a fainted battler with nothing to send
-    // in as ABSENT (`gAbsentBattlerFlags |= gBitTable[gActiveBattler]`, :5234 and the
-    // same pair in the other three blocks at :5250/:5265/:5281), the source of
+    // Cmd_openpartyscreen marks a fainted battler with nothing to send in as ABSENT
+    // (`gAbsentBattlerFlags |= gBitTable[gActiveBattler]`, src/battle_script_commands.c:5376-5381),
+    // the source of
     // isBattlerAlive's own absentBattlerFlags test (turn.ts:336). hasNoMonsToSwitch is
     // FALSE outside BATTLE_TYPE_DOUBLE (:3611), so singles never marks anyone. The
     // battler keeps hp 0, which is what an AI target scan testing only `hp == 0` reads

@@ -50,7 +50,8 @@ Steven in the Space Center uses this custom branch too (`multi_2_vs_2 ... TRAINE
   there is an INGAME_PARTNER (`:3686-3705`), so the player loses when their own three are down even if the partner lives.
   `NoAliveMonsForOpponent` sums all six enemy slots (`:3707-3719`). A two-opponent side whose trainer has no mons left marks
   that battler absent (`HasNoMonsToSwitch`, `battle_util.c:3607-3686`) and the fight continues; it does not take the other
-  trainer's mons. Replacement prompts run in battler order 0, 2, 1, 3 (`Cmd_openpartyscreen`, `battle_script_commands.c:5198, 5226-5320`).
+  trainer's mons. Replacement prompts run in battler order 0, 1, 2, 3 (`HandleFaintedMonActions` case 4,
+  `battle_util.c:3128-3138`; `Cmd_checkteamslost` takes the "multiple" branch only for link battles, `battle_script_commands.c:3726-3760`).
 
 ### C: AI in doubles
 - `BattleAI_ChooseMoveOrAction` dispatches on `BATTLE_TYPE_DOUBLE` (`battle_ai_main.c:195-198`) to
@@ -257,7 +258,7 @@ Steven in the Space Center uses this custom branch too (`multi_2_vs_2 ... TRAINE
     produce a deep-equal state to the current `createSession`.
 2.2 Slot-range helper `partySlotsFor(state, battlerId)`; fix `hasLiveReserve`, `firstLiveReplacement`, `runBattle.ts:61-69`,
     `expectimax.ts:1050-1056` to exclude every active `partyIndex` on the side and honour the slot range.
-2.3 Replacement flow: order 0, 2, 1, 3; per-battler `playerReplacement(state, battlerId)`; absent-battler marking per `HasNoMonsToSwitch`.
+2.3 Replacement flow: battler order 0, 1, 2, 3; per-battler `playerReplacement(state, battlerId)`; absent-battler marking per `HasNoMonsToSwitch`.
 2.4 Outcome: port `NoAliveMonsForPlayer`/`Opponent` including the partner slot-range rule; update `outcome.ts` header.
 2.5 `createBattleState` assertion `assertRosterHoldsActiveBattlers` extended to the 4-battler layouts. Absent battlers (`absentBattlerFlags`) must read
     as `hp == 0` wherever the AI scans targets (`ChooseMoveOrAction_Doubles` skips only `hp == 0`, `battle_ai_main.c:354`).

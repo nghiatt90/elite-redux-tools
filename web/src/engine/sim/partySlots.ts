@@ -56,7 +56,7 @@ function isLiveSlot(slot: SimPartyMon | undefined): boolean {
  * `HasNoMonsToSwitch` (src/battle_util.c:3607-3704) -- TRUE when a fainted battler has
  * nothing at all to be replaced with, which is what makes Cmd_openpartyscreen mark it
  * absent (`gAbsentBattlerFlags |= gBitTable[gActiveBattler]`,
- * battle_script_commands.c:5234). The `partyIdBattlerOn1/2` and `monToSwitchIntoId`
+ * battle_script_commands.c:5376-5381). The `partyIdBattlerOn1/2` and `monToSwitchIntoId`
  * exclusions the C also applies live in the final "plain double" branch only, and are
  * not reproduced as separate inputs: the sim writes `partyIndex` at switch-in, so the
  * two active battlers' `partyIndex` values ARE their `gBattlerPartyIndexes` entries,
