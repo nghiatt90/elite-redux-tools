@@ -61,13 +61,23 @@ export function buildOnStatModifier(
 // GetSpeedFromAbilities also applies the paralysis drop after its onStat loop
 // (src/battle_main.c:4185-4186); the volatile-speed branches there
 // (:4178-4183) have no scenario field in BattlerBattleState and stay unmodelled.
-export function speedStatBase(battler: BattlerBattleState, onStatModifier: (stat: number) => number): number {
+export function speedStatBase(battler: BattlerBattleState, onStatModifier: (stat: number) => number, calculatingSecondary = false): number {
   let speed = onStatModifier(battler.rawStats.spe)
   if (
     battler.condition.status1.has('STATUS1_PARALYSIS') &&
     !battlerHasAbility(battler.abilitySlots, 'ABILITY_QUICK_FEET', () => false)
   ) {
     speed = idiv(speed, 2)
+  }
+  // GetBattlerTotalSpeedStat's TOTAL_SPEED_SECONDARY branch (src/battle_main.c:4203-4210)
+  // runs only for CalculateStat's recursive secondary Speed lookup (calculatingSecondary=TRUE):
+  // Tailwind, else Flying Monotype Champion on the non-player side, doubles; then Swamp
+  // divides by 1.5 while grounded. Item effects and extra stat levels come after its :4210
+  // return and are added later by CalculateStat's own tail.
+  if (calculatingSecondary && battler.secondarySpeedSideModifiers) {
+    const mods = battler.secondarySpeedSideModifiers
+    if (mods.tailwind || mods.flyingChampion) speed *= 2
+    if (mods.swamp) speed = Math.trunc(speed / 1.5)
   }
   return speed
 }

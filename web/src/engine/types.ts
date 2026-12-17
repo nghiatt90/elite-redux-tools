@@ -295,6 +295,11 @@ export interface BattlerBattleState {
    * non-turn-simulating calculator can't derive, so a scenario toggle like
    * isInfatuatedWithOpponent above. */
   hasMiracleEye: boolean
+  /** GetBattlerTotalSpeedStat's TOTAL_SPEED_SECONDARY extras (src/battle_main.c:4203-4210),
+   * which CalculateStat's recursive secondary-stat Speed lookup reaches
+   * (src/battle_util.c:7166 with calculatingSecondary=TRUE, called from :7199); the
+   * PRIMARY path returns at :4199 before them. Absent = none (standalone calculator). */
+  secondarySpeedSideModifiers?: { tailwind: boolean; flyingChampion: boolean; swamp: boolean }
 }
 
 export interface FieldBattleState extends ConditionFieldContext {

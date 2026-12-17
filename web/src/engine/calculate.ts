@@ -451,6 +451,9 @@ interface ComputeStatOptions {
   isWonderRoomActive: boolean
   field: FieldBattleState
   statStageRatios: [number, number][]
+  /** CalculateStat's recursive secondary-stat lookup (:7199 passes TRUE) selects
+   * TOTAL_SPEED_SECONDARY for a Speed read (:7166). */
+  calculatingSecondary?: boolean
 }
 
 /**
@@ -513,7 +516,7 @@ function buildCalcStatInputs(opts: ComputeStatOptions): CalcStatInputs {
   const onStatModifier = buildOnStatModifier(battler, opts.opponent, stat, move, field)
 
   return {
-    rawStat: stat === 'spe' ? speedStatBase(battler, onStatModifier) : battler.rawStats[stat],
+    rawStat: stat === 'spe' ? speedStatBase(battler, onStatModifier, opts.calculatingSecondary === true) : battler.rawStats[stat],
     extraStatLevel: battler.extraStatLevel[stat] ?? 0,
     statStage: toInternalStage(battler.statStages[stat] ?? 0),
     // IsUnaware(opponent) -- Unaware makes the OPPONENT ignore THIS battler's stat
@@ -691,7 +694,7 @@ function computeAttackStat(
   const rawAtkStat = applySecondaryStatBlend(
     computeStatPreStage({ battler: statBattler, opponent: statOpponent, stat: atkStat, move, isAttackRole: true, isCrit: forcedCrit, isWonderRoomActive: field.isWonderRoomActive, field, statStageRatios }),
     atkSecondaryStat,
-    (stat) => computeStat({ battler: statBattler, opponent: statOpponent, stat, move, isAttackRole: true, isCrit: forcedCrit, isWonderRoomActive: field.isWonderRoomActive, field, statStageRatios }),
+    (stat) => computeStat({ battler: statBattler, opponent: statOpponent, stat, move, isAttackRole: true, isCrit: forcedCrit, isWonderRoomActive: field.isWonderRoomActive, field, statStageRatios, calculatingSecondary: true }),
     wonderRoomStatSwap(atkStat, field.isWonderRoomActive),
   )
 
@@ -746,7 +749,7 @@ function computeDefenseStat(
     computeStatPreStage({ battler: defender, opponent: attacker, stat: defStat, move, isAttackRole: false, isCrit: noPositive, isWonderRoomActive: scenario.field.isWonderRoomActive, field: scenario.field, statStageRatios }),
     defSecondaryStat,
     (stat) =>
-      computeStat({ battler: defender, opponent: attacker, stat, move, isAttackRole: false, isCrit: noPositive, isWonderRoomActive: scenario.field.isWonderRoomActive, field: scenario.field, statStageRatios }),
+      computeStat({ battler: defender, opponent: attacker, stat, move, isAttackRole: false, isCrit: noPositive, isWonderRoomActive: scenario.field.isWonderRoomActive, field: scenario.field, statStageRatios, calculatingSecondary: true }),
     wonderRoomStatSwap(defStat, scenario.field.isWonderRoomActive),
   )
 
