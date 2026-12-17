@@ -11,9 +11,11 @@ import {
   EMPTY_MODIFIER,
   buildFoeWithOptionalMega,
   moveRateFactor,
+  oneFoeTableScore,
   resolveFightContext,
   scoreFoeWithState,
   setupSpecFight,
+  type FoeMatchupEntry,
 } from './setFightScoring'
 import { aiDamageDepsFor, createSession } from './session'
 import { EV_TEMPLATES } from './solver'
@@ -150,5 +152,117 @@ describe('pl1218j: Focus Sash does not survive a multi-hit OHKO', () => {
 
     const entry = scoreFoeWithState(data, s.state, false, ['MOVE_TACKLE'])
     expect(entry.foeOhkosUs).toBe(true)
+  })
+})
+
+
+
+
+describe('pl1218t: set builder counts foe hits to KO us', () => {
+  it('(a) oneFoeTableScore penalties: hits-to-KO 1 -> -3, 2 -> -1, 3+ -> 0; undefined falls back to foeOhkosUs', () => {
+    const base: FoeMatchupEntry = {
+      outspeeds: false,
+      moves: { M: { minPct: 60, maxPct: 70 } },
+    }
+    const baseScore = oneFoeTableScore(base, ['M'])
+    const score = (n: number) => oneFoeTableScore({ ...base, foeHitsToKoUs: n }, ['M'])
+    expect(score(1)).toBeCloseTo(baseScore - 3, 10)
+    expect(score(2)).toBeCloseTo(baseScore - 1, 10)
+    expect(score(3)).toBeCloseTo(baseScore, 10)
+    expect(score(4)).toBeCloseTo(baseScore, 10)
+    // (1 vs 2) differ by exactly 2; (2 vs 3) differ by exactly 1.
+    expect(score(2) - score(1)).toBeCloseTo(2, 10)
+    expect(score(3) - score(2)).toBeCloseTo(1, 10)
+    // Negative case: undefined falls back to the old foeOhkosUs rule.
+    expect(oneFoeTableScore({ ...base, foeOhkosUs: true }, ['M'])).toBeCloseTo(baseScore - 3, 10)
+    expect(oneFoeTableScore({ ...base, foeOhkosUs: false }, ['M'])).toBeCloseTo(baseScore, 10)
+    // A defined hits-to-KO overrides foeOhkosUs (3 hits -> no penalty even if foeOhkosUs is set).
+    expect(oneFoeTableScore({ ...base, foeOhkosUs: true, foeHitsToKoUs: 3 }, ['M'])).toBeCloseTo(baseScore, 10)
+  })
+
+  /** Snorlax at 100/100 HP vs a level-5 Cacturne whose Tackle min roll is 55. */
+  function fiftyFivePctState(item: string) {
+    const s = session(
+      [{ species: 'SPECIES_SNORLAX', level: 5, item, moves: ['MOVE_TACKLE'] }],
+      [mon('SPECIES_CACTURNE', ['MOVE_TACKLE'], { ability: 'ABILITY_SAND_RUSH' })],
+    )
+    const foe = s.state.battlers[1]!
+    patchMon(s.state, 1, 0, { rawStats: { ...foe.mon.rawStats, atk: 375 } })
+    patchMon(s.state, 0, 0, { maxHp: 100, hp: 100 })
+    return s
+  }
+
+  it('(b) scoreFoeWithState: min roll 55% of max HP -> no item 2, Sitrus 3, Leftovers 2', () => {
+    for (const item of ['ITEM_NONE', 'ITEM_SITRUS_BERRY', 'ITEM_LEFTOVERS']) {
+      const s = fiftyFivePctState(item)
+      const deps = aiDamageDepsFor(data, s.state, false)
+      const res = aiDamageRolls(s.state, 'MOVE_TACKLE', 1, 0, deps)
+      expect(res).not.toBeNull()
+      expect(Math.min(...res!.rolls)).toBe(55)
+      const entry = scoreFoeWithState(data, s.state, false, ['MOVE_TACKLE'])
+      const expected = item === 'ITEM_SITRUS_BERRY' ? 3 : 2
+      expect(entry.foeHitsToKoUs).toBe(expected)
+      // foeOhkosUs keeps its old yes/no meaning.
+      expect(entry.foeOhkosUs).toBe(false)
+    }
+  })
+
+  type SashFoeMoves = ['MOVE_TACKLE'] | ['MOVE_DOUBLE_HIT']
+  /** Focus Sash Snorlax vs a 1.2x-min-roll foe move, at full HP. */
+  function sashAt120Pct(foeMoves: SashFoeMoves, ourItem = 'ITEM_FOCUS_SASH') {
+    const s = session(
+      [{ species: 'SPECIES_SNORLAX', level: 5, item: ourItem, moves: ['MOVE_TACKLE'] }],
+      [mon('SPECIES_CACTURNE', foeMoves, { ability: 'ABILITY_SAND_RUSH' })],
+    )
+    const foe = s.state.battlers[1]!
+    patchMon(s.state, 1, 0, { rawStats: { ...foe.mon.rawStats, atk: 840 } })
+    const deps = aiDamageDepsFor(data, s.state, false)
+    const res = aiDamageRolls(s.state, foeMoves[0], 1, 0, deps)
+    expect(res).not.toBeNull()
+    const rolls = res!.totalRolls ?? res!.rolls
+    const minRoll = Math.min(...rolls)
+    const maxHp = Math.round(minRoll / 1.2)
+    patchMon(s.state, 0, 0, { maxHp, hp: maxHp })
+    return { s, minRoll, maxHp }
+  }
+
+  it('(c) Focus Sash at full HP vs a single-hit 120% roll takes 2 hits; a multi-hit 120% roll takes 1', () => {
+    const single = sashAt120Pct(['MOVE_TACKLE'])
+    expect(single.minRoll / single.maxHp).toBeCloseTo(1.2, 2)
+    expect(scoreFoeWithState(data, single.s.state, false, ['MOVE_TACKLE']).foeHitsToKoUs).toBe(2)
+
+    const multi = sashAt120Pct(['MOVE_DOUBLE_HIT'])
+    expect(multi.minRoll / multi.maxHp).toBeCloseTo(1.2, 2)
+    expect(scoreFoeWithState(data, multi.s.state, false, ['MOVE_TACKLE']).foeHitsToKoUs).toBe(1)
+
+    // Negative case: without the Sash the same single-hit 120% roll is a 1HKO.
+    const bare = sashAt120Pct(['MOVE_TACKLE'], 'ITEM_NONE')
+    expect(scoreFoeWithState(data, bare.s.state, false, ['MOVE_TACKLE']).foeHitsToKoUs).toBe(1)
+  })
+
+  it('(d) Assault Vest on our battler lowers the foe special min roll so hits-to-KO rises', () => {
+    const withItem = (item: string) => {
+      const s = session(
+        [{ species: 'SPECIES_SNORLAX', level: 5, item, moves: ['MOVE_TACKLE'] }],
+        [mon('SPECIES_CACTURNE', ['MOVE_THUNDERBOLT'], { ability: 'ABILITY_SAND_RUSH' })],
+      )
+      const foe = s.state.battlers[1]!
+      patchMon(s.state, 1, 0, { rawStats: { ...foe.mon.rawStats, spatk: 200 } })
+      patchMon(s.state, 0, 0, { maxHp: 100, hp: 100 })
+      const deps = aiDamageDepsFor(data, s.state, false)
+      const res = aiDamageRolls(s.state, 'MOVE_THUNDERBOLT', 1, 0, deps)
+      return {
+        s,
+        minRoll: Math.min(...res!.rolls),
+        hits: scoreFoeWithState(data, s.state, false, ['MOVE_TACKLE']).foeHitsToKoUs,
+      }
+    }
+    const bare = withItem('ITEM_NONE')
+    const vest = withItem('ITEM_ASSAULT_VEST')
+    expect(vest.minRoll).toBeLessThan(bare.minRoll)
+    expect(bare.minRoll).toBe(73)
+    expect(vest.minRoll).toBe(48)
+    expect(bare.hits).toBe(2)
+    expect(vest.hits).toBe(3)
   })
 })

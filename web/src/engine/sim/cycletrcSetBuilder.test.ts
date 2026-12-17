@@ -94,6 +94,7 @@ describe('trc: matchup table and shared-set builder (ungated)', () => {
     let ohkos = 0
     let outspeedOhkos = 0
     let chipSum = 0
+    let koPenaltySum = 0
     for (const foe of foes) {
       let bestMin = 0
       let bestMax = 0
@@ -110,16 +111,23 @@ describe('trc: matchup table and shared-set builder (ungated)', () => {
         if (foe.outspeeds) outspeedOhkos++
       }
       chipSum += Math.min(bestMax, 100) / 100
+      // pl1218t: hits-to-KO penalty (undefined falls back to the old foeOhkosUs rule).
+      const koPenalty =
+        foe.foeHitsToKoUs === undefined
+          ? foe.foeOhkosUs === true ? 3 : 0
+          : foe.foeHitsToKoUs === 1 ? 3 : foe.foeHitsToKoUs === 2 ? 1 : 0
+      koPenaltySum += koPenalty
       expect(oneFoeTableScore(foe, spec.moves)).toBeCloseTo(
         10 * (bestMin >= 50 ? 1 : 0) +
           4 * (bestMin >= 100 ? 1 : 0) +
           Math.min(bestMax, 100) / 100 +
-          2 * (foe.outspeeds && bestMin >= 100 ? 1 : 0),
+          2 * (foe.outspeeds && bestMin >= 100 ? 1 : 0) -
+          koPenalty,
         10,
       )
     }
 
-    const expected = 10 * twoHkos + 4 * ohkos + chipSum + 2 * outspeedOhkos
+    const expected = 10 * twoHkos + 4 * ohkos + chipSum + 2 * outspeedOhkos - koPenaltySum
     expect(fightTableScore(foes, spec.moves)).toBeCloseTo(expected, 10)
   })
 

@@ -16,6 +16,7 @@ import { TOTAL_SPEED_FULL, getBattlerTotalSpeedStat } from '../turnOrder'
 import { buildPlayerParty, type PlayerMonSpec } from './buildParty'
 import { fightSpecFor, type FightSpec } from './fightSpec'
 import { entryWeatherTempFlag } from './foeEntryWeather'
+import { foeHitsToKo } from './foeHitsToKo'
 import { levelCapForTrainer } from './fights'
 import type { SimDataBundle, TrainerData } from './loadSimData'
 import { stateWithReserve } from './rolePolicy'
@@ -32,6 +33,7 @@ export interface FoeMatchupEntry {
   /** True when the foe survives one hit from full HP (ITEM_FOCUS_SASH or
    * ABILITY_STURDY). Optional so hand-built entries score as before. */
   foeHangsOn?: boolean
+  foeHitsToKoUs?: number
 }
 
 export interface FightContext {
@@ -55,7 +57,7 @@ export const EMPTY_MODIFIER: TableModifier = {
  * One-foe table score:
  * `10 * (2HKO'd) + 4 * (OHKO'd) + min(bestMaxPct, 100) / 100
  *  + 2 * (outspeed-and-OHKO'd) + 2 * (priority finisher against a faster
- *  Sash/Sturdy foe) - 3 * (foe OHKOs us)`.
+ *  Sash/Sturdy foe) - (3 if foeHitsToKoUs is 1, 1 if 2, else 0; undefined = 3 if foeOhkosUs)`.
  */
 export function oneFoeTableScore(
   foe: FoeMatchupEntry,
@@ -76,7 +78,7 @@ export function oneFoeTableScore(
   const ohko = bestMinPct >= 100 ? 1 : 0
   const outspeedOhko = foe.outspeeds && bestMinPct >= 100 ? 1 : 0
   const priorityFinisher = foe.foeHangsOn === true && !foe.outspeeds && hasPriorityHit ? 1 : 0
-  const foeOhkoPenalty = foe.foeOhkosUs === true ? 3 : 0
+  const foeOhkoPenalty = foe.foeHitsToKoUs === undefined ? (foe.foeOhkosUs === true ? 3 : 0) : foe.foeHitsToKoUs === 1 ? 3 : foe.foeHitsToKoUs === 2 ? 1 : 0
   return 10 * twoHko + 4 * ohko + Math.min(bestMaxPct, 100) / 100 + 2 * outspeedOhko
     + 2 * priorityFinisher - foeOhkoPenalty
 }
@@ -323,6 +325,7 @@ export function scoreFoeWithState(
   const foeBattler = state.battlers[1]
   const ourBattler = state.battlers[0]
   let foeOhkosUs = false
+  let foeHitsToKoUs: number | undefined
   const foeHangsOn = foeBattler != null && (foeBattler.mon.itemId === 'ITEM_FOCUS_SASH' ||
     battlerHasSimAbility(state, foeBattler, 'ABILITY_STURDY', false, 0, false, deps.dataContext))
   if (foeBattler && ourBattler) {
@@ -351,9 +354,12 @@ export function scoreFoeWithState(
     // Focus Sash / Sturdy survive only one hit: a multi-hit move's summed minimum
     // roll (totalRolls, aiCalcDamage.ts:645-647) breaks the Sash and KOs through it.
     foeOhkosUs = bestMultiMin >= ourHp || (bestSingleMin >= ourHp && !survivesOneHitFromFull)
+    foeHitsToKoUs = foeHitsToKo(Math.max(bestSingleMin, bestMultiMin), ourHp, ourBattler.mon.maxHp, { sashOrSturdyAtFull: survivesOneHitFromFull,
+      multiHit: bestMultiMin > 0 && bestMultiMin >= bestSingleMin, sitrus: ourBattler.mon.itemId === 'ITEM_SITRUS_BERRY', leftovers: ourBattler.mon.itemId === 'ITEM_LEFTOVERS',
+      ripen: battlerHasSimAbility(state, ourBattler, 'ABILITY_RIPEN', false, 1, false, deps.dataContext) })
   }
 
-  return { outspeeds, moves, foeOhkosUs, foeHangsOn }
+  return { outspeeds, moves, foeOhkosUs, foeHangsOn, foeHitsToKoUs }
 }
 
 export function buildFoeWithOptionalMega(
