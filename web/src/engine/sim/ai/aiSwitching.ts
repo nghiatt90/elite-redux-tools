@@ -364,7 +364,7 @@ export function getMostSuitableMonToSwitchInto(state: BattleState, aiBattlerId: 
  * (:1670-1678), and that value is what it writes into `monToSwitchIntoId`
  * (:1683). Mirrored exactly: `lastId` is 6 (= PARTY_SIZE) in singles, but 3 or
  * 6 in the multi formats, so this can return a value that is not a live slot.
- * See REPORT.md for what the sim's caller does with it.
+ * The sim asks for a replacement only when a live reserve exists, so `lastId` is not returned there in practice.
  */
 function fallbackFirstLiveSlot(state: BattleState, battlerId: number): number {
   const party = state.sides[battlerId & 1].party

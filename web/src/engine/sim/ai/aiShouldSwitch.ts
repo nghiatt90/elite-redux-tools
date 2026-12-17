@@ -821,19 +821,19 @@ export function aiTrySwitchOrUseItem(
         // is still excluded. Only a missing battler slot (nothing to read) skips
         // the partner checks.
         const partner = isDoubleBattle(state) ? state.battlers[battlerId ^ BIT_FLANK] : null
-        monToSwitchId = PARTY_SIZE
         // :732 -- GetAIPartyIndexes(gActiveBattler, &firstId, &lastId); :734 loops it.
         const [firstId, lastId] = getAiPartyIndexes(state, battlerId)
-        for (let i = firstId; i < lastId; i++) {
+        let i = firstId
+        for (; i < lastId; i++) {
           const mon = party[i]
           if (!mon || mon.hp === 0) continue
           if (i === battler.partyIndex) continue
           if (i === battler.monToSwitchIntoId) continue
           if (partner && i === partner.partyIndex) continue
           if (partner && i === partner.monToSwitchIntoId) continue
-          monToSwitchId = i
           break
         }
+        monToSwitchId = i
       }
       battler.aiMonToSwitchIntoId = monToSwitchId
     }
