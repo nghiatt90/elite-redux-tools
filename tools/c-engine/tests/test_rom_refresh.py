@@ -78,6 +78,48 @@ def test_dry_run_existing_src_is_not_reset_or_cleaned():
         _assert_in_order(r.stdout, STEPS)
 
 
+def _init_upstream(path, url, promisor):
+    os.makedirs(path)
+    subprocess.run(["git", "init", "-q", path], check=True)
+    subprocess.run(["git", "-C", path, "config", "remote.origin.url", url], check=True)
+    if promisor:
+        subprocess.run(["git", "-C", path, "config", "remote.origin.promisor", "true"], check=True)
+
+
+def test_dry_run_partial_upstream_clones_from_remote_url():
+    with tempfile.TemporaryDirectory() as tmp:
+        up = os.path.join(tmp, "up-stream")
+        home = os.path.join(tmp, "home")
+        os.makedirs(home)
+        _init_upstream(up, "https://example.invalid/x.git", True)
+        r = _run(
+            ["--dry-run"],
+            _dry_run_env(home, ER_UP_SRC=up, ER_UP_CONFIG=up),
+        )
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "clone --no-checkout --filter=blob:none https://example.invalid/x.git" in r.stdout, r.stdout
+        assert "clone --filter=blob:none https://example.invalid/x.git" in r.stdout, r.stdout
+        assert os.listdir(home) == [], os.listdir(home)
+        # Negative: the local upstream path is not used as the clone source.
+        assert "clone --no-checkout %s" % up not in r.stdout, r.stdout
+
+
+def test_dry_run_full_upstream_clones_from_dir():
+    with tempfile.TemporaryDirectory() as tmp:
+        up = os.path.join(tmp, "up-stream")
+        home = os.path.join(tmp, "home")
+        os.makedirs(home)
+        _init_upstream(up, "https://example.invalid/x.git", False)
+        r = _run(
+            ["--dry-run"],
+            _dry_run_env(home, ER_UP_SRC=up, ER_UP_CONFIG=up),
+        )
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "clone --no-checkout %s" % up in r.stdout, r.stdout
+        assert "--filter" not in r.stdout, r.stdout
+        assert os.listdir(home) == [], os.listdir(home)
+
+
 def test_unknown_argument_fails():
     with tempfile.TemporaryDirectory() as tmp:
         r = _run(["--nope"], _dry_run_env(tmp))

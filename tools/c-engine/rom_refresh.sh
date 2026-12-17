@@ -2,6 +2,7 @@
 # One-command rebuild of the patched C engine ROM ($ER_C_ENGINE_HOME/built_patched/pokeemerald_modern.*).
 # usage: bash tools/c-engine/rom_refresh.sh [--dry-run]
 # Env: ER_C_ENGINE_HOME (default $HOME/er-c-engine), ER_SRC_DIR (default $ER_C_ENGINE_HOME/src-bdebcbb),
+#      ER_UP_SRC (default $REPO/pipeline/.upstream/eliteredux-source), ER_UP_CONFIG (default $REPO/pipeline/.upstream/er-config),
 #      ER_TOOLCHAIN, ER_KOTLIN_BIN, JAVA_HOME (as build_rom.sh), ER_PORYSCRIPT_DIR (default $HOME/toolchains/poryscript/poryscript-linux).
 set -euo pipefail
 
@@ -24,11 +25,29 @@ if [ -n "${ER_TOOLCHAIN:-}" ]; then export ER_TOOLCHAIN; fi
 if [ -n "${ER_KOTLIN_BIN:-}" ]; then export ER_KOTLIN_BIN; fi
 if [ -n "${JAVA_HOME:-}" ]; then export JAVA_HOME; fi
 
-UP_SRC=$REPO/pipeline/.upstream/eliteredux-source
-UP_CONFIG=$REPO/pipeline/.upstream/er-config
+UP_SRC=${ER_UP_SRC:-$REPO/pipeline/.upstream/eliteredux-source}
+UP_CONFIG=${ER_UP_CONFIG:-$REPO/pipeline/.upstream/er-config}
 SRC_COMMIT=bdebcbb
 CONFIG_COMMIT=1b8e2cc
 PATCH=$HERE/harness_entry.patch
+
+# Print the git clone source for an upstream dir: blobless clone from the real remote when the
+# upstream is a partial clone (promisor=true), otherwise the local dir itself. In --dry-run the
+# dir may not exist, in which case print the dir without calling git.
+clone_args() {
+  local dir=$1
+  if [ -e "$dir/.git" ]; then
+    local promisor
+    promisor=$(git -C "$dir" config --get remote.origin.promisor 2>/dev/null || true)
+    if [ "$promisor" = "true" ]; then
+      local url
+      url=$(git -C "$dir" config --get remote.origin.url)
+      echo "--filter=blob:none $url"
+      return 0
+    fi
+  fi
+  echo "$dir"
+}
 
 if [ "$DRY" = 0 ]; then
   if [ ! -e "$UP_SRC/.git" ]; then
@@ -52,22 +71,24 @@ if [ -e "$ER_SRC_DIR/.git" ]; then
     git -C "$ER_SRC_DIR" clean -fdx -e /build/
   fi
 else
-  echo "git clone --no-checkout $UP_SRC $ER_SRC_DIR"
+  SRC_CLONE_ARGS=$(clone_args "$UP_SRC")
+  echo "git clone --no-checkout $SRC_CLONE_ARGS $ER_SRC_DIR"
   echo "git -C $ER_SRC_DIR checkout --detach $SRC_COMMIT"
   if [ "$DRY" = 0 ]; then
     mkdir -p "$(dirname "$ER_SRC_DIR")"
-    git clone --no-checkout "$UP_SRC" "$ER_SRC_DIR"
+    git clone --no-checkout $SRC_CLONE_ARGS "$ER_SRC_DIR"
     git -C "$ER_SRC_DIR" checkout --detach "$SRC_COMMIT"
   fi
 fi
 
 echo "== 2/7 proto/config: $ER_SRC_DIR/proto at $CONFIG_COMMIT (from $UP_CONFIG)"
 if [ ! -e "$ER_SRC_DIR/proto/.git" ]; then
+  CONFIG_CLONE_ARGS=$(clone_args "$UP_CONFIG")
   echo "rm -rf $ER_SRC_DIR/proto"
-  echo "git clone $UP_CONFIG $ER_SRC_DIR/proto"
+  echo "git clone $CONFIG_CLONE_ARGS $ER_SRC_DIR/proto"
   if [ "$DRY" = 0 ]; then
     rm -rf "$ER_SRC_DIR/proto"
-    git clone "$UP_CONFIG" "$ER_SRC_DIR/proto"
+    git clone $CONFIG_CLONE_ARGS "$ER_SRC_DIR/proto"
   fi
 fi
 echo "git -C $ER_SRC_DIR/proto checkout --detach $CONFIG_COMMIT"
