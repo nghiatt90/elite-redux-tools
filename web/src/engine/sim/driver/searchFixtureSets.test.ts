@@ -7,6 +7,7 @@ import { loadSimData } from './loadSimData'
 import type { PolicyComparisonFixture } from './policyComparison'
 import { searchFixtureSets } from './searchFixtureSets'
 import { parseSearchFixtureSetsArgs } from './searchFixtureSetsCli'
+import { stubUnitSets } from './stubUnitSets'
 
 const FIXTURE_PATH = resolve(
   import.meta.dirname,
@@ -18,7 +19,7 @@ const data = loadSimData()
 describe('searchFixtureSets', () => {
   it(
     'searches fight 0 without moving the baseline out of reach or mutating the input',
-    { timeout: 300_000 },
+    { timeout: 60_000 },
     () => {
       const before = JSON.stringify(fixture)
       const original = structuredClone(fixture.fights[0]!)
@@ -27,6 +28,7 @@ describe('searchFixtureSets', () => {
         fights: [0],
         k: 2,
         items: 2,
+        setBuilder: stubUnitSets,
       })
 
       expect(JSON.stringify(fixture)).toBe(before)
@@ -37,6 +39,7 @@ describe('searchFixtureSets', () => {
       expect(entry.kind).toBe(original.kind)
       expect(entry.final.wins).toBeGreaterThanOrEqual(entry.baseline.wins)
       expect(entry.evals).toBeGreaterThan(0)
+      expect(entry.evals).toBeGreaterThan(1)
 
       const searched = result.fixture.fights[0]!
       expect(searched.trainer).toBe(original.trainer)

@@ -18,6 +18,7 @@ export interface SearchFixtureSetsOptions {
   seedOffset?: number
   k?: number
   items?: number
+  setBuilder?: typeof buildUnitSets // Test seam; default buildUnitSets.
 }
 
 export interface FixtureScore {
@@ -173,7 +174,7 @@ export function searchFixtureSets(
 
     let built: BuildUnitSetsResult
     try {
-      built = buildUnitSets(
+      built = (options.setBuilder ?? buildUnitSets)(
         data,
         [fight.trainer],
         fight.team.map((member) => member.species),
