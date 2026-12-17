@@ -316,8 +316,7 @@ export function createBridgeDamageResolver(deps: BridgeDamageResolverDeps): Dama
       const crit =
         denominator === 1 ||
         (denominator !== null && (context.critRoll !== undefined ? context.critRoll : deps.random.random16()) % denominator === 0)
-      // battle_util.c:7790-7795 uses r = Random()%16 and indexes the ascending
-      // 85..100% result arrays as 15-r; Bad Luck forces r=15.
+      // battle_util.c:7790-7795: r = Random()%16 indexes the ascending 85..100% arrays as 15-r; Bad Luck forces r=15.
       const roll = result.isForcedMinRoll ? 15 : deps.random.random16() % 16
       const values = result.hitCount === null
         ? (crit ? result.critRolls : result.rolls)
