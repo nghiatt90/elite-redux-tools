@@ -30,8 +30,10 @@ import {
   type TableModifier,
 } from './setFightScoring'
 import type { MonCandidates } from './setBuilderV2'
-import { EV_TEMPLATES, ITEM_POOL, candidateMoves } from './solver'
+import { PRESETS } from './setPresets'
+import { ITEM_POOL, candidateMoves } from './solver'
 
+export { PRESETS, type VariantPreset } from './setPresets'
 export { oneFoeTableScore, fightTableScore, specFightSession, scoreFoesForSpec, moveRateFactor } from './setFightScoring'
 export type { FoeMatchupEntry, MoveFoeMatchup } from './setFightScoring'
 export interface BuildUnitSetsOptions {
@@ -39,18 +41,16 @@ export interface BuildUnitSetsOptions {
   /** Explicit level cap per trainer id, for rows whose cap the caller derived from
    * the FIGHTS row itself (a deferred row has no cap from `levelCapForTrainer`). */
   levelCaps?: Readonly<Record<string, number>>
-  /** Keep only the variant matching this ability and nature; throws if none matches. */
-  onlyVariant?: { ability: string; nature: string }
+  /** Keep only the variant matching this ability and nature (and evs, when given); throws if none matches. */
+  onlyVariant?: { ability: string; nature: string; evs?: Partial<Record<StatKey, number>> }
 }
 export interface BuildUnitSetsResult { sets: PlayerMonSpec[][]; itemsPerFight: string[][][]; unitScores: number[][] }
 export { pickGreedyDamagingMoves } from './greedyDamagingMoves'
-interface VariantPreset { nature: string; evs: Partial<Record<StatKey, number>> }
 interface Variant { ability: string; nature: string; evs: Partial<Record<StatKey, number>> }
 
-export const PRESETS: readonly VariantPreset[] = [
-  { nature: 'NATURE_ADAMANT', evs: EV_TEMPLATES.atkSpe! },
-  { nature: 'NATURE_MODEST', evs: EV_TEMPLATES.spaSpe! },
-]
+function evsKey(evs: Partial<Record<StatKey, number>>): string {
+  return Object.entries(evs).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}:${v}`).join(',')
+}
 
 export const CHOICE_ITEMS: ReadonlySet<string> = new Set(['ITEM_CHOICE_BAND', 'ITEM_CHOICE_SPECS', 'ITEM_CHOICE_SCARF'])
 
@@ -478,7 +478,7 @@ function buildBestVariantForSpecies(
   let bestResult: BuiltVariantResult | null = null
 
   for (const variant of variants) {
-    const vKey = `${variant.ability}|${variant.nature}`
+    const vKey = `${variant.ability}|${variant.nature}|${evsKey(variant.evs)}`
     let cached = variantCache.get(vKey)
     if (!cached) {
       const baseline = buildVariantTable(data, fights, speciesId, variant, damagingPool, EMPTY_MODIFIER)
@@ -582,7 +582,7 @@ function buildBestVariantForSpecies(
 }
 
 function setSignature(variant: Variant, moves: readonly string[]): string {
-  return `${variant.ability}|${variant.nature}|${[...moves].sort().join(',')}`
+  return `${variant.ability}|${variant.nature}|${evsKey(variant.evs)}|${[...moves].sort().join(',')}`
 }
 
 function toPlayerMonSpec(
@@ -637,8 +637,8 @@ export function buildUnitSets(
         variants.push({ ability, nature: preset.nature, evs: preset.evs })
       }
     }
-    if (only) variants.splice(0, variants.length, ...variants.filter((v) => v.ability === only.ability && v.nature === only.nature))
-    if (variants.length === 0) throw new Error(`buildUnitSets: no variant matches ${only?.ability} / ${only?.nature}`)
+    if (only) variants.splice(0, variants.length, ...variants.filter((v) => v.ability === only.ability && v.nature === only.nature && (!only.evs || evsKey(v.evs) === evsKey(only.evs))))
+    if (variants.length === 0) throw new Error(`buildUnitSets: no variant matches ${only?.ability} / ${only?.nature}${only?.evs ? ` / ${evsKey(only.evs)}` : ''}`)
 
     const pool = candidateMoves(data, speciesId, minLevelCap, 999, { wide: true })
     const damagingPool = pool.filter((m) => isDamagingMove(data, m))

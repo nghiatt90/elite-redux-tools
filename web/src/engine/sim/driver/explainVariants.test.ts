@@ -8,9 +8,9 @@ import { buildUnitSets } from './setBuilder'
 const data = loadSimData()
 
 describe('pl1217b: per-variant score report', () => {
-  it('Politoed at Steven yields 6 rows: 3 abilities x 2 natures', { timeout: 300_000 }, () => {
+  it('Politoed at Steven yields 12 rows: 3 abilities x 4 presets', { timeout: 300_000 }, () => {
     const rows = explainVariants(data, 'TRAINER_STEVEN', 'SPECIES_POLITOED')
-    expect(rows).toHaveLength(6)
+    expect(rows).toHaveLength(12)
     expect(new Set(rows.map((r) => r.ability))).toEqual(
       new Set(['ABILITY_STORM_DRAIN', 'ABILITY_UNAWARE', 'ABILITY_HYDRATE']),
     )
