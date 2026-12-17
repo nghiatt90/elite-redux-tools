@@ -544,10 +544,14 @@ describe('cycles20i: team layer voluntary switching', () => {
     expect(lossPct).toBeGreaterThan(20)
     expect(eqKoProb).toBeLessThan(0.15)
 
-    // ruleEntryAbility refuses via (a) with defaults (switchInSafety = 20)
+    // ruleEntryAbility refuses via (a) with defaults (switchInSafety = 20);
+    // entryAbilitySkipsPreserve is off so the preserve member Aggron is probed.
     const layer1 = createTeamLayer({
       roles: ['attacker', 'attacker'],
-      genes: { purposeOrder: ['entryAbility', 'preserve', 'sacrifice', 'counter', 'doubleSwitch', 'support', 'ppLoop'] },
+      genes: {
+        purposeOrder: ['entryAbility', 'preserve', 'sacrifice', 'counter', 'doubleSwitch', 'support', 'ppLoop'],
+        entryAbilitySkipsPreserve: false,
+      },
     })
     const trace1: PolicyTraceEntry[] = []
     const choice1 = layer1.policy(s1, 1, trace1)
@@ -559,6 +563,7 @@ describe('cycles20i: team layer voluntary switching', () => {
       roles: ['attacker', 'attacker'],
       genes: {
         purposeOrder: ['entryAbility', 'preserve', 'sacrifice', 'counter', 'doubleSwitch', 'support', 'ppLoop'],
+        entryAbilitySkipsPreserve: false,
         switchInSafety: Math.ceil(lossPct) + 1,
       },
     })
@@ -600,6 +605,7 @@ describe('cycles20i: team layer voluntary switching', () => {
       roles: ['attacker', 'attacker'],
       genes: {
         purposeOrder: ['entryAbility', 'preserve', 'sacrifice', 'counter', 'doubleSwitch', 'support', 'ppLoop'],
+        entryAbilitySkipsPreserve: false,
         otherMoveKoRisk: 1.01,
       },
     })

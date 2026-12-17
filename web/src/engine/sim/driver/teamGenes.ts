@@ -36,4 +36,5 @@ export const DEFAULT_TEAM_GENES: TeamGenes = {
   otherMoveKoRisk: 0.15,
   sacrificePriority: [0, 1, 2, 3, 4, 5],
   sacrificeFallback: true,
+  entryAbilitySkipsPreserve: true,
 }

@@ -56,6 +56,8 @@ export interface TeamGenes {
    * candidate fails its own predicted move (neither survives nor outspeeds it).
    * undefined = true. MODEL CHOICE, not a game fact. */
   sacrificeFallback?: boolean
+  /** When false, entryAbility may switch in the preserve member. undefined = true. */
+  entryAbilitySkipsPreserve?: boolean
 }
 
 // Deterministic probe seeds: the layer is a pure function of the position.

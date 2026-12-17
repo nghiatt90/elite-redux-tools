@@ -9,6 +9,7 @@ function freshTeamGenes(): TeamGenes {
     otherMoveKoRisk: DEFAULT_TEAM_GENES.otherMoveKoRisk,
     sacrificePriority: [...DEFAULT_TEAM_GENES.sacrificePriority],
     sacrificeFallback: DEFAULT_TEAM_GENES.sacrificeFallback,
+    entryAbilitySkipsPreserve: DEFAULT_TEAM_GENES.entryAbilitySkipsPreserve,
   }
 }
 
@@ -96,6 +97,13 @@ export function parseGenesOverride(raw: string | undefined): TeamGenes {
       invalidGenesOverride(`sacrificeFallback ${JSON.stringify(value)} must be a boolean`)
     }
     out.sacrificeFallback = value
+  }
+  if ('entryAbilitySkipsPreserve' in record) {
+    const value = record.entryAbilitySkipsPreserve
+    if (typeof value !== 'boolean') {
+      invalidGenesOverride(`entryAbilitySkipsPreserve ${JSON.stringify(value)} must be a boolean`)
+    }
+    out.entryAbilitySkipsPreserve = value
   }
   return out
 }

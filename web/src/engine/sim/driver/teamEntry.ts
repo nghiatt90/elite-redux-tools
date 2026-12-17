@@ -10,6 +10,7 @@ import {
   bestReserveMove,
   livingBenchSlots,
   pickBestBench,
+  preserveSlotFor,
   type BenchScore,
   type TeamGenes,
 } from './teamBench'
@@ -147,9 +148,11 @@ export function fieldChangeBenefitsTeam(
  *   otherwise ping-pong) and the new field helps the team.
  * - A terrain setter: the same test on `field.statuses & STATUS_FIELD_TERRAIN_ANY`.
  *
- * The immunity / already-up cases are not hand-modelled: `applySwitchInAbilities`
- * runs the real handlers, which are where TryChangeBattleWeather and
- * UseIntimidateClone refuse. */
+ * When `entryAbilitySkipsPreserve` is not false, the preserve member is skipped
+ * because the preserve rule would switch it right back out next turn when
+ * threatened. The immunity / already-up cases are not hand-modelled:
+ * `applySwitchInAbilities` runs the real handlers, which are where
+ * TryChangeBattleWeather and UseIntimidateClone refuse. */
 export function ruleEntryAbility(
   session: BattleSession,
   view: PredictionView,
@@ -162,9 +165,12 @@ export function ruleEntryAbility(
   const activeHasTerrainSetter = holdsAnyAbility(session, 0, TERRAIN_ENTRY_ABILITIES)
   const realTerrain = session.state.field.statuses & STATUS_FIELD_TERRAIN_ANY
   const beforeAtkStage = session.state.battlers[1]?.mon.statStages[STAT_ATK] ?? DEFAULT_STAT_STAGE
+  const preserveSlot =
+    genes.entryAbilitySkipsPreserve === false ? null : preserveSlotFor(session, genes)
 
   const candidates: BenchScore[] = []
   for (const slot of livingBenchSlots(session)) {
+    if (slot === preserveSlot) continue
     const reserve = session.state.sides[0].party[slot]
     if (!reserve) continue
 

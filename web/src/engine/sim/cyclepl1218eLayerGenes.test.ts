@@ -22,6 +22,7 @@ const NON_DEFAULT: Partial<TeamGenes> = {
   otherMoveKoRisk: 0.3,
   sacrificePriority: [5, 4, 3, 2, 1, 0],
   sacrificeFallback: false,
+  entryAbilitySkipsPreserve: false,
 }
 
 describe('cycle pl1218e - createTeamLayer keeps every TeamGenes key', () => {

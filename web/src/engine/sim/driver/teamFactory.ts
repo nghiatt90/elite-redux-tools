@@ -97,6 +97,8 @@ export function createTeamLayer(config: {
       ...(config.genes?.sacrificePriority ?? DEFAULT_TEAM_GENES.sacrificePriority),
     ],
     sacrificeFallback: config.genes?.sacrificeFallback ?? DEFAULT_TEAM_GENES.sacrificeFallback,
+    entryAbilitySkipsPreserve:
+      config.genes?.entryAbilitySkipsPreserve ?? DEFAULT_TEAM_GENES.entryAbilitySkipsPreserve,
   }
   // A purpose order that is not a permutation of TEAM_PURPOSES is a developer
   // error (a GA gene builder bug), so it throws rather than silently dropping a

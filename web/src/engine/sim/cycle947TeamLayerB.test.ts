@@ -194,7 +194,11 @@ describe('cycle 947b - team layer: entry ability', () => {
 
     const layer = createTeamLayer({
       roles: ['attacker', 'attacker'],
-      genes: { purposeFlags: onlyPurpose('entryAbility'), switchInSafety: 50 },
+      genes: {
+        purposeFlags: onlyPurpose('entryAbility'),
+        entryAbilitySkipsPreserve: false,
+        switchInSafety: 50,
+      },
     })
     const trace: PolicyTraceEntry[] = []
     const choice = layer.policy(s, 1, trace)
@@ -232,7 +236,11 @@ describe('cycle 947b - team layer: entry ability', () => {
 
     const layer = createTeamLayer({
       roles: ['attacker', 'attacker'],
-      genes: { purposeFlags: onlyPurpose('entryAbility'), switchInSafety: 50 },
+      genes: {
+        purposeFlags: onlyPurpose('entryAbility'),
+        entryAbilitySkipsPreserve: false,
+        switchInSafety: 50,
+      },
     })
     const trace: PolicyTraceEntry[] = []
     const choice = layer.policy(s, 1, trace)
@@ -253,7 +261,11 @@ describe('cycle 947b - team layer: entry ability', () => {
 
     const layer = createTeamLayer({
       roles: ['attacker', 'attacker'],
-      genes: { purposeFlags: onlyPurpose('entryAbility'), switchInSafety: 50 },
+      genes: {
+        purposeFlags: onlyPurpose('entryAbility'),
+        entryAbilitySkipsPreserve: false,
+        switchInSafety: 50,
+      },
     })
     const trace: PolicyTraceEntry[] = []
     const choice = layer.policy(s, 1, trace)
@@ -294,7 +306,11 @@ describe('cycle 947b - team layer: entry ability', () => {
     expect(boosted).toBeGreaterThan(plain)
     const layer = createTeamLayer({
       roles: ['attacker', 'attacker'],
-      genes: { purposeFlags: onlyPurpose('entryAbility'), switchInSafety: 90 },
+      genes: {
+        purposeFlags: onlyPurpose('entryAbility'),
+        entryAbilitySkipsPreserve: false,
+        switchInSafety: 90,
+      },
     })
     const trace: PolicyTraceEntry[] = []
     const choice = layer.policy(s, 1, trace)
@@ -315,7 +331,11 @@ describe('cycle 947b - team layer: entry ability', () => {
 
     const layer = createTeamLayer({
       roles: ['attacker', 'attacker'],
-      genes: { purposeFlags: onlyPurpose('entryAbility'), switchInSafety: 50 },
+      genes: {
+        purposeFlags: onlyPurpose('entryAbility'),
+        entryAbilitySkipsPreserve: false,
+        switchInSafety: 50,
+      },
     })
     const trace: PolicyTraceEntry[] = []
     const choice = layer.policy(s, 1, trace)

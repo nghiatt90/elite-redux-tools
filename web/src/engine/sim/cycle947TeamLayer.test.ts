@@ -744,6 +744,7 @@ describe('cycle 947 - team layer: the switch mechanism', () => {
     const layerEntry = createTeamLayer({
       roles: ['attacker', 'attacker'],
       genes: {
+        entryAbilitySkipsPreserve: false,
         purposeFlags: {
           preserve: false,
           sacrifice: false,
