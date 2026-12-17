@@ -178,6 +178,9 @@ export function searchFixtureSets(
         [fight.trainer],
         fight.team.map((member) => member.species),
         k,
+        fight.levelCap !== undefined
+          ? { levelCaps: { [fight.trainer]: fight.levelCap } }
+          : undefined,
       )
     } catch (err) {
       report.push({
