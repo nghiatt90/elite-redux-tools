@@ -87,6 +87,8 @@ export function createTeamLayer(config: {
   const chip = config.chip ?? false
   void chip
   const genes: TeamGenes = {
+    ...DEFAULT_TEAM_GENES,
+    ...config.genes,
     purposeOrder: [...(config.genes?.purposeOrder ?? DEFAULT_TEAM_GENES.purposeOrder)],
     purposeFlags: { ...DEFAULT_TEAM_GENES.purposeFlags, ...config.genes?.purposeFlags },
     switchInSafety: config.genes?.switchInSafety ?? DEFAULT_TEAM_GENES.switchInSafety,
@@ -94,6 +96,7 @@ export function createTeamLayer(config: {
     sacrificePriority: [
       ...(config.genes?.sacrificePriority ?? DEFAULT_TEAM_GENES.sacrificePriority),
     ],
+    sacrificeFallback: config.genes?.sacrificeFallback ?? DEFAULT_TEAM_GENES.sacrificeFallback,
   }
   // A purpose order that is not a permutation of TEAM_PURPOSES is a developer
   // error (a GA gene builder bug), so it throws rather than silently dropping a
