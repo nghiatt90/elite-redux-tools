@@ -10,7 +10,8 @@ import {
 import type { BattleState } from '../state'
 import { legalChoices, switchableBenchSlots, type PlayerChoice } from './expectimax'
 import type { PolicyBattleOptions, PolicyTraceEntry } from './policyBattle'
-import { moveIdOf } from './rolePolicy'
+import { ourDamageRange } from './policyInputs'
+import { highestRoll, moveIdOf } from './rolePolicy'
 import type { BattleSession } from './session'
 
 export type PlaybookStat = 'atk' | 'def' | 'spa' | 'spd' | 'spe'
@@ -248,6 +249,19 @@ function formatActionTrace(action: PlaybookAction): string {
   return 'move' in action ? action.move : `SWITCH ${action.switch}`
 }
 
+/** A damaging move that cannot affect the current foe: its type is immune to
+ * the foe, or even its highest roll deals 0. A null range (no foe / move not
+ * modelled by the damage calc) does NOT count as useless, and status moves
+ * are never skipped. */
+function moveIsUselessNow(session: BattleSession, moveId: string): boolean {
+  const move = session.data.dataContext.move(moveId)
+  if (!move) return false
+  if (move.split === 'STATUS') return false
+  const range = ourDamageRange(session, moveId, 0, 1)
+  if (!range) return false
+  return range.isImmune || highestRoll(range) === 0
+}
+
 export function createPlaybookPolicy(
   playbook: Playbook,
   trainer: string,
@@ -281,6 +295,7 @@ export function createPlaybookPolicy(
       if (rule.if && !matchesCondition(session, turn, rule.if, onEntry)) continue
       const choice = findLegalChoice(session, choices, rule.do)
       if (!choice) continue
+      if ('move' in rule.do && moveIsUselessNow(session, rule.do.move)) continue
       trace.push({
         turn,
         choice: `playbook:${i} ${formatActionTrace(rule.do)}`,
@@ -289,7 +304,12 @@ export function createPlaybookPolicy(
       return commit(choice)
     }
 
-    const fallback = choices.find((c) => c.action.action === 'USE_MOVE')
+    const moveChoices = choices.filter((c) => c.action.action === 'USE_MOVE')
+    const fallback =
+      moveChoices.find((c) => {
+        const id = moveIdOf(c)
+        return id === null || !moveIsUselessNow(session, id)
+      }) ?? moveChoices[0]
     if (!fallback) return null
 
     const moveId = moveIdOf(fallback) ?? 'UNKNOWN'

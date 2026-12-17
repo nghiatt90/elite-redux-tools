@@ -320,6 +320,120 @@ describe('createPlaybookPolicy', () => {
     expect(trace).toEqual([{ turn: 1, choice: 'playbook:fallback MOVE_STONE_EDGE', tags: ['playbook'] }])
   })
 
+  it('skips a rule whose damaging move the foe is immune to', () => {
+    const session = makeSession()
+    const our = session.state.battlers[0]!
+    const foe = session.state.battlers[1]!
+    // Ground move first in moveset order; Flying foe is immune to it.
+    our.mon.moves = ['MOVE_EARTHQUAKE', 'MOVE_CRUNCH', 'MOVE_STONE_EDGE', 'MOVE_ICE_PUNCH']
+    foe.mon.types = ['FLYING', 'MYSTERY', 'MYSTERY']
+
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_TYRANITAR: [
+              { do: { move: 'MOVE_EARTHQUAKE' } },
+              { do: { move: 'MOVE_CRUNCH' } },
+            ],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+    const trace: PolicyTraceEntry[] = []
+    const choice = policy(session, 1, trace)
+    expect(moveIdOf(choice!)).toBe('MOVE_CRUNCH')
+    expect(trace).toEqual([{ turn: 1, choice: 'playbook:1 MOVE_CRUNCH', tags: ['playbook'] }])
+  })
+
+  it('treats Levitate as immune too', () => {
+    const session = makeSession()
+    const our = session.state.battlers[0]!
+    const foe = session.state.battlers[1]!
+    our.mon.moves = ['MOVE_EARTHQUAKE', 'MOVE_CRUNCH', 'MOVE_STONE_EDGE', 'MOVE_ICE_PUNCH']
+    foe.mon.abilities = { ability: 'ABILITY_LEVITATE', innates: [null, null, null] }
+
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_TYRANITAR: [
+              { do: { move: 'MOVE_EARTHQUAKE' } },
+              { do: { move: 'MOVE_CRUNCH' } },
+            ],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+    const trace: PolicyTraceEntry[] = []
+    const choice = policy(session, 1, trace)
+    expect(moveIdOf(choice!)).toBe('MOVE_CRUNCH')
+    expect(trace).toEqual([{ turn: 1, choice: 'playbook:1 MOVE_CRUNCH', tags: ['playbook'] }])
+  })
+
+  it('fallback skips a useless first move and picks the first move that can affect the foe', () => {
+    const session = makeSession()
+    const our = session.state.battlers[0]!
+    const foe = session.state.battlers[1]!
+    our.mon.moves = ['MOVE_EARTHQUAKE', 'MOVE_CRUNCH', 'MOVE_STONE_EDGE', 'MOVE_ICE_PUNCH']
+    foe.mon.types = ['FLYING', 'MYSTERY', 'MYSTERY']
+
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_TYRANITAR: [{ do: { move: 'MOVE_EARTHQUAKE' } }],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+    const trace: PolicyTraceEntry[] = []
+    const choice = policy(session, 1, trace)
+    expect(moveIdOf(choice!)).toBe('MOVE_CRUNCH')
+    expect(trace).toEqual([{ turn: 1, choice: 'playbook:fallback MOVE_CRUNCH', tags: ['playbook'] }])
+  })
+
+  it('still picks a STATUS move rule against an immune foe', () => {
+    const session = makeSession()
+    const our = session.state.battlers[0]!
+    const foe = session.state.battlers[1]!
+    our.mon.moves = ['MOVE_EARTHQUAKE', 'MOVE_TOXIC', 'MOVE_CRUNCH', 'MOVE_ICE_PUNCH']
+    foe.mon.types = ['FLYING', 'MYSTERY', 'MYSTERY']
+
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_TYRANITAR: [
+              { do: { move: 'MOVE_EARTHQUAKE' } },
+              { do: { move: 'MOVE_TOXIC' } },
+            ],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+    const trace: PolicyTraceEntry[] = []
+    const choice = policy(session, 1, trace)
+    expect(moveIdOf(choice!)).toBe('MOVE_TOXIC')
+    expect(trace).toEqual([{ turn: 1, choice: 'playbook:1 MOVE_TOXIC', tags: ['playbook'] }])
+  })
+
   it('applies onEntry only on the first turn in, per species and per battle', () => {
     const pb: Playbook = {
       version: 1,
@@ -452,7 +566,7 @@ describe('renderPlaybookMarkdown', () => {
       2. otherwise: switch to Politoed
 
       Replacement order: Politoed > Swampert
-      No rule matches: use the first usable move in moveset order.
+      Skip any rule whose move cannot affect the foe (immune). No rule matches: use the first move in moveset order that can affect the foe.
       "
     `)
   })
@@ -492,7 +606,7 @@ describe('renderPlaybookMarkdown', () => {
     }
     const md = renderPlaybookMarkdown(pb)
     expect(md).toContain(
-      'Replacement order: Jumpluff\nReplacement vs Crobat: Sudowoodo\nNo rule matches:',
+      'Replacement order: Jumpluff\nReplacement vs Crobat: Sudowoodo\nSkip any rule whose move cannot affect the foe (immune). No rule matches:',
     )
   })
 })
