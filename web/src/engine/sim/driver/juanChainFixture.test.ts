@@ -116,8 +116,10 @@ describe('pl1217ac: Juan two-stage tag chain in the fixture path', () => {
     () => {
       const setup = buildFightSetup(data, juanFight())
       // Game 2 seed = gameSeed(0, 2) = 2000; stage k uses seed + k, so stage 1
-      // plays on 2001 and stage 2 on 2002. On this seed Kyogre Primal KOs all 6
-      // opponents in stage 1 with only slot 0 damaged, ending at 212/285 HP.
+      // plays on 2001 and stage 2 on 2002. Cycle pl1217al: doubles AI now scores
+      // every battler before any switch check (battle_main.c:3632-3642), which
+      // shifts the seeded RNG draws; on this seed Kyogre Primal wins stage 1 in
+      // 5 turns ending at [103, 0, 0, 49, 0, 285] and loses stage 2 in 3 turns.
       const seed = gameSeed(0, 2)
       const trainers = comparisonChainTrainers(data, 'TRAINER_JUAN_1')!
       const game = playComparisonChainGame(setup, 'role', seed, trainers)
@@ -129,25 +131,27 @@ describe('pl1217ac: Juan two-stage tag chain in the fixture path', () => {
       expect(first!.stage).toBe(1)
       expect(first!.record.outcome).toBe('WON')
       expect(second!.stage).toBe(2)
-      expect(second!.record.outcome).toBe('WON')
-      expect(game.record.won).toBe(true)
+      expect(second!.record.outcome).toBe('LOST')
+      expect(game.record.won).toBe(false)
 
-      // Stage 1 final party: slot 0 took 73 damage, slot 1 fainted, slots 2-5
-      // stay at full HP. carryParty keeps the live HP and zeroes fainted slots.
-      expect(first!.record.playerPartyHp).toEqual([212, 0, 285, 285, 285, 285])
+      // Stage 1 final party: slots 1, 2 and 4 fainted, slot 0 at 103 HP, slot 3
+      // at 49 HP, slot 5 untouched. carryParty keeps the live HP and zeroes
+      // fainted slots.
+      expect(first!.record.playerPartyHp).toEqual([103, 0, 0, 49, 0, 285])
       expect(first!.startParty.map((mon) => mon.maxHp)).toEqual([285, 285, 285, 285, 285, 285])
       // Exact carried HP entering stage 2 (the assertion the task asks for).
-      expect(second!.startParty[0]!.hp).toBe(212)
-      expect(second!.startParty.map((mon) => mon.hp)).toEqual([212, 0, 285, 285, 285, 285])
+      expect(second!.startParty[0]!.hp).toBe(103)
+      expect(second!.startParty.map((mon) => mon.hp)).toEqual([103, 0, 0, 49, 0, 285])
       // Negative: a fresh-heal party would enter stage 2 at full HP.
       expect(second!.startParty[0]!.hp).not.toBe(first!.startParty[0]!.maxHp)
 
       // The same through `playComparisonGame`: it routes TRAINER_JUAN_1 through
-      // both stages (a single-stage win would end at [212, 0, 285, 285, 285, 285]).
+      // both stages (stage 1 at [103, 0, 0, 49, 0, 285], then stage 2 wipes the
+      // party to [0, 0, 0, 0, 0, 0]).
       const record = playComparisonGame(setup, 'role', seed)
-      expect(record.won).toBe(true)
+      expect(record.won).toBe(false)
       expect(record.turns).toBe(game.record.turns)
-      expect(record.playerPartyHp).toEqual([0, 0, 0, 0, 285, 285])
+      expect(record.playerPartyHp).toEqual([0, 0, 0, 0, 0, 0])
     },
   )
 

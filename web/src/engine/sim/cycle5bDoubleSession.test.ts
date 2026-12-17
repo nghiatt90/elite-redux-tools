@@ -29,7 +29,7 @@ import { loadSimData } from './driver/loadSimData'
 import { buildOpponentParty, buildPlayerParty } from './driver/buildParty'
 import { trainerForBattler } from './driver/battleFormat'
 import { beginTurn, buildMoveAction, createSession, stepTurn } from './driver/session'
-import { chooseAiAction } from './ai/chooseAiAction'
+import { decideAiAction, scoreAiAction } from './ai/chooseAiAction'
 import { runBattle } from './driver/runBattle'
 import { createRandomSource } from './rng'
 import type { RandomSource } from './state'
@@ -178,15 +178,18 @@ describe('createSession starts a double from a BattleFormat (dbl-5b)', () => {
     expect(['USE_MOVE', 'SWITCH']).toContain(battler3.action)
 
     // Reconstruct the AI choice on a twin built the same way and seeded identically:
-    // stepTurn runs HandleBattleEvents, then chooseAiAction(1), then chooseAiAction(3)
-    // (battle_main.c:3629/:3634-3639), so replaying those two calls here reaches the
-    // same decision. The outcome itself does not carry `chosenMoveId` on the normal
-    // USE_MOVE return, so the move is read from gChosenMovePos for that slot.
+    // stepTurn runs HandleBattleEvents, then scores battlers 1 and 3 before
+    // deciding battlers 1 and 3 (battle_main.c:3629/:3634-3639/:3641-3642), so
+    // replaying those four calls here reaches the same decision. The outcome itself
+    // does not carry `chosenMoveId` on the normal USE_MOVE return, so the move is
+    // read from gChosenMovePos for that slot.
     const twin = make()
     normalise(twin)
     beginTurn(twin)
-    chooseAiAction(twin.state, 1, twin.chooseAiDeps)
-    const expected3 = chooseAiAction(twin.state, 3, twin.chooseAiDeps)
+    const score1 = scoreAiAction(twin.state, 1, twin.chooseAiDeps)
+    const score3 = scoreAiAction(twin.state, 3, twin.chooseAiDeps)
+    const decide1 = decideAiAction(twin.state, twin.chooseAiDeps, score1)
+    const expected3 = decideAiAction(twin.state, twin.chooseAiDeps, score3, decide1.action)
     expect(expected3.action.action).toBe(battler3.action)
     if (expected3.action.action === 'USE_MOVE') {
       expect(session.state.battlers[3]!.mon.moves[session.state.chosenMovePositions[3]]).toBe(expected3.action.chosenMove?.id)

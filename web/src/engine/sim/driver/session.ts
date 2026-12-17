@@ -12,6 +12,7 @@ import { executeTurn, drainQueuedExtraAttacks, drainQueuedSwitches, roundStructs
 import { applyBattleStartPass, getSingleUseAbilityCounter, trySetTrickRoom } from '../switchInAbility'
 import { registerBattleEvent, runBattleEvents } from '../battleEvents'
 import { chooseAiAction, type ChooseAiActionDeps } from '../ai/chooseAiAction'
+import { selectDoublesActions } from './doublesSelectionOrder'
 import { createAiOpponentReplacement, createAiPartnerReplacement } from '../ai/aiSwitching'
 import type { AiDamageDeps } from '../ai/aiCalcDamage'
 import { BATTLE_TYPE_DOUBLE, BATTLE_TYPE_INGAME_PARTNER, clearFlag, hasFlag, MULTI_PARTY_SIZE, PARTY_SIZE, ROOM_DURATION_MAX, STATUS2_FLINCHED } from '../constants'
@@ -676,11 +677,10 @@ export interface StepResult {
 /** Chooses the opponent's action with the ported AI (or uses `fixedOpponentAction`, `null` meaning no action), then runs one turn with `playerAction`.
  *
  * `slotActions` supplies battler 2's action (the player's second battler) and may
- * override battler 3's. In a double battler 3 is AI-chosen too unless the caller
- * supplies it, after battler 1's call: HandleTurnActionSelectionState runs action
- * selection for `gActiveBattler` 0..`gBattlersCount-1` (battle_main.c:3629), and
- * STATE_TURN_START_RECORD (:3634-3639) is where the AI scores each battler.
- * Singles never reaches the battler-3 branch, so it stays draw-for-draw unchanged.
+ * override battler 3's. In a double every AI battler is scored first (battle_main.c:
+ * 3632-3639) and then decides its action in battler-id order (:3629, :3641-3642) --
+ * see doublesSelectionOrder.ts. Singles still makes the one chooseAiAction call, so
+ * it stays draw-for-draw unchanged.
  */
 export function stepTurn(
   session: BattleSession,
@@ -704,34 +704,18 @@ export function stepTurn(
   let partnerAction: ChosenAction | null = slotActions?.[2] ?? null
   let secondOpponentAction: ChosenAction | null = slotActions?.[3] ?? null
   if (fixedOpponentAction === undefined) {
-    if (state.battlers[1] && state.battlers[1].mon.hp > 0) {
+    if (state.battlersCount === 4) {
+      // Every AI battler's score step runs before any battler's switch check
+      // (battle_main.c:3632-3639 then :3641-3642); see doublesSelectionOrder.ts.
+      const picked = selectDoublesActions(state, session.chooseAiDeps, session.turnDeps.replacement, playerAction, slotActions)
+      opponentAction = picked.opponentAction
+      partnerAction = picked.partnerAction
+      secondOpponentAction = picked.secondOpponentAction
+      unmodelled.push(...picked.unmodelled)
+    } else if (state.battlers[1] && state.battlers[1].mon.hp > 0) {
+      // Singles: one chooseAiAction call, byte-identical draws to before.
       const aiResult = chooseAiAction(state, 1, session.chooseAiDeps)
       opponentAction = aiResult.action
-      unmodelled.push(...aiResult.unmodelled)
-    }
-    // Battler 2 (in-game partner): when state is INGAME_PARTNER and slotActions?.[2] === undefined,
-    // choose battler 2's action with the AI in battler-id order (between battler 1 and 3, battle_main.c:3629).
-    if (
-      hasFlag(state.battleTypeFlags, BATTLE_TYPE_INGAME_PARTNER) &&
-      state.battlers[2] &&
-      state.battlers[2].mon.hp > 0 &&
-      slotActions?.[2] === undefined
-    ) {
-      // Battler 0 chooses before battler 2 (battle_main.c:3629), so its move is
-      // already in gChosenMoveByBattler[0] (read at battle_util.c:4981): the
-      // partner must not pick a second sleep move this turn (ga9e).
-      const aiResult = chooseAiAction(state, 2, session.chooseAiDeps, playerAction)
-      partnerAction = aiResult.action
-      unmodelled.push(...aiResult.unmodelled)
-    }
-    // Battler 3's action: the C picks actions in battler-id order (:3629), so its AI
-    // call follows battler 1's. `battlersCount === 4` keeps singles byte-identical --
-    // no extra draw happens when the state has only two battlers. Battler 1's action
-    // is passed as the partner's choice so IsSleepClauseDisablingMove
-    // (battle_util.c:4981) can refuse a second sleep move this turn (ga9d).
-    if (state.battlersCount === 4 && state.battlers[3] && state.battlers[3].mon.hp > 0 && slotActions?.[3] === undefined) {
-      const aiResult = chooseAiAction(state, 3, session.chooseAiDeps, opponentAction)
-      secondOpponentAction = aiResult.action
       unmodelled.push(...aiResult.unmodelled)
     }
   }

@@ -102,7 +102,9 @@ describe('cycle 6a2: Juan chain through scoreChain and the solver CLI', () => {
         // changes the AI's per-move scores, so the loss takes one more turn.
         // Cycle ga7e: AI_CalcDamage no longer zeroes absorbing/immunity abilities
         // (battle_ai_util.c:650-765), so the AI plays differently again (6 -> 7).
-        expect(run[0]!.turns).toBe(7)
+        // Cycle pl1217al: doubles AI scores every battler before any switch check
+        // (battle_main.c:3632-3642), shifting the AI's draws (7 -> 10).
+        expect(run[0]!.turns).toBe(10)
         expect(run[0]!.partyHp).toEqual([0, 0, 0, 0])
       }
 
