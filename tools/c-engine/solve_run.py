@@ -3,7 +3,7 @@
     python3 -I tools/c-engine/solve_run.py --species S1,S2,S3,S4,S5,S6 --workdir DIR
         [--dist web/dist-solver] [--chunks 5] [--games 10] [--seed-offset 1000]
         [--procs 5] [--stages fixture,leads,sets,roles,pick,playbook] [--node node]
-        [--include-doubles]
+        [--include-doubles] [--distill-train-games N] [--distill-train-seed-offset K]
 
 Each stage writes into DIR; a stage whose output file already exists is
 skipped. Stages 2-4 split the input fixture's fights across chunks and run the
@@ -339,6 +339,10 @@ def _run_playbook(args, workdir):
         "--seed-offset",
         str(args.seed_offset),
     ]
+    if args.distill_train_games is not None:
+        cmd.extend(["--train-games", str(args.distill_train_games)])
+    if args.distill_train_seed_offset is not None:
+        cmd.extend(["--train-seed-offset", str(args.distill_train_seed_offset)])
     rc = _wait(run(cmd, distill_log))
     if rc != 0:
         _fail_log(distill_log)
@@ -483,6 +487,10 @@ def parse_args(argv=None):
                     help="forward --include-doubles to runFixtureCli")
     ap.add_argument("--rom-wait", type=int, default=0,
                     help="minutes to wait for a ROM rebuild at the C stage")
+    ap.add_argument("--distill-train-games", type=int, default=None,
+                    help="forward --train-games to distillPlaybookCli")
+    ap.add_argument("--distill-train-seed-offset", type=int, default=None,
+                    help="forward --train-seed-offset to distillPlaybookCli")
     args = ap.parse_args(argv)
     if args.chunks < 1:
         ap.error("--chunks must be >= 1")

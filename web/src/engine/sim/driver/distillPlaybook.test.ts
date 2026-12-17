@@ -255,6 +255,27 @@ describe('parseDistillPlaybookArgs', () => {
     })
   })
 
+  it('parses --train-games and --train-seed-offset and rejects zero train games', () => {
+    expect(
+      parseDistillPlaybookArgs([
+        '--fixture', 'fix.json', '--out', 'out.json',
+        '--train-games', '30', '--train-seed-offset', '50000',
+      ]),
+    ).toEqual({
+      fixture: 'fix.json',
+      out: 'out.json',
+      games: 10,
+      seedOffset: 0,
+      trainGames: 30,
+      trainSeedOffset: 50000,
+    })
+    expect(() =>
+      parseDistillPlaybookArgs([
+        '--fixture', 'fix.json', '--out', 'out.json', '--train-games', '0',
+      ]),
+    ).toThrow(/--train-games must be an integer >= 1/)
+  })
+
   it('rejects an unknown flag or missing --out', () => {
     expect(() =>
       parseDistillPlaybookArgs(['--fixture', 'fix.json', '--out', 'out.json', '--bogus', '1']),

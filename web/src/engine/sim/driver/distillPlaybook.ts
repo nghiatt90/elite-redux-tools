@@ -2,9 +2,9 @@
 // tree, then evaluates the tree on the same seeds. Pure and headless: no React,
 // no node:fs.
 
+import { playRoleGames } from './distillRoleGames'
 import { actionsEqual, bestHpSplit, majorityAction } from './distillSplit'
-import { selectedFightIndices, playRoleFixtureGame } from './evalFixture'
-import type { PlayerChoice } from './expectimax'
+import { selectedFightIndices } from './evalFixture'
 import type { SimDataBundle } from './loadSimData'
 import {
   createPlaybookPolicy,
@@ -18,11 +18,8 @@ import {
   buildFightSetup,
   gameSeed,
   playSetupBattle,
-  type ComparisonGameRecord,
   type PolicyComparisonFixture,
 } from './policyComparison'
-import { moveIdOf } from './rolePolicy'
-import type { BattleSession } from './session'
 
 /** One turn's observed decision. `ourHpPct` is the integer percentage
  * `Math.floor(hp * 100 / maxHp)`, compared with the playbook condition's
@@ -174,6 +171,8 @@ export interface DistillFixtureOptions {
   seedOffset?: number
   fights?: number[]
   maxTurns?: number
+  trainGames?: number
+  trainSeedOffset?: number
 }
 
 export interface DistillFightResult {
@@ -198,23 +197,8 @@ export function ruleCountOf(fight: PlaybookFight): number {
   return count
 }
 
-function actionOfChoice(session: BattleSession, choice: PlayerChoice | null): PlaybookAction | null {
-  if (!choice) return null
-  if (choice.action.action === 'USE_MOVE') {
-    const moveId = moveIdOf(choice)
-    return moveId ? { move: moveId } : null
-  }
-  if (choice.action.action === 'SWITCH') {
-    const slot = choice.switchTo
-    if (slot === undefined) return null
-    const species = session.state.sides[0].party[slot]?.speciesId
-    return species ? { switch: species } : null
-  }
-  return null
-}
-
-/** Plays the role-policy games on the fixture's seeds, distils each fight's
- * playbook, then plays the same seeds with that playbook policy and counts
+/** Plays the role-policy games on the training seeds, distils each fight's
+ * playbook, then plays the eval seeds with that playbook policy and counts
  * wins. */
 export function distillFixture(
   data: SimDataBundle,
@@ -223,8 +207,13 @@ export function distillFixture(
 ): DistillFixtureResult {
   const { fixturePath, games } = options
   const seedOffset = options.seedOffset ?? 0
+  const trainGames = options.trainGames ?? games
+  const trainSeedOffset = options.trainSeedOffset ?? seedOffset
+  const sameSeeds = trainGames === games && trainSeedOffset === seedOffset
   const indices = selectedFightIndices(fixture, options.fights)
   const maxTurnsOption = options.maxTurns !== undefined ? { maxTurns: options.maxTurns } : {}
+  const trainSeeds = Array.from({ length: trainGames }, (_, g) => gameSeed(trainSeedOffset, g + 1))
+  const evalSeeds = Array.from({ length: games }, (_, g) => gameSeed(seedOffset, g + 1))
   const results: DistillFightResult[] = []
 
   for (const index of indices) {
@@ -232,45 +221,11 @@ export function distillFixture(
     if (!fight) throw new Error(`distillFixture: fight index ${index} is out of range`)
     const setup = buildFightSetup(data, fight)
 
-    const sampledGames: DistillGame[] = []
-    let roleWins = 0
-    let roleGames = 0
-    for (let game = 1; game <= games; game++) {
-      const seed = gameSeed(seedOffset, game)
-      const samples: DistillSample[] = []
-      const replacements: string[] = []
-      let record: ComparisonGameRecord
-      try {
-        record = playRoleFixtureGame(setup, seed, {
-          ...maxTurnsOption,
-          onDecision: (session, _turn, choice) => {
-            const our = session.state.battlers[0]
-            const foe = session.state.battlers[1]
-            if (!our || !foe || our.mon.hp <= 0) return
-            const ourSpecies = our.mon.speciesId
-            const foeSpecies = foe.mon.speciesId
-            if (!ourSpecies || !foeSpecies) return
-            const action = actionOfChoice(session, choice)
-            if (!action) return
-            const ourHpPct =
-              our.mon.maxHp > 0 ? Math.floor((our.mon.hp * 100) / our.mon.maxHp) : 0
-            samples.push({ ourSpecies, foeSpecies, ourHpPct, action })
-          },
-          onReplacement: (state, battlerId, slot) => {
-            if ((battlerId & 1) !== 0) return
-            const battler = state.battlers[battlerId]
-            if ((battler?.mon.hp ?? 0) > 0) return
-            const species = state.sides[battlerId & 1].party[slot]?.speciesId
-            if (species) replacements.push(species)
-          },
-        })
-      } catch {
-        continue
-      }
-      roleGames++
-      if (record.won) roleWins++
-      sampledGames.push({ won: record.won, samples, replacements })
-    }
+    const training = playRoleGames(setup, trainSeeds, maxTurnsOption)
+    const evaluation = sameSeeds ? training : playRoleGames(setup, evalSeeds, maxTurnsOption)
+    const sampledGames = training.games
+    const roleWins = evaluation.wins
+    const roleGames = evaluation.played
 
     const fightPlaybook = distillFight(
       {
@@ -314,9 +269,13 @@ export function distillFixture(
     })
   }
 
+  const trainSuffix =
+    trainGames !== games || trainSeedOffset !== seedOffset
+      ? ` trainGames=${trainGames} trainSeedOffset=${trainSeedOffset}`
+      : ''
   const playbook = validatePlaybook({
     version: 1,
-    source: `fixture=${fixturePath} games=${games} seedOffset=${seedOffset}`,
+    source: `fixture=${fixturePath} games=${games} seedOffset=${seedOffset}${trainSuffix}`,
     fights: results.map((result) => result.playbook),
   })
   return { playbook, fights: results }

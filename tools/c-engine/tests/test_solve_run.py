@@ -549,6 +549,35 @@ def test_playbook_stage_distills_runs_fights_and_scores(tmp_path, monkeypatch, c
     assert lines.index("passes 2/2") < lines.index("playbook passes 1/2")
 
 
+def test_playbook_stage_forwards_distill_train_seeds(tmp_path, monkeypatch):
+    dist = tmp_path / "dist"
+    _dummy(dist, ["distillPlaybookCli.mjs"])
+
+    def run_stage(work, extra):
+        work.mkdir()
+        _fixture(work / "fixture-picked.json", [_fight(0)], source="picked")
+        runner = FakeRunner()
+        _use_runner(monkeypatch, runner)
+        solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                        "--dist", str(dist), "--games", "4", "--seed-offset", "55",
+                        "--stages", "playbook"] + extra)
+        distill = next(c for c in runner.calls if c["script"] == "distillPlaybookCli.mjs")
+        return distill
+
+    with_flags = run_stage(
+        tmp_path / "with",
+        ["--distill-train-games", "30", "--distill-train-seed-offset", "50000"],
+    )
+    joined = " ".join(with_flags["cmd"])
+    assert "--train-games 30" in joined
+    assert "--train-seed-offset 50000" in joined
+
+    without_flags = run_stage(tmp_path / "without", [])
+    plain = " ".join(without_flags["cmd"])
+    assert "--train-games" not in plain
+    assert "--train-seed-offset" not in plain
+
+
 def test_playbook_stage_skipped_when_score_exists(tmp_path, monkeypatch, capsys):
     work = tmp_path / "work"
     work.mkdir()

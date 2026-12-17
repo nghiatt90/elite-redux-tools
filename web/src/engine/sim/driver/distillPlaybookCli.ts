@@ -2,7 +2,8 @@
 // playbook and measuring the tree's wins on the same seeds.
 //
 //   node distillPlaybookCli.mjs --fixture PATH --out PATH [--md PATH] \
-//     [--games N=10] [--seed-offset K=0] [--fights 0,3,5]
+//     [--games N=10] [--seed-offset K=0] [--fights 0,3,5] \
+//     [--train-games N] [--train-seed-offset K]
 
 import * as fs from 'node:fs'
 import { realpathSync } from 'node:fs'
@@ -14,7 +15,7 @@ import { renderPlaybookMarkdown } from './playbookMarkdown'
 import type { PolicyComparisonFixture } from './policyComparison'
 
 const USAGE =
-  'Usage: distillPlaybookCli --fixture PATH --out PATH [--md PATH] [--games N=10] [--fights 0,3,5] [--seed-offset K=0]'
+  'Usage: distillPlaybookCli --fixture PATH --out PATH [--md PATH] [--games N=10] [--fights 0,3,5] [--seed-offset K=0] [--train-games N] [--train-seed-offset K]'
 
 function parseNumberFlag(raw: string, flag: string): number {
   if (raw.trim() === '') throw new Error(`${USAGE}\nInvalid ${flag}: "${raw}"`)
@@ -44,6 +45,8 @@ export interface DistillPlaybookArgs {
   games: number
   fights?: number[]
   seedOffset: number
+  trainGames?: number
+  trainSeedOffset?: number
 }
 
 export function parseDistillPlaybookArgs(argv: readonly string[]): DistillPlaybookArgs {
@@ -62,7 +65,7 @@ export function parseDistillPlaybookArgs(argv: readonly string[]): DistillPlaybo
     i++
   }
 
-  const allowedFlags = new Set(['fixture', 'out', 'md', 'games', 'fights', 'seed-offset'])
+  const allowedFlags = new Set(['fixture', 'out', 'md', 'games', 'fights', 'seed-offset', 'train-games', 'train-seed-offset'])
   for (const key of flags.keys()) {
     if (!allowedFlags.has(key)) {
       throw new Error(`${USAGE}\nUnknown flag: --${key}`)
@@ -97,6 +100,20 @@ export function parseDistillPlaybookArgs(argv: readonly string[]): DistillPlaybo
     ? parseIndexList(flags.get('fights')!, '--fights')
     : undefined
 
+  const trainGames = flags.has('train-games')
+    ? parseNumberFlag(flags.get('train-games')!, '--train-games')
+    : undefined
+  if (trainGames !== undefined && (!Number.isInteger(trainGames) || trainGames < 1)) {
+    throw new Error(`${USAGE}\n--train-games must be an integer >= 1`)
+  }
+
+  const trainSeedOffset = flags.has('train-seed-offset')
+    ? parseNumberFlag(flags.get('train-seed-offset')!, '--train-seed-offset')
+    : undefined
+  if (trainSeedOffset !== undefined && !Number.isInteger(trainSeedOffset)) {
+    throw new Error(`${USAGE}\n--train-seed-offset must be an integer`)
+  }
+
   return {
     fixture,
     out,
@@ -104,6 +121,8 @@ export function parseDistillPlaybookArgs(argv: readonly string[]): DistillPlaybo
     seedOffset,
     ...(md !== undefined ? { md } : {}),
     ...(fights !== undefined ? { fights } : {}),
+    ...(trainGames !== undefined ? { trainGames } : {}),
+    ...(trainSeedOffset !== undefined ? { trainSeedOffset } : {}),
   }
 }
 
@@ -118,6 +137,8 @@ async function main(): Promise<void> {
     games: args.games,
     seedOffset: args.seedOffset,
     ...(args.fights !== undefined ? { fights: args.fights } : {}),
+    ...(args.trainGames !== undefined ? { trainGames: args.trainGames } : {}),
+    ...(args.trainSeedOffset !== undefined ? { trainSeedOffset: args.trainSeedOffset } : {}),
   })
 
   fs.mkdirSync(dirname(resolve(args.out)), { recursive: true })
