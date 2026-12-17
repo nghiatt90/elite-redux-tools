@@ -13,6 +13,7 @@
 
 import type { BattleFormat } from './battleFormat'
 import { createHeuristicPlayerReplacement } from './expectimax'
+import { partnerControlsSlot2, playerSlot2Action } from './partnerSlot'
 import type { PlayerChoice } from './expectimax'
 import type { SimDataBundle, TrainerData } from './loadSimData'
 import type { BattleSession, StepResult, Tier } from './session'
@@ -108,10 +109,11 @@ export function playPolicyBattle(options: PolicyBattleOptions): PolicyBattleResu
       const joint = doublePolicy(session, turns, trace)
       // Same write as `applyChoice` (expectimax.ts:1201-1204) for battlers 0 and 2.
       for (const id of [0, 2] as const) {
+        if (id === 2 && partnerControlsSlot2(session)) continue // partner AI acts; the joint search still models battler 2 as ours
         const battler = session.state.battlers[id]
         if (battler) battler.monToSwitchIntoId = joint[id]?.switchTo ?? PARTY_SIZE
       }
-      const step = stepTurn(session, joint[0]?.action ?? null, undefined, { 2: joint[2]?.action ?? null })
+      const step = stepTurn(session, joint[0]?.action ?? null, undefined, playerSlot2Action(session, joint[2]?.action ?? null))
       options.onTurn?.(turns, joint[0], step)
     } else {
       const choice = options.policy(session, turns, trace)

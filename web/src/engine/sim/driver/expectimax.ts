@@ -84,6 +84,7 @@ import { partySlotsFor } from '../partySlots'
 import { hasLiveReserve } from '../switchIn'
 import type { BattleFormat } from './battleFormat'
 import { defaultPlayerPolicy } from './runBattle'
+import { partnerControlsSlot2, playerSlot2Action } from './partnerSlot'
 import { aiDamageDepsFor, buildMoveAction, cloneParty, clonePlayerParty, cloneSession, beginTurn, createSession, firstLiveReplacement, stepTurn, type BattleSession } from './session'
 import type { BattleSummary } from './lossAnatomy'
 import type { SimDataBundle } from './loadSimData'
@@ -1732,11 +1733,10 @@ export function playExpectimaxBattle(options: ExpectimaxBattleOptions): Expectim
     beginTurn(session)
     if (session.state.battlersCount === 4) {
       const joint = chooseExpectimaxJointAction(session, expectimax, (options.seed * 31 + turns) >>> 0)
-      const c0 = joint[0]
-      const c2 = joint[2]
+      const c0 = joint[0], c2 = partnerControlsSlot2(session) ? null : joint[2] // partner AI acts; joint search still models battler 2 as ours
       if (c0) applyChoice(session, c0, 0)
       if (c2) applyChoice(session, c2, 2)
-      stepTurn(session, c0?.action ?? null, undefined, { 2: c2?.action ?? null })
+      stepTurn(session, c0?.action ?? null, undefined, playerSlot2Action(session, joint[2]?.action ?? null))
     } else {
       const choice = chooseExpectimaxAction(session, expectimax, (options.seed * 31 + turns) >>> 0)
       if (choice) applyChoice(session, choice)
