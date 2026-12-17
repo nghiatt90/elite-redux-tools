@@ -6,13 +6,19 @@ import {
   distillFight,
   distillFixture,
   formatDistillLines,
+  playDaggerGame,
   type DistillGame,
   type DistillSample,
 } from './distillPlaybook'
 import { parseDistillPlaybookArgs } from './distillPlaybookCli'
 import { loadSimData } from './loadSimData'
-import { validatePlaybook, type PlaybookAction } from './playbook'
-import type { PolicyComparisonFixture } from './policyComparison'
+import { createPlaybookPolicy, validatePlaybook, type PlaybookAction } from './playbook'
+import {
+  buildFightSetup,
+  gameSeed,
+  playSetupBattle,
+  type PolicyComparisonFixture,
+} from './policyComparison'
 
 const FIXTURE_PATH = resolve(
   import.meta.dirname,
@@ -235,6 +241,7 @@ describe('parseDistillPlaybookArgs', () => {
       out: 'out.json',
       games: 10,
       seedOffset: 0,
+      daggerRounds: 0,
     })
     expect(
       parseDistillPlaybookArgs([
@@ -258,6 +265,7 @@ describe('parseDistillPlaybookArgs', () => {
       games: 3,
       fights: [0, 4, 23],
       seedOffset: 1000,
+      daggerRounds: 0,
     })
   })
 
@@ -274,12 +282,32 @@ describe('parseDistillPlaybookArgs', () => {
       seedOffset: 0,
       trainGames: 30,
       trainSeedOffset: 50000,
+      daggerRounds: 0,
     })
     expect(() =>
       parseDistillPlaybookArgs([
         '--fixture', 'fix.json', '--out', 'out.json', '--train-games', '0',
       ]),
     ).toThrow(/--train-games must be an integer >= 1/)
+  })
+
+  it('parses --dagger-rounds and rejects a negative value', () => {
+    expect(
+      parseDistillPlaybookArgs([
+        '--fixture', 'fix.json', '--out', 'out.json', '--dagger-rounds', '2',
+      ]),
+    ).toEqual({
+      fixture: 'fix.json',
+      out: 'out.json',
+      games: 10,
+      seedOffset: 0,
+      daggerRounds: 2,
+    })
+    expect(() =>
+      parseDistillPlaybookArgs([
+        '--fixture', 'fix.json', '--out', 'out.json', '--dagger-rounds', '-1',
+      ]),
+    ).toThrow(/--dagger-rounds must be an integer >= 0/)
   })
 
   it('rejects an unknown flag or missing --out', () => {
@@ -323,6 +351,75 @@ describe('distillFixture', () => {
         /^f0 TRAINER_SIDNEY role \d+\/\d+ playbook \d+\/\d+ rules \d+$/,
       )
       expect(lines[1]).toMatch(/^total role \d+\/\d+ playbook \d+\/\d+ rules \d+$/)
+    },
+  )
+})
+
+describe('distillFixture DAgger rounds', () => {
+  it(
+    'daggerRounds 0 leaves the playbook deep-equal to the default output',
+    { timeout: 300_000 },
+    () => {
+      const base = distillFixture(data, fixture, {
+        fixturePath: FIXTURE_PATH,
+        games: 1,
+        fights: [0],
+      })
+      const explicit = distillFixture(data, fixture, {
+        fixturePath: FIXTURE_PATH,
+        games: 1,
+        fights: [0],
+        daggerRounds: 0,
+      })
+      expect(explicit.playbook).toEqual(base.playbook)
+      expect(explicit.fights).toEqual(base.fights)
+      expect(explicit.fights[0]!.daggerSamples).toBeUndefined()
+      expect(formatDistillLines(explicit)[0]).not.toContain('dagger')
+    },
+  )
+
+  it(
+    'adds role-labelled samples and leaves a valid playbook with daggerRounds 1',
+    { timeout: 300_000 },
+    () => {
+      const result = distillFixture(data, fixture, {
+        fixturePath: FIXTURE_PATH,
+        games: 1,
+        fights: [0],
+        daggerRounds: 1,
+      })
+      const playbook = validatePlaybook(result.playbook)
+      expect(playbook.version).toBe(1)
+      const fightResult = result.fights[0]!
+      expect(fightResult.daggerSamples).toBeGreaterThan(0)
+      const lines = formatDistillLines(result)
+      expect(lines[0]).toMatch(/ dagger \d+$/)
+      expect(lines[0]).toContain(` dagger ${fightResult.daggerSamples}`)
+      expect(lines[1]).not.toContain('dagger')
+    },
+  )
+
+  it(
+    'labels tree decisions on clones without changing the tree game',
+    { timeout: 300_000 },
+    () => {
+      const fight = fixture.fights[0]!
+      const setup = buildFightSetup(data, fight)
+      const treePlaybook = distillFight(
+        { trainer: fight.trainer, team: fight.team.map((member) => member.species) },
+        [],
+      )
+      const seed = gameSeed(0, 1)
+      const { policy, replacement } = createPlaybookPolicy(
+        { version: 1, fights: [treePlaybook] },
+        fight.trainer,
+      )
+      const plain = playSetupBattle(setup, seed, { policy, playerReplacement: replacement })
+      const labelled = playDaggerGame(setup, seed, treePlaybook)
+      expect(labelled.outcome).toBe(plain.outcome)
+      expect(labelled.turns).toBe(plain.turns)
+      expect(labelled.game.samples.length).toBeGreaterThan(0)
+      expect(labelled.game.won).toBe(true)
     },
   )
 })

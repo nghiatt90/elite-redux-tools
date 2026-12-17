@@ -3,7 +3,7 @@
 //
 //   node distillPlaybookCli.mjs --fixture PATH --out PATH [--md PATH] \
 //     [--games N=10] [--seed-offset K=0] [--fights 0,3,5] \
-//     [--train-games N] [--train-seed-offset K]
+//     [--train-games N] [--train-seed-offset K] [--dagger-rounds N=0]
 
 import * as fs from 'node:fs'
 import { realpathSync } from 'node:fs'
@@ -15,7 +15,7 @@ import { renderPlaybookMarkdown } from './playbookMarkdown'
 import type { PolicyComparisonFixture } from './policyComparison'
 
 const USAGE =
-  'Usage: distillPlaybookCli --fixture PATH --out PATH [--md PATH] [--games N=10] [--fights 0,3,5] [--seed-offset K=0] [--train-games N] [--train-seed-offset K]'
+  'Usage: distillPlaybookCli --fixture PATH --out PATH [--md PATH] [--games N=10] [--fights 0,3,5] [--seed-offset K=0] [--train-games N] [--train-seed-offset K] [--dagger-rounds N=0]'
 
 function parseNumberFlag(raw: string, flag: string): number {
   if (raw.trim() === '') throw new Error(`${USAGE}\nInvalid ${flag}: "${raw}"`)
@@ -47,6 +47,7 @@ export interface DistillPlaybookArgs {
   seedOffset: number
   trainGames?: number
   trainSeedOffset?: number
+  daggerRounds: number
 }
 
 export function parseDistillPlaybookArgs(argv: readonly string[]): DistillPlaybookArgs {
@@ -65,7 +66,7 @@ export function parseDistillPlaybookArgs(argv: readonly string[]): DistillPlaybo
     i++
   }
 
-  const allowedFlags = new Set(['fixture', 'out', 'md', 'games', 'fights', 'seed-offset', 'train-games', 'train-seed-offset'])
+  const allowedFlags = new Set(['fixture', 'out', 'md', 'games', 'fights', 'seed-offset', 'train-games', 'train-seed-offset', 'dagger-rounds'])
   for (const key of flags.keys()) {
     if (!allowedFlags.has(key)) {
       throw new Error(`${USAGE}\nUnknown flag: --${key}`)
@@ -114,11 +115,19 @@ export function parseDistillPlaybookArgs(argv: readonly string[]): DistillPlaybo
     throw new Error(`${USAGE}\n--train-seed-offset must be an integer`)
   }
 
+  const daggerRounds = flags.has('dagger-rounds')
+    ? parseNumberFlag(flags.get('dagger-rounds')!, '--dagger-rounds')
+    : 0
+  if (!Number.isInteger(daggerRounds) || daggerRounds < 0) {
+    throw new Error(`${USAGE}\n--dagger-rounds must be an integer >= 0`)
+  }
+
   return {
     fixture,
     out,
     games,
     seedOffset,
+    daggerRounds,
     ...(md !== undefined ? { md } : {}),
     ...(fights !== undefined ? { fights } : {}),
     ...(trainGames !== undefined ? { trainGames } : {}),
@@ -136,6 +145,7 @@ async function main(): Promise<void> {
     fixturePath: args.fixture,
     games: args.games,
     seedOffset: args.seedOffset,
+    daggerRounds: args.daggerRounds,
     ...(args.fights !== undefined ? { fights: args.fights } : {}),
     ...(args.trainGames !== undefined ? { trainGames: args.trainGames } : {}),
     ...(args.trainSeedOffset !== undefined ? { trainSeedOffset: args.trainSeedOffset } : {}),

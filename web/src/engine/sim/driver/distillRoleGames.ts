@@ -19,7 +19,10 @@ export interface RoleGamesOptions {
   maxTurns?: number
 }
 
-function actionOfChoice(session: BattleSession, choice: PlayerChoice | null): PlaybookAction | null {
+export function actionOfChoice(
+  session: BattleSession,
+  choice: PlayerChoice | null,
+): PlaybookAction | null {
   if (!choice) return null
   if (choice.action.action === 'USE_MOVE') {
     const moveId = moveIdOf(choice)

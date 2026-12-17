@@ -813,6 +813,24 @@ export function playSetupBattle(
   })
 }
 
+/** Builds the role policy and faint replacement for one game exactly as
+ * `playComparisonGame(setup, 'role', ...)` does (same defaults for roles,
+ * role params and genes). Clean callers that only need the decision function
+ * read `.policy`. */
+export function createRoleGamePolicy(
+  setup: PolicyFightSetup,
+  options: Pick<ComparisonGameOptions, 'roles' | 'roleParams' | 'genes'> = {},
+): {
+  policy: PolicyFn
+  replacement: (state: BattleState, battlerId: number) => number
+} {
+  return createTeamLayer({
+    roles: options.roles ?? setup.roles,
+    roleParams: options.roleParams ?? setup.roleParams,
+    genes: options.genes ?? DEFAULT_TEAM_GENES,
+  })
+}
+
 function playSingleComparisonGame(
   setup: PolicyFightSetup,
   policyKind: PolicyKind,
@@ -847,11 +865,7 @@ function playSingleComparisonGame(
     : undefined
   let result: PolicyBattleResult
   if (policyKind === 'role') {
-    const layer = createTeamLayer({
-      roles: options.roles ?? setup.roles,
-      roleParams: options.roleParams ?? setup.roleParams,
-      genes: options.genes ?? DEFAULT_TEAM_GENES,
-    })
+    const layer = createRoleGamePolicy(setup, options)
     const livePolicy = captureMaxHp(observer.wrap(withDecision(layer.policy)))
     const onReplacement = options.onReplacement
     // The replacement callback is also handed to clone probes by session

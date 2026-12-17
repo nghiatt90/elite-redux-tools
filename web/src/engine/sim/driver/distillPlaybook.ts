@@ -4,7 +4,7 @@
 
 import { entrySplit } from './distillEntrySplit'
 import { replaceVsOf } from './distillReplaceVs'
-import { playRoleGames } from './distillRoleGames'
+import { actionOfChoice, playRoleGames } from './distillRoleGames'
 import { actionsEqual, bestHpSplit, majorityAction } from './distillSplit'
 import { selectedFightIndices } from './evalFixture'
 import type { SimDataBundle } from './loadSimData'
@@ -18,10 +18,15 @@ import {
 } from './playbook'
 import {
   buildFightSetup,
+  createRoleGamePolicy,
   gameSeed,
   playSetupBattle,
   type PolicyComparisonFixture,
+  type PolicyFightSetup,
+  type PolicyFn,
 } from './policyComparison'
+import { cloneSession } from './session'
+import type { BattleState } from '../state'
 
 /** One turn's observed decision. `ourHpPct` is the integer percentage
  * `Math.floor(hp * 100 / maxHp)`, compared with the playbook condition's
@@ -184,6 +189,7 @@ export interface DistillFixtureOptions {
   maxTurns?: number
   trainGames?: number
   trainSeedOffset?: number
+  daggerRounds?: number
 }
 
 export interface DistillFightResult {
@@ -195,6 +201,8 @@ export interface DistillFightResult {
   roleGames: number
   playbookWins: number
   playbookGames: number
+  /** Labelled samples added by DAgger rounds; present only when daggerRounds > 0. */
+  daggerSamples?: number
 }
 
 export interface DistillFixtureResult {
@@ -206,6 +214,81 @@ export function ruleCountOf(fight: PlaybookFight): number {
   let count = 0
   for (const rules of Object.values(fight.rules)) count += rules.length
   return count
+}
+
+/** Plays one game with the current tree and labels every tree decision with
+ * the role policy, evaluated on a clone of that decision's session so the tree
+ * game itself is untouched. The game is marked won because its labels come
+ * from the expert, not from the tree's play. */
+export function playDaggerGame(
+  setup: PolicyFightSetup,
+  seed: number,
+  fightPlaybook: PlaybookFight,
+  maxTurnsOption: { maxTurns?: number } = {},
+): { game: DistillGame; outcome: string; turns: number } {
+  const singleFightPlaybook: Playbook = { version: 1, fights: [fightPlaybook] }
+  const { policy: treePolicy, replacement: treeReplacement } = createPlaybookPolicy(
+    singleFightPlaybook,
+    fightPlaybook.trainer,
+  )
+  const role = createRoleGamePolicy(setup)
+  const samples: DistillSample[] = []
+  const replacements: { species: string; foe: string | null }[] = []
+  let lastSpecies: string | null = null
+  let lastTurn = -Infinity
+  const policy: PolicyFn = (session, turn, trace) => {
+    const our = session.state.battlers[0]
+    const foe = session.state.battlers[1]
+    const ourSpecies = our?.mon.speciesId ?? null
+    const foeSpecies = foe?.mon.speciesId ?? null
+    if (our && foe && our.mon.hp > 0 && ourSpecies && foeSpecies) {
+      const choice = role.policy(cloneSession(session, seed), turn, [])
+      const action = actionOfChoice(session, choice)
+      if (action) {
+        const ourHpPct = our.mon.maxHp > 0 ? Math.floor((our.mon.hp * 100) / our.mon.maxHp) : 0
+        const onEntry = lastSpecies === null || turn <= lastTurn || ourSpecies !== lastSpecies
+        samples.push({ ourSpecies, foeSpecies, ourHpPct, action, onEntry })
+        lastSpecies = ourSpecies
+        lastTurn = turn
+      }
+    }
+    return treePolicy(session, turn, trace)
+  }
+  const playerReplacement = (state: BattleState, battlerId: number): number => {
+    if ((battlerId & 1) === 0 && (state.battlers[battlerId]?.mon.hp ?? 0) <= 0) {
+      const slot = role.replacement(state, battlerId)
+      const species = state.sides[0].party[slot]?.speciesId
+      if (species) {
+        const foeBattler = state.battlers[1]
+        const foe = foeBattler && foeBattler.mon.hp > 0 ? foeBattler.mon.speciesId : null
+        replacements.push({ species, foe })
+      }
+    }
+    return treeReplacement(state, battlerId)
+  }
+  const result = playSetupBattle(setup, seed, { policy, playerReplacement, ...maxTurnsOption })
+  return { game: { won: true, samples, replacements }, outcome: result.outcome, turns: result.turns }
+}
+
+/** Plays one labelled tree game per seed; a game that throws is skipped. */
+function playDaggerGames(
+  setup: PolicyFightSetup,
+  seeds: readonly number[],
+  fightPlaybook: PlaybookFight,
+  maxTurnsOption: { maxTurns?: number },
+): { games: DistillGame[]; samples: number } {
+  const games: DistillGame[] = []
+  let samples = 0
+  for (const seed of seeds) {
+    try {
+      const result = playDaggerGame(setup, seed, fightPlaybook, maxTurnsOption)
+      games.push(result.game)
+      samples += result.game.samples.length
+    } catch {
+      continue
+    }
+  }
+  return { games, samples }
 }
 
 /** Plays the role-policy games on the training seeds, distils each fight's
@@ -223,6 +306,7 @@ export function distillFixture(
   const sameSeeds = trainGames === games && trainSeedOffset === seedOffset
   const indices = selectedFightIndices(fixture, options.fights)
   const maxTurnsOption = options.maxTurns !== undefined ? { maxTurns: options.maxTurns } : {}
+  const daggerRounds = options.daggerRounds ?? 0
   const trainSeeds = Array.from({ length: trainGames }, (_, g) => gameSeed(trainSeedOffset, g + 1))
   const evalSeeds = Array.from({ length: games }, (_, g) => gameSeed(seedOffset, g + 1))
   const results: DistillFightResult[] = []
@@ -234,17 +318,22 @@ export function distillFixture(
 
     const training = playRoleGames(setup, trainSeeds, maxTurnsOption)
     const evaluation = sameSeeds ? training : playRoleGames(setup, evalSeeds, maxTurnsOption)
-    const sampledGames = training.games
+    const sampledGames = [...training.games]
     const roleWins = evaluation.wins
     const roleGames = evaluation.played
 
-    const fightPlaybook = distillFight(
-      {
-        trainer: fight.trainer,
-        team: fight.team.map((member) => member.species),
-      },
-      sampledGames,
-    )
+    const spec: DistillFightSpec = {
+      trainer: fight.trainer,
+      team: fight.team.map((member) => member.species),
+    }
+    let fightPlaybook = distillFight(spec, sampledGames)
+    let daggerSamples = 0
+    for (let round = 0; round < daggerRounds; round++) {
+      const labelled = playDaggerGames(setup, trainSeeds, fightPlaybook, maxTurnsOption)
+      sampledGames.push(...labelled.games)
+      daggerSamples += labelled.samples
+      fightPlaybook = distillFight(spec, sampledGames)
+    }
 
     // Evaluate on a single-fight playbook: fixture trainers can repeat (Glacia
     // has an attack and a stall fight) and createPlaybookPolicy looks a fight
@@ -277,6 +366,7 @@ export function distillFixture(
       roleGames,
       playbookWins,
       playbookGames,
+      ...(daggerRounds > 0 ? { daggerSamples } : {}),
     })
   }
 
@@ -293,7 +383,8 @@ export function distillFixture(
 }
 
 export function formatFightResultLine(result: DistillFightResult): string {
-  return `f${result.fight} ${result.trainer} role ${result.roleWins}/${result.roleGames} playbook ${result.playbookWins}/${result.playbookGames} rules ${result.ruleCount}`
+  const dagger = result.daggerSamples !== undefined ? ` dagger ${result.daggerSamples}` : ''
+  return `f${result.fight} ${result.trainer} role ${result.roleWins}/${result.roleGames} playbook ${result.playbookWins}/${result.playbookGames} rules ${result.ruleCount}${dagger}`
 }
 
 export function formatTotalLine(results: readonly DistillFightResult[]): string {
