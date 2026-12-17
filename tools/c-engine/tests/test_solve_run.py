@@ -409,7 +409,7 @@ def test_summary_uses_picked_score_and_pass_thresholds(tmp_path, monkeypatch, ca
     runner = FakeRunner()
     _use_runner(monkeypatch, runner)
     solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
-                    "--dist", str(tmp_path / "dist"), "--stages", "pick"])
+                    "--dist", str(tmp_path / "dist"), "--no-pin-dist", "--stages", "pick"])
 
     assert runner.calls == []
     out = capsys.readouterr().out
@@ -444,7 +444,8 @@ def test_missing_cli_exits_1_with_build_message(tmp_path, monkeypatch, capsys):
                         "--dist", str(dist)])
     assert ei.value.code == 1
     err = capsys.readouterr().err
-    expected = "missing %s: run npm --prefix web run solver:build" % (dist / "runFixtureCli.mjs")
+    expected = "missing %s: run npm --prefix web run solver:build" % (
+        work / "dist-solver" / "runFixtureCli.mjs")
     assert expected in err
     assert runner.calls == []
 
@@ -456,7 +457,7 @@ def test_missing_cli_exits_1_with_build_message(tmp_path, monkeypatch, capsys):
     assert ei.value.code == 1
     err = capsys.readouterr().err
     expected = "missing %s: run npm --prefix web run solver:build" % (
-        dist / "searchFixtureLeadsCli.mjs")
+        work / "dist-solver" / "searchFixtureLeadsCli.mjs")
     assert expected in err
     assert runner.calls == []
 
@@ -497,8 +498,9 @@ def test_playbook_stage_distills_runs_fights_and_scores(tmp_path, monkeypatch, c
     ]
 
     distill = runner.calls[0]
+    pinned = work / "dist-solver"
     assert distill["cmd"] == [
-        "node", str(dist / "distillPlaybookCli.mjs"),
+        "node", str(pinned / "distillPlaybookCli.mjs"),
         "--fixture", str(work / "fixture-picked.json"),
         "--out", str(work / "playbook.json"),
         "--md", str(work / "playbook.md"),
@@ -517,6 +519,7 @@ def test_playbook_stage_distills_runs_fights_and_scores(tmp_path, monkeypatch, c
             "CBRIDGE_FIXTURE": os.path.abspath(work / "fixture-picked.json"),
             "CBRIDGE_PLAYBOOK": os.path.abspath(work / "playbook.json"),
             "CBRIDGE_OUT": os.path.abspath(work / "c-playbook"),
+            "CBRIDGE_DIST": os.path.abspath(pinned),
         }
 
     score_call = runner.calls[3]

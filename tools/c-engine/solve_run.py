@@ -22,6 +22,7 @@ import argparse
 import copy
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -297,9 +298,24 @@ def _run_pick(args, workdir):
         "--procs",
         str(args.procs),
     ]
-    rc = _wait(run(cmd, log_path))
+    rc = _wait(run(cmd, log_path, env={"CBRIDGE_DIST": os.path.abspath(args.dist)}))
     if rc != 0:
         _fail_log(log_path)
+
+
+def pin_dist(dist, workdir):
+    """Copy `dist` to <workdir>/dist-solver once and return its absolute path.
+
+    A resumed run keeps the existing copy so every stage of a run sees the same
+    bundle even if the source dist is rebuilt mid-run.
+    """
+    target = os.path.abspath(os.path.join(workdir, "dist-solver"))
+    if os.path.exists(target):
+        print("pinned dist: %s (reused)" % target)
+        return target
+    shutil.copytree(dist, target, dirs_exist_ok=True)
+    print("pinned dist: %s" % target)
+    return target
 
 
 def _run_playbook(args, workdir):
@@ -334,6 +350,7 @@ def _run_playbook(args, workdir):
         "CBRIDGE_FIXTURE": os.path.abspath(fixture_path),
         "CBRIDGE_PLAYBOOK": os.path.abspath(playbook_path),
         "CBRIDGE_OUT": os.path.abspath(c_dir),
+        "CBRIDGE_DIST": os.path.abspath(args.dist),
     }
     for i in range(len(fixture.get("fights", []))):
         log_path = os.path.join(c_dir, "f%d.log" % i)
@@ -452,6 +469,8 @@ def parse_args(argv=None):
     ap.add_argument("--species", required=True, help="comma-separated 6 species")
     ap.add_argument("--workdir", required=True)
     ap.add_argument("--dist", default="web/dist-solver")
+    ap.add_argument("--pin-dist", action=argparse.BooleanOptionalAction, default=True,
+                    help="copy --dist to <workdir>/dist-solver and point C stages at it")
     ap.add_argument("--chunks", type=int, default=5)
     ap.add_argument("--games", type=int, default=10)
     ap.add_argument("--seed-offset", type=int, default=1000)
@@ -474,6 +493,8 @@ def main(argv=None):
     args = parse_args(argv)
     workdir = args.workdir
     os.makedirs(workdir, exist_ok=True)
+    if args.pin_dist:
+        args.dist = pin_dist(args.dist, workdir)
     stages = parse_stages(args.stages)
     rom_checked = False
 

@@ -57,7 +57,9 @@ class Bridge:
     """The Node bridge server: one JSON request per line, one JSON response per line."""
 
     def __init__(self):
-        self.p = subprocess.Popen(["node", REPO + "/web/dist-solver/cEngineBridgeServer.mjs"], cwd=REPO, stdin=subprocess.PIPE,
+        server = os.path.join(os.environ.get("CBRIDGE_DIST") or os.path.join(REPO, "web/dist-solver"),
+                              "cEngineBridgeServer.mjs")
+        self.p = subprocess.Popen(["node", server], cwd=REPO, stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, text=True, bufsize=1)
 
     def ask(self, o):
