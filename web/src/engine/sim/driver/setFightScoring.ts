@@ -21,12 +21,7 @@ import type { SimDataBundle, TrainerData } from './loadSimData'
 import { stateWithReserve } from './rolePolicy'
 import { aiDamageDepsFor, createSession, groundingFor, turnOrderFor, type BattleSession } from './session'
 
-export interface MoveFoeMatchup {
-  minPct: number
-  maxPct: number
-  /** The move's priority (absent = 0). */
-  priority?: number
-}
+export interface MoveFoeMatchup { minPct: number; maxPct: number; priority?: number }
 export interface FoeMatchupEntry {
   outspeeds: boolean
   moves: Record<string, MoveFoeMatchup>
@@ -34,9 +29,8 @@ export interface FoeMatchupEntry {
    * (ignoring Focus Sash / Sturdy at full HP). Optional so hand-built entries
    * without the measurement score exactly as before. */
   foeOhkosUs?: boolean
-  /** True when the foe survives one hit from full HP: it holds ITEM_FOCUS_SASH,
-   * or has ABILITY_STURDY. Optional so hand-built entries score exactly as
-   * before. */
+  /** True when the foe survives one hit from full HP (ITEM_FOCUS_SASH or
+   * ABILITY_STURDY). Optional so hand-built entries score as before. */
   foeHangsOn?: boolean
 }
 
@@ -329,11 +323,8 @@ export function scoreFoeWithState(
   const foeBattler = state.battlers[1]
   const ourBattler = state.battlers[0]
   let foeOhkosUs = false
-  let foeHangsOn = false
-  if (foeBattler) {
-    foeHangsOn = foeBattler.mon.itemId === 'ITEM_FOCUS_SASH' ||
-      battlerHasSimAbility(state, foeBattler, 'ABILITY_STURDY', false, 0, false, deps.dataContext)
-  }
+  const foeHangsOn = foeBattler != null && (foeBattler.mon.itemId === 'ITEM_FOCUS_SASH' ||
+    battlerHasSimAbility(state, foeBattler, 'ABILITY_STURDY', false, 0, false, deps.dataContext))
   if (foeBattler && ourBattler) {
     let bestSingleMin = 0
     let bestMultiMin = 0
