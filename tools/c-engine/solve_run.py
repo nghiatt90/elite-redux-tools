@@ -3,6 +3,7 @@
     python3 -I tools/c-engine/solve_run.py --species S1,S2,S3,S4,S5,S6 --workdir DIR
         [--dist web/dist-solver] [--chunks 5] [--games 10] [--seed-offset 1000]
         [--procs 5] [--stages fixture,leads,sets,roles,pick,playbook] [--node node]
+        [--include-doubles]
 
 Each stage writes into DIR; a stage whose output file already exists is
 skipped. Stages 2-4 split the input fixture's fights across chunks and run the
@@ -167,6 +168,8 @@ def _run_fixture(args, workdir):
     cmd = [args.node, cli, "--species", args.species, "--out", out_path]
     if args.include_deferred:
         cmd.append("--include-deferred")
+    if args.include_doubles:
+        cmd.append("--include-doubles")
     rc = _wait(run(cmd, log_path))
     if rc != 0:
         _fail_log(log_path)
@@ -421,6 +424,8 @@ def parse_args(argv=None):
     ap.add_argument("--node", default="node")
     ap.add_argument("--include-deferred", action="store_true",
                     help="forward --include-deferred to runFixtureCli")
+    ap.add_argument("--include-doubles", action="store_true",
+                    help="forward --include-doubles to runFixtureCli")
     args = ap.parse_args(argv)
     if args.chunks < 1:
         ap.error("--chunks must be >= 1")

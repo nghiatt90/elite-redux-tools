@@ -528,3 +528,41 @@ def test_fixture_stage_omits_include_deferred_by_default(tmp_path, monkeypatch):
     fixture_calls = [c for c in runner.calls if c["script"] == "runFixtureCli.mjs"]
     assert len(fixture_calls) == 1
     assert "--include-deferred" not in fixture_calls[0]["cmd"]
+
+
+
+def test_fixture_stage_forwards_include_doubles(tmp_path, monkeypatch):
+    dist = tmp_path / "dist"
+    _dummy(dist, ["runFixtureCli.mjs"])
+    work = tmp_path / "work"
+    work.mkdir()
+    runner = FakeRunner()
+    _use_runner(monkeypatch, runner)
+    solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                    "--dist", str(dist), "--stages", "fixture",
+                    "--include-doubles"])
+
+    fixture_calls = [c for c in runner.calls if c["script"] == "runFixtureCli.mjs"]
+    assert len(fixture_calls) == 1
+    assert "--include-doubles" in fixture_calls[0]["cmd"]
+
+
+def test_fixture_stage_omits_include_doubles_by_default(tmp_path, monkeypatch):
+    dist = tmp_path / "dist"
+    _dummy(dist, ["runFixtureCli.mjs"])
+    work = tmp_path / "work"
+    work.mkdir()
+    runner = FakeRunner()
+    _use_runner(monkeypatch, runner)
+    solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                    "--dist", str(dist), "--stages", "fixture"])
+
+    fixture_calls = [c for c in runner.calls if c["script"] == "runFixtureCli.mjs"]
+    assert len(fixture_calls) == 1
+    assert "--include-doubles" not in fixture_calls[0]["cmd"]
+
+
+def test_needs_new_rom_for_include_doubles():
+    import argparse
+    ns = argparse.Namespace(include_doubles=True, include_deferred=False)
+    assert solve_run._needs_new_rom(ns) is True
