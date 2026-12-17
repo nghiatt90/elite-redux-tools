@@ -22,6 +22,8 @@ export interface RunFixtureOptions {
    * `'tag'` and `'multi_2_vs_2'`) as well as singles, marking doubles and tag
    * fights `format: 'double'` and partner multi fights `format: 'multi'`. Default false. */
   includeDoubles?: boolean
+  /** Test seam; default buildUnitSets. */
+  setBuilder?: typeof buildUnitSets
 }
 
 export interface RunFixtureSkip {
@@ -105,7 +107,7 @@ export function buildRunFixture(
 
     let built: ReturnType<typeof buildUnitSets>
     try {
-      built = buildUnitSets(
+      built = (options?.setBuilder ?? buildUnitSets)(
         data,
         [row.fightId],
         row.species,

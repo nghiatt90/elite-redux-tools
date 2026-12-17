@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { loadSimData } from './loadSimData'
 import { buildRunFixture } from './runFixture'
+import { stubUnitSets } from './stubUnitSets'
 
 const data = loadSimData()
 
@@ -19,6 +20,7 @@ describe('buildRunFixture', () => {
     const doubleResult = buildRunFixture(data, BASE_TEAM, {
       fightIds: ['TRAINER_TATE_AND_LIZA_1'],
       includeDoubles: true,
+      setBuilder: stubUnitSets,
     })
     expect(doubleResult.skipped).toEqual([])
     expect(doubleResult.fightIds).toEqual(['TRAINER_TATE_AND_LIZA_1'])

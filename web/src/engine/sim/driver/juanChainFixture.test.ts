@@ -17,6 +17,7 @@ import {
   type PolicyComparisonMember,
 } from './policyComparison'
 import { buildRunFixture } from './runFixture'
+import { stubUnitSets } from './stubUnitSets'
 
 const data = loadSimData()
 
@@ -78,7 +79,10 @@ describe('pl1217ac: Juan two-stage tag chain in the fixture path', () => {
     'emits TRAINER_JUAN_1 with includeDoubles and keeps it skipped without',
     { timeout: 600_000 },
     () => {
-      const skipped = buildRunFixture(data, BASE_TEAM, { fightIds: ['TRAINER_JUAN_1'] })
+      const skipped = buildRunFixture(data, BASE_TEAM, {
+        fightIds: ['TRAINER_JUAN_1'],
+        setBuilder: stubUnitSets,
+      })
       expect(skipped.fixture.fights).toEqual([])
       expect(skipped.fightIds).toEqual([])
       expect(skipped.skipped).toEqual([{ fightId: 'TRAINER_JUAN_1', reason: 'format tag' }])
@@ -86,6 +90,7 @@ describe('pl1217ac: Juan two-stage tag chain in the fixture path', () => {
       const built = buildRunFixture(data, BASE_TEAM, {
         fightIds: ['TRAINER_JUAN_1'],
         includeDoubles: true,
+        setBuilder: stubUnitSets,
       })
       expect(built.skipped).toEqual([])
       expect(built.fightIds).toEqual(['TRAINER_JUAN_1'])

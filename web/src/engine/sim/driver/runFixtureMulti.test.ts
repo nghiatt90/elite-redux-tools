@@ -4,6 +4,7 @@ import { loadSimData } from './loadSimData'
 import { buildFightSetup, gameSeed, playComparisonGame } from './policyComparison'
 import { deriveRunTeams } from './runTeam'
 import { buildRunFixture, type RunFixtureResult } from './runFixture'
+import { stubUnitSets } from './stubUnitSets'
 
 const data = loadSimData()
 
@@ -32,6 +33,7 @@ describe('buildRunFixture', () => {
     multiResult ??= buildRunFixture(data, BASE_TEAM, {
       fightIds: MULTI_FIGHT_IDS,
       includeDoubles: true,
+      setBuilder: stubUnitSets,
     })
     return multiResult
   }
