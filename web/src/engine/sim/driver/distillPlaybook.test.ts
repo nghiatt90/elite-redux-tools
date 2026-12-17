@@ -2,11 +2,11 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { playDaggerGame } from './distillDagger'
 import {
   distillFight,
   distillFixture,
   formatDistillLines,
-  playDaggerGame,
   type DistillGame,
   type DistillSample,
 } from './distillPlaybook'
