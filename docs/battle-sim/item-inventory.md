@@ -56,13 +56,13 @@ unit kind for them.
 
 | Unit kind | Defined | Ported | Registered, untested | Unported | Unclassified | Allowlisted |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `hold-trigger` | 250 | 123 | 16 | 115 | 0 | 12 |
+| `hold-trigger` | 250 | 137 | 11 | 101 | 0 | 12 |
 | `ai-trigger` | 61 | 17 | 0 | 44 | 0 | 0 |
 | `item-data` | 40 | 0 | 0 | 35 | 0 | 5 |
 | `natural-gift` | 5 | 5 | 0 | 0 | 0 | 0 |
 | `fling` | 11 | 2 | 8 | 9 | 0 | 0 |
 | `mega-stone` | 270 | 266 | 0 | 0 | 0 | 4 |
-| **total** | **637** | **413** | **24** | **203** | **0** | **21** |
+| **total** | **637** | **427** | **19** | **189** | **0** | **21** |
 
 Items in `data/v2.65beta/items.json`: 929; distinct non-`HOLD_EFFECT_NONE` resolved hold effects: 133.
 
@@ -102,12 +102,12 @@ Test evidence is per effect token or item id, not per site.
 | `hold-trigger` | `CustomMoveCondition<EFFECT_ACROBATICS>` | 1 |
 | `hold-trigger` | `DoBattlerEndTurnEffects` | 1 |
 | `hold-trigger` | `DoesBattlerHaveAbilityShield` | 1 |
-| `hold-trigger` | `ENDTURN_ITEMS1/2` | 25 |
+| `hold-trigger` | `ENDTURN_ITEMS1/2` | 16 |
 | `hold-trigger` | `GetBattlerWeight` | 1 |
 | `hold-trigger` | `GetEvolutionTargetSpecies` | 1 |
 | `hold-trigger` | `GetMonMoveType` | 1 |
 | `hold-trigger` | `ITEMEFFECT_LIFEORB_SHELLBELL` | 1 |
-| `hold-trigger` | `ITEMEFFECT_MOVE_END` | 12 |
+| `hold-trigger` | `ITEMEFFECT_MOVE_END` | 7 |
 | `hold-trigger` | `ITEMEFFECT_ON_SWITCH_IN` | 25 |
 | `hold-trigger` | `ITEMEFFECT_TARGET` | 11 |
 | `hold-trigger` | `IsBattlerWeatherAffected` | 1 |
@@ -190,23 +190,23 @@ One line per unit, sorted by unit key. `Items` lists the first five item names s
 | `HOLD_EFFECT_COVERT_CLOAK@battle_script_commands.c:SetMoveEffect` | Covert Cloak | `pipeline/.upstream/eliteredux-source/src/battle_script_commands.c:2348` | ported | `web/src/engine/sim/cycle110cHeldItems.test.ts` |
 | `HOLD_EFFECT_CRITICAL_UP@battle_util.c:ENDTURN_ITEMS1/2` | Lansat Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5747` | unported | none |
 | `HOLD_EFFECT_CRITICAL_UP@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Lansat Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5472` | unported | none |
-| `HOLD_EFFECT_CURE_BRN@battle_util.c:ENDTURN_ITEMS1/2` | Rawst Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5773` | unported | none |
-| `HOLD_EFFECT_CURE_BRN@battle_util.c:ITEMEFFECT_MOVE_END` | Rawst Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5939` | unported (registered, untested) | none |
-| `HOLD_EFFECT_CURE_BRN@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Rawst Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5498` | unported | none |
-| `HOLD_EFFECT_CURE_CONFUSION@battle_util.c:ENDTURN_ITEMS1/2` | Persim Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5795` | unported | none |
-| `HOLD_EFFECT_CURE_CONFUSION@battle_util.c:ITEMEFFECT_MOVE_END` | Persim Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5961` | unported (registered, untested) | none |
-| `HOLD_EFFECT_CURE_FRZ@battle_util.c:ENDTURN_ITEMS1/2` | Aspear Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5780` | unported | none |
-| `HOLD_EFFECT_CURE_FRZ@battle_util.c:ITEMEFFECT_MOVE_END` | Aspear Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5946` | unported (registered, untested) | none |
-| `HOLD_EFFECT_CURE_FRZ@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Aspear Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5505` | unported | none |
-| `HOLD_EFFECT_CURE_PAR@battle_util.c:ENDTURN_ITEMS1/2` | Cheri Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5759` | unported | `web/src/engine/sim/cycle129CopyEffects.test.ts` |
+| `HOLD_EFFECT_CURE_BRN@battle_util.c:ENDTURN_ITEMS1/2` | Rawst Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5773` | ported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_CURE_BRN@battle_util.c:ITEMEFFECT_MOVE_END` | Rawst Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5939` | ported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_CURE_BRN@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Rawst Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5498` | unported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_CURE_CONFUSION@battle_util.c:ENDTURN_ITEMS1/2` | Persim Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5795` | ported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_CURE_CONFUSION@battle_util.c:ITEMEFFECT_MOVE_END` | Persim Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5961` | ported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_CURE_FRZ@battle_util.c:ENDTURN_ITEMS1/2` | Aspear Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5780` | ported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_CURE_FRZ@battle_util.c:ITEMEFFECT_MOVE_END` | Aspear Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5946` | ported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_CURE_FRZ@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Aspear Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5505` | unported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_CURE_PAR@battle_util.c:ENDTURN_ITEMS1/2` | Cheri Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5759` | ported | `web/src/engine/sim/cycle129CopyEffects.test.ts` |
 | `HOLD_EFFECT_CURE_PAR@battle_util.c:ITEMEFFECT_MOVE_END` | Cheri Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5925` | ported | `web/src/engine/sim/cycle129CopyEffects.test.ts` |
 | `HOLD_EFFECT_CURE_PAR@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Cheri Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5484` | unported | `web/src/engine/sim/cycle129CopyEffects.test.ts` |
-| `HOLD_EFFECT_CURE_PSN@battle_util.c:ENDTURN_ITEMS1/2` | Pecha Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5766` | unported | none |
-| `HOLD_EFFECT_CURE_PSN@battle_util.c:ITEMEFFECT_MOVE_END` | Pecha Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5932` | unported (registered, untested) | none |
-| `HOLD_EFFECT_CURE_PSN@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Pecha Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5491` | unported | none |
-| `HOLD_EFFECT_CURE_SLP@battle_util.c:ENDTURN_ITEMS1/2` | Chesto Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5787` | unported | none |
-| `HOLD_EFFECT_CURE_SLP@battle_util.c:ITEMEFFECT_MOVE_END` | Chesto Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5953` | unported (registered, untested) | none |
-| `HOLD_EFFECT_CURE_SLP@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Chesto Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5512` | unported | none |
+| `HOLD_EFFECT_CURE_PSN@battle_util.c:ENDTURN_ITEMS1/2` | Pecha Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5766` | ported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_CURE_PSN@battle_util.c:ITEMEFFECT_MOVE_END` | Pecha Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5932` | ported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_CURE_PSN@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Pecha Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5491` | unported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_CURE_SLP@battle_util.c:ENDTURN_ITEMS1/2` | Chesto Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5787` | ported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_CURE_SLP@battle_util.c:ITEMEFFECT_MOVE_END` | Chesto Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5953` | ported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_CURE_SLP@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Chesto Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5512` | unported | `web/src/engine/sim/endTurnItems.test.ts` |
 | `HOLD_EFFECT_CURE_STATUS@battle_util.c:ENDTURN_ITEMS1/2` | Lum Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5802` | ported | `web/src/engine/sim/cycle110cHeldItems.test.ts` |
 | `HOLD_EFFECT_CURE_STATUS@battle_util.c:ITEMEFFECT_MOVE_END` | Lum Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5975` | ported | `web/src/engine/sim/cycle110cHeldItems.test.ts` |
 | `HOLD_EFFECT_CURE_STATUS@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Lum Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5520` | ported | `web/src/engine/sim/cycle110cHeldItems.test.ts` |
@@ -316,16 +316,16 @@ One line per unit, sorted by unit key. `Items` lists the first five item names s
 | `HOLD_EFFECT_RANDOM_STAT_UP@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Starf Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5481` | unported | none |
 | `HOLD_EFFECT_RED_CARD@battle_util.c:ITEMEFFECT_TARGET` | Red Card | `pipeline/.upstream/eliteredux-source/src/battle_util.c:6130` | unported | none |
 | `HOLD_EFFECT_RESIST_BERRY@battle_util.c:CalcFinalDmg` | Babiri Berry, Charti Berry, Chilan Berry, Chople Berry, Coba Berry +13 | `pipeline/.upstream/eliteredux-source/src/battle_util.c:7666` | ported | `web/src/engine/calculate.test.ts` |
-| `HOLD_EFFECT_RESTORE_HP@battle_util.c:ENDTURN_ITEMS1/2` | Berry Juice, Oran Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5625` | unported | `web/src/engine/sim/cycle107BerryAbilities.test.ts` |
+| `HOLD_EFFECT_RESTORE_HP@battle_util.c:ENDTURN_ITEMS1/2` | Berry Juice, Oran Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5625` | ported | `web/src/engine/sim/cycle107BerryAbilities.test.ts` |
 | `HOLD_EFFECT_RESTORE_HP@battle_util.c:ITEMEFFECT_MOVE_END` | Berry Juice, Oran Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5883` | ported | `web/src/engine/sim/cycle107BerryAbilities.test.ts` |
 | `HOLD_EFFECT_RESTORE_HP@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Berry Juice, Oran Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5564` | unported | `web/src/engine/sim/cycle107BerryAbilities.test.ts` |
-| `HOLD_EFFECT_RESTORE_PCT_HP@battle_util.c:ENDTURN_ITEMS1/2` | Sitrus Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5636` | unported | `web/src/engine/sim/cycle107BerryAbilities.test.ts` |
+| `HOLD_EFFECT_RESTORE_PCT_HP@battle_util.c:ENDTURN_ITEMS1/2` | Sitrus Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5636` | ported | `web/src/engine/sim/cycle107BerryAbilities.test.ts` |
 | `HOLD_EFFECT_RESTORE_PCT_HP@battle_util.c:ITEMEFFECT_MOVE_END` | Sitrus Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5889` | ported | `web/src/engine/sim/cycle107BerryAbilities.test.ts` |
 | `HOLD_EFFECT_RESTORE_PCT_HP@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | Sitrus Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5570` | unported | `web/src/engine/sim/cycle107BerryAbilities.test.ts` |
 | `HOLD_EFFECT_RESTORE_PP@battle_util.c:ENDTURN_ITEMS1/2` | Leppa Berry | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5639` | unported | `web/src/engine/sim/cycle149cMoveEndType.test.ts` |
-| `HOLD_EFFECT_RESTORE_STATS@battle_util.c:ENDTURN_ITEMS1/2` | White Herb | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5679` | unported | `web/src/engine/sim/heldItems.test.ts` |
-| `HOLD_EFFECT_RESTORE_STATS@battle_util.c:ITEMEFFECT_MOVE_END` | White Herb | `pipeline/.upstream/eliteredux-source/src/battle_util.c:6007` | ported | `web/src/engine/sim/heldItems.test.ts` |
-| `HOLD_EFFECT_RESTORE_STATS@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | White Herb | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5427` | unported | `web/src/engine/sim/heldItems.test.ts` |
+| `HOLD_EFFECT_RESTORE_STATS@battle_util.c:ENDTURN_ITEMS1/2` | White Herb | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5679` | ported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_RESTORE_STATS@battle_util.c:ITEMEFFECT_MOVE_END` | White Herb | `pipeline/.upstream/eliteredux-source/src/battle_util.c:6007` | ported | `web/src/engine/sim/endTurnItems.test.ts` |
+| `HOLD_EFFECT_RESTORE_STATS@battle_util.c:ITEMEFFECT_ON_SWITCH_IN` | White Herb | `pipeline/.upstream/eliteredux-source/src/battle_util.c:5427` | unported | `web/src/engine/sim/endTurnItems.test.ts` |
 | `HOLD_EFFECT_RING_TARGET@battle_util.c:MulByTypeEffectiveness` | Ring Target | `pipeline/.upstream/eliteredux-source/src/battle_util.c:7854` | ported | `web/src/engine/calculate.test.ts` |
 | `HOLD_EFFECT_ROCKY_HELMET@battle_util.c:ITEMEFFECT_TARGET` | Rocky Helmet | `pipeline/.upstream/eliteredux-source/src/battle_util.c:6160` | ported | `web/src/engine/sim/cycle110cHeldItems.test.ts` |
 | `HOLD_EFFECT_ROOM_SERVICE@battle_script_commands.c:Cmd_various` | Room Service | `pipeline/.upstream/eliteredux-source/src/battle_script_commands.c:7810` | unported | none |

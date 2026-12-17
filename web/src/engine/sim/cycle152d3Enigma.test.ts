@@ -352,9 +352,9 @@ describe('cycle 152d3 - Enigma Berry inventory units', () => {
     // (ported 409 -> 412, unported 207 -> 204).
     expect(result.units.filter((unit) => unit.kind === 'hold-trigger')).toHaveLength(250)
     expect(result.totalDefined).toBe(637)
-    expect(result.totalPorted).toBe(413)
-    expect(result.totalUnported).toBe(203)
+    expect(result.totalPorted).toBe(427)
+    expect(result.totalUnported).toBe(189)
     expect(result.totalAllowlisted).toBe(21)
-    expect(result.totalRegisteredUntested).toBe(24)
+    expect(result.totalRegisteredUntested).toBe(19)
   }, 240_000)
 })

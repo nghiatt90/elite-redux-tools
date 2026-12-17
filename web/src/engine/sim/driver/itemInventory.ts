@@ -291,17 +291,18 @@ export const C_SITE_SIM_MAP: Record<string, SitePortTarget> = {
     files: ['web/src/engine/sim/switchIn.ts'],
     functionName: 'switchIn',
   },
+  // ItemBattleEffects `case 1:`: the nine simple hold effects are ported in
+  // endTurnItems.ts and the rest of the switch (Leftovers, Black Sludge, Cure
+  // Status) stays in endTurn.ts's runEndTurnEffects. No single function holds
+  // both, so scan both files whole.
   'ENDTURN_ITEMS1/2': {
-    files: ['web/src/engine/sim/endTurn.ts'],
-    functionName: 'runEndTurnEffects',
+    files: ['web/src/engine/sim/endTurn.ts', 'web/src/engine/sim/endTurnItems.ts'],
   },
   ENDTURN_ITEMS1: {
-    files: ['web/src/engine/sim/endTurn.ts'],
-    functionName: 'runEndTurnEffects',
+    files: ['web/src/engine/sim/endTurn.ts', 'web/src/engine/sim/endTurnItems.ts'],
   },
   ENDTURN_ITEMS2: {
-    files: ['web/src/engine/sim/endTurn.ts'],
-    functionName: 'runEndTurnEffects',
+    files: ['web/src/engine/sim/endTurn.ts', 'web/src/engine/sim/endTurnItems.ts'],
   },
   ITEMEFFECT_TARGET: {
     files: ['web/src/engine/sim/moveEnd.ts'],

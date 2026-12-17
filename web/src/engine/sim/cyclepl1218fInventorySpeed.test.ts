@@ -40,7 +40,7 @@ describe('cycle pl1218f - memoised itemInventory cleaning', () => {
     expect(second).toEqual(first)
     // Counts measured by docs/battle-sim/inventory-profile.md on commit 8071934.
     expect(first.units).toHaveLength(637)
-    expect(first.units.filter((unit) => unit.status === 'ported')).toHaveLength(413)
+    expect(first.units.filter((unit) => unit.status === 'ported')).toHaveLength(427)
     expect(elapsedMs).toBeLessThan(5000)
   }, 240_000)
 })

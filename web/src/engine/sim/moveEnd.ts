@@ -7460,7 +7460,7 @@ export interface MoveEndContext {
 /**
  * HasRipenEffect, battle_util.c:5162-5165.
  */
-function hasRipenEffect(state: BattleState, battlerId: number, deps: { dataContext: SimDataContext }): boolean {
+export function hasRipenEffect(state: BattleState, battlerId: number, deps: { dataContext: SimDataContext }): boolean {
   const battler = state.battlers[battlerId]
   if (!battler) return false
   return (

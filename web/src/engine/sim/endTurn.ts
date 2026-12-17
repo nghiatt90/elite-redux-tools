@@ -79,17 +79,18 @@
 //                           Strikeout, Winter Throne, Christmas Nightmare,
 //                           Color Spectrum, Cud Chew, Craving. Unported
 //                           hooks remain conditionally gapped (ENDTURN_ABILITY_IDS).
-//   ENDTURN_ITEMS1          Gapped -- gapped when the battler's item's
-//   ENDTURN_ITEMS2          resolvedHoldEffect is one of ITEMS_1_2_HOLD_EFFECTS
-//                           (battle_util.c:5622-5855's own case-1 switch,
-//                           transcribed by name below; this port does not
-//                           distinguish which of ITEMS1 (moveTurn=FALSE) vs
-//                           ITEMS2 (moveTurn=TRUE) would actually fire for a
-//                           given hold effect -- both are gapped by the same
-//                           set, which is honest-but-coarse: it may gap ITEMS2
-//                           for a hold effect that only fires on ITEMS1's
-//                           pass, but never fails to gap a hold effect that
-//                           fires on either).
+//   ENDTURN_ITEMS1          PORTED (subset) / Gapped -- the nine simple case-1
+//   ENDTURN_ITEMS2          effects (RESTORE_HP, RESTORE_PCT_HP, RESTORE_STATS,
+//                           CURE_PAR/PSN/BRN/FRZ/SLP/CONFUSION) are ported in
+//                           endTurnItems.ts. Remaining ITEMS_1_2_HOLD_EFFECTS
+//                           (battle_util.c:5622-5855's own case-1 switch) are
+//                           gapped by name below; this port does not distinguish
+//                           which of ITEMS1 (moveTurn=FALSE) vs ITEMS2
+//                           (moveTurn=TRUE) would actually fire for a hold
+//                           effect -- both are gapped by the same set, which is
+//                           honest-but-coarse: it may gap ITEMS2 for an effect
+//                           that only fires on ITEMS1's pass, but never fails to
+//                           gap one that fires on either).
 //   ENDTURN_ORBS            Gapped -- gapped when the battler's item's
 //                           resolvedHoldEffect is one of HOLD_EFFECT_TOXIC_ORB
 //                           / HOLD_EFFECT_FLAME_ORB / HOLD_EFFECT_FROST_ORB /
@@ -226,6 +227,7 @@ import {
 import { isHailImmune, weatherHasEffect } from './fieldEndTurn'
 import { tryEndNeutralizingGas } from './switchInAbility'
 import { computeBattleOutcome, syncPartyHp } from './outcome'
+import { applyEndTurnBerry } from './endTurnItems'
 import { battlerHasAbility } from '../abilities/dispatch'
 import { hasFlag as abilitySlotsHaveFlag } from '../abilities/dispatchCalc'
 import {
@@ -311,16 +313,13 @@ import {
 } from './constants'
 
 /** ItemBattleEffects's `case 1:` body (ENDTURN_ITEMS1/ENDTURN_ITEMS2, both call
- * sites), battle_util.c:5622-5855 -- every HOLD_EFFECT_* switched on there,
- * transcribed by name (used only to decide when to emit the gap line, never to
- * apply a value -- same precedent as attackCanceller.ts's
- * HIT_COUNT_OVERRIDE_MOVES). */
+ * sites), battle_util.c:5622-5855 -- the unported HOLD_EFFECT_* names switched
+ * on there, transcribed by name (used only to decide when to emit the gap line,
+ * never to apply a value -- same precedent as attackCanceller.ts's
+ * HIT_COUNT_OVERRIDE_MOVES). The nine simple effects live in endTurnItems.ts. */
 const ITEMS_1_2_HOLD_EFFECTS = new Set([
-  'HOLD_EFFECT_RESTORE_HP',
   'HOLD_EFFECT_HONEY',
-  'HOLD_EFFECT_RESTORE_PCT_HP',
   'HOLD_EFFECT_RESTORE_PP',
-  'HOLD_EFFECT_RESTORE_STATS',
   'HOLD_EFFECT_CONFUSE_SPICY',
   'HOLD_EFFECT_CONFUSE_DRY',
   'HOLD_EFFECT_CONFUSE_SWEET',
@@ -333,12 +332,6 @@ const ITEMS_1_2_HOLD_EFFECTS = new Set([
   'HOLD_EFFECT_SP_DEFENSE_UP',
   'HOLD_EFFECT_CRITICAL_UP',
   'HOLD_EFFECT_RANDOM_STAT_UP',
-  'HOLD_EFFECT_CURE_PAR',
-  'HOLD_EFFECT_CURE_PSN',
-  'HOLD_EFFECT_CURE_BRN',
-  'HOLD_EFFECT_CURE_FRZ',
-  'HOLD_EFFECT_CURE_SLP',
-  'HOLD_EFFECT_CURE_CONFUSION',
   'HOLD_EFFECT_CURE_STATUS',
   'HOLD_EFFECT_MENTAL_HERB',
   'HOLD_EFFECT_MICLE_BERRY',
@@ -2075,7 +2068,7 @@ export function runEndTurnEffects(
         const partySlot = state.sides[battlerId & 1].party[battler.partyIndex]
         if (partySlot) partySlot.status1 = 0
       }
-    } else {
+    } else if (!applyEndTurnBerry(state, battlerId, holdEffect, dataContext, unmodelled)) {
       gapIf(
         holdEffect !== null && ITEMS_1_2_HOLD_EFFECTS.has(holdEffect),
         unmodelled,

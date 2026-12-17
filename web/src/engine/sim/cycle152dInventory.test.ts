@@ -299,7 +299,7 @@ describe('cycle 152d - pinned counts', { timeout: 180_000 }, () => {
     // Cycle s20lb: -1, CheckQuickClaw_CustapBerryActivation ported (207 unported).
     // Cycle 150ibckc: Blunder Policy's two units and King's Rock / Razor Fang are ported
     // (204 unported).
-    expect(result.totalUnported).toBe(203)
-    expect(result.totalRegisteredUntested).toBe(24)
+    expect(result.totalUnported).toBe(189)
+    expect(result.totalRegisteredUntested).toBe(19)
   })
 })
