@@ -128,6 +128,9 @@ export interface MultiHitMoveData {
   multiHitArgument: number | null
   split: 'PHYSICAL' | 'SPECIAL' | 'STATUS' | null
   flags: Record<string, true>
+  /** moves.json's `hitCount` -- C's `gBattleMoves[move].hitCountOverride`
+   * (include/pokemon.h:290); GetMultihitType's first switch (battle_util.c:3569-3575). */
+  hitCount?: number
 }
 
 /** The three fields IsMoveAffectedByParentalBond reads. Narrower than MultiHitMoveData
@@ -181,6 +184,11 @@ export function resolveHitPlan(
    * keeps the unmodelled result. */
   minionControlCount?: number,
 ): HitPlanResult {
+  // GetMultihitType's hitCountOverride switch (battle_util.c:3569-3575) runs
+  // before the effect switch: 2 -> MULTIHIT_TWO, 3 -> MULTIHIT_THREE, full power.
+  if (move.hitCount === 2 || move.hitCount === 3) {
+    return { hitCount: move.hitCount, hitModifier: () => uq(1.0) }
+  }
   // A move's own multi-hit effect (CANCELLER_MULTIHIT_MOVES, battle_util.c:3496-3542).
   if (move.effect === 'EFFECT_DOUBLE_HIT') {
     return { hitCount: move.multiHitArgument === 3 ? 3 : 2, hitModifier: () => uq(1.0) }

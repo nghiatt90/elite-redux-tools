@@ -37,6 +37,7 @@ function requireMove(id: string): SimMoveData {
     flags: (m.flags as Record<string, true>) ?? {},
     accuracy: m.accuracy as number,
     hitsAir: m.hitsAir as SimMoveData['hitsAir'],
+    hitCount: m.hitCount as number | undefined,
     argumentInt: arg?.kind === 'int' ? (arg.value as number) : null,
   }
 }
@@ -401,7 +402,7 @@ describe('executeTurn: attack canceller -- gapped branches, only emitted when ac
   })
 })
 
-const TWINEEDLE = requireMove('MOVE_TWINEEDLE') // one of the six hitCountOverride moves, gapped -- see attackCanceller.ts header
+const TWINEEDLE = requireMove('MOVE_TWINEEDLE') // one of the six hitCountOverride moves (moves.json hitCount 2)
 const BEAT_UP = requireMove('MOVE_BEAT_UP')
 
 function partyMon(overrides: Partial<SimPartyMon> = {}): SimPartyMon {
@@ -498,12 +499,13 @@ describe('executeTurn: attack canceller -- CANCELLER_MULTIHIT_MOVES (battle_util
     expect(out.actions[0].missed).toBe(false) // proves the single scripted value (50) was consumed by accuracy, not a draw
   })
 
-  it('gaps hitCountOverride by name only for the six moves.json cannot represent, absent for an ordinary EFFECT_MULTI_HIT move', () => {
+  it('applies hitCountOverride from moves.json (`hitCount`, battle_util.c:3569-3575): Twineedle hits twice; an ordinary EFFECT_MULTI_HIT move still draws its own count', () => {
     const rec = counterRecorder()
     const withOverride = battle([{ spe: 200, moves: ['MOVE_TWINEEDLE', null, null, null] }, { spe: 50 }], scripted(50))
     const out = executeTurn(withOverride, [useMove(1, TWINEEDLE), null], deps(rec))
-    expect(out.actions[0].unmodelled.some((u) => u.startsWith('MOVE_TWINEEDLE'))).toBe(true)
-    expect(rec.seen[0]).toBe(0) // the override itself is not applied, per the gap
+    expect(out.actions[0].unmodelled.some((u) => u.includes('hitCountOverride'))).toBe(false)
+    expect(rec.seen).toEqual([2, 1]) // fixed count 2, no hit-count RNG draw
+    expect(out.actions[0].targetDamage).toBe(20) // two 10-damage hits
 
     const withoutOverride = battle([{ spe: 200 }, { spe: 50 }], scripted(1, 3, 50))
     const out2 = executeTurn(withoutOverride, [useMove(1, ARM_THRUST), null], deps(rec))

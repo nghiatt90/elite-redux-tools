@@ -106,6 +106,11 @@ export interface SimMoveData {
    * FLAG_DMG_2X_IN_AIR -- see accuracy.ts's AccuracyInputs doc for why they
    * are two separate bits. Undefined/absent means neither flag is set. */
   hitsAir?: 'HITS' | 'DOUBLE_DAMAGE'
+  /** moves.json's `hitCount` (MoveList.proto `hit_count`, BattleMovesGenerator.kt:154's
+   * `.hitCountOverride` on `struct BattleMove`, include/pokemon.h:290). GetMultihitType's
+   * first switch reads it before the effect switch (battle_util.c:3569-3575): 2 ->
+   * MULTIHIT_TWO, 3 -> MULTIHIT_THREE. Absent/0 is the copycat default no override. */
+  hitCount?: number
   /** moves.json's `argument` when its kind is `int` -- `gBattleMoves[move].argument`
    * (MoveList.proto field 12's sibling `argument` field, ArgumentCase.INT),
    * read by GetMultihitType's EFFECT_DOUBLE_HIT case (battle_util.c:3589) to

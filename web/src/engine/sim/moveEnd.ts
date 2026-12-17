@@ -6827,7 +6827,7 @@ function applyKingsRock(
   if (state.rng.random16() % 100 >= param) return
 
   // The C fires this once per hit of a multi-strike move; the sim resolves the move once.
-  if (resolveMultihitType(attacker, moveId, moveData, deps.grounding.holdEffectOf(attackerId), []) !== null) {
+  if (resolveMultihitType(attacker, moveId, moveData, deps.grounding.holdEffectOf(attackerId)) !== null) {
     unmodelled.push("ITEMEFFECT_KINGSROCK fires once per hit of a multi-strike move (battle_util.c:6033); the sim rolls it once for the whole move")
   }
   if (!isKingsRockAffected(moveData, deps) || target.mon.hp === 0) return

@@ -528,7 +528,7 @@ export function aiCalcDamage(state: BattleState, moveId: string, attackerId: num
   const attackerBattler = maskedState.battlers[attackerId] as BattlerState
   const defenderBattler = maskedState.battlers[defenderId] as BattlerState
   const attackerHoldEffect = scenario.attacker.condition.resolvedHoldEffect
-  const multihitType = resolveMultihitType(attackerBattler, moveId, deps.dataContext.move(moveId), attackerHoldEffect, unmodelled)
+  const multihitType = resolveMultihitType(attackerBattler, moveId, deps.dataContext.move(moveId), attackerHoldEffect)
   let parentalBondTrigger: ParentalBondTrigger | null = null
   if (!multihitType) {
     parentalBondTrigger = computeParentalBondTrigger(scenario.attacker.abilitySlots, scenario.defender.abilitySlots, {

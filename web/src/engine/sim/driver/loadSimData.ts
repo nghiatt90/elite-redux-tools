@@ -256,6 +256,7 @@ export function loadSimData(options?: LoadSimDataOptions): SimDataBundle {
         flags: (m.flags ?? {}) as Record<string, true>,
         accuracy: (m.accuracy ?? 0) as number,
         hitsAir: m.hitsAir as SimMoveData['hitsAir'],
+        hitCount: m.hitCount as number | undefined,
         argumentInt: arg?.kind === 'int' ? (arg.value as number) : null,
         sheerForceBoost: m.sheerForceBoost as true | undefined,
         effectChance: m.effectChance as number | undefined,
@@ -302,6 +303,7 @@ export function loadSimData(options?: LoadSimDataOptions): SimDataBundle {
         m.effect === 'EFFECT_DOUBLE_DMG_IF_STATUS1' && arg?.kind === 'status'
           ? (arg.status as string)
           : null,
+      hitCount: m.hitCount as number | undefined,
       target: m.target as string | undefined,
     }
   }

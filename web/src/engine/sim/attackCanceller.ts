@@ -98,25 +98,13 @@
 //                          :3516) and MULTIHIT_TWO_TO_FIVE (two draws, :3520)
 //                          -- every other MultihitType is a fixed count with
 //                          no draw at all. GetMultihitType's `hitCountOverride`
-//                          check (:3569-3575) is GAPPED, only when the move is
-//                          one of the six moves.json/er-config's own MoveList
-//                          textproto (pinned SHA) actually sets it on
-//                          (MOVE_TWINEEDLE, MOVE_CROSS_POISON,
-//                          MOVE_DOUBLE_IRON_BASH, MOVE_DOUBLE_SHOCK,
-//                          MOVE_RAPID_RIVER: hit_count=2; MOVE_CHILLER:
-//                          hit_count=3) -- the field exists in the C
-//                          (pokemon.h:290) and in the source proto
-//                          (MoveList.proto:135 hit_count) but nothing in the
-//                          pipeline emits it into moves.json/SimMoveData, and
-//                          none of these six moves' own effects
-//                          (EFFECT_POISON_HIT/FLINCH_HIT/BURN_UP/DRENCH_HIT/
-//                          FROSTBITE_HIT) is one GetMultihitType's effect
-//                          switch recognises either, so without the override
-//                          this port sees them as MULTIHIT_SINGLE. Both of the
-//                          override's own values (2, 3) are fixed counts with
-//                          NO Random() call, so this gap costs multiHitCounter
-//                          fidelity for exactly these six moves, never an RNG
-//                          draw. EFFECT_DOUBLE_HIT's own `argument == 3` check
+//                          switch (:3569-3575) is ported from moves.json's
+//                          `hitCount` (MoveList.proto `hit_count`,
+//                          BattleMovesGenerator.kt:154 writes `.hitCountOverride`,
+//                          include/pokemon.h:290) via SimMoveData.hitCount:
+//                          2 -> MULTIHIT_TWO, 3 -> MULTIHIT_THREE, before the
+//                          effect switch. Both values are fixed counts with NO
+//                          Random() call. EFFECT_DOUBLE_HIT's own `argument == 3` check
 //                          (:3589) is ported for real via SimMoveData's new
 //                          `argumentInt` (moves.json already carries it; see
 //                          dataContext.ts) -- also a fixed count either way,
@@ -263,22 +251,6 @@ export function isGravityPreventingMove(state: BattleState, moveId: string, grou
   return GRAVITY_PREVENTED_MOVES.has(moveId)
 }
 
-/** The six moves whose C hitCountOverride (pokemon.h:290) is nonzero, read
- * directly off er-config's MoveList.textproto at the pinned SHA (sources.lock.json)
- * because the pipeline does not emit this field into moves.json/SimMoveData --
- * see this module's header. Used ONLY to know when to emit the gap line, never
- * to apply a value: applying the value without a real data field would be
- * exactly the kind of guess CLAUDE.md's "verify game-mechanic claims" note
- * warns against, so the override itself stays unported. */
-const HIT_COUNT_OVERRIDE_MOVES = new Set([
-  'MOVE_TWINEEDLE',
-  'MOVE_CROSS_POISON',
-  'MOVE_DOUBLE_IRON_BASH',
-  'MOVE_DOUBLE_SHOCK',
-  'MOVE_RAPID_RIVER',
-  'MOVE_CHILLER',
-])
-
 /** GetMultihitType's own return enum (battle_util.c:3568-3605), minus
  * MULTIHIT_SINGLE which this port represents as `null` (see resolveMultihitType). */
 export type MultihitType = 'TWO' | 'THREE' | 'FIVE' | 'TEN' | 'TEN_CAN_MISS' | 'FOUR_OR_FIVE' | 'TWO_TO_FIVE' | 'TRIPLE_KICK' | 'BEAT_UP'
@@ -287,13 +259,10 @@ export type MultihitType = 'TWO' | 'THREE' | 'FIVE' | 'TEN' | 'TEN_CAN_MISS' | '
  * GetMultihitType, battle_util.c:3568-3605. Returns null for MULTIHIT_SINGLE
  * (every move this function does not recognise as multi-hit).
  */
-export function resolveMultihitType(attacker: BattlerState, moveId: string, move: SimMoveData | undefined, attackerHoldEffect: string | null, unmodelled: string[]): MultihitType | null {
-  // :3569-3575 -- gapped, see this module's header.
-  if (HIT_COUNT_OVERRIDE_MOVES.has(moveId)) {
-    unmodelled.push(
-      `${moveId}'s C hitCountOverride (pokemon.h:290, from er-config's MoveList.textproto hit_count) is not in moves.json/SimMoveData; multiHitCounter was not set for it here`,
-    )
-  }
+export function resolveMultihitType(attacker: BattlerState, moveId: string, move: SimMoveData | undefined, attackerHoldEffect: string | null): MultihitType | null {
+  // :3569-3575 -- hitCountOverride first: 2 -> MULTIHIT_TWO, 3 -> MULTIHIT_THREE.
+  if (move?.hitCount === 2) return 'TWO'
+  if (move?.hitCount === 3) return 'THREE'
 
   switch (move?.effect) {
     case 'EFFECT_MULTI_HIT': {
@@ -731,7 +700,7 @@ export function runAttackCanceller(
   // either (see header); ported for real here (fix cycle 6). Runs even after
   // CANCELLER_CONFUSED resolves without cancelling, matching the C's own enum
   // order (21 comes after 20).
-  const multihitType = resolveMultihitType(attacker, moveId, move, attackerHoldEffect, unmodelled)
+  const multihitType = resolveMultihitType(attacker, moveId, move, attackerHoldEffect)
   if (multihitType) {
     switch (multihitType) {
       case 'TWO':

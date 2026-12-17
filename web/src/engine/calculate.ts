@@ -112,6 +112,11 @@ export interface MoveData {
    * 1063-1064) -- MULTIHIT_THREE when 3, MULTIHIT_TWO (the default) otherwise.
    * Narrowed from Move.argument's `int` variant. `null` for every other move. */
   multiHitArgument: number | null
+  /** moves.json's `hitCount` -- C's `gBattleMoves[move].hitCountOverride`
+   * (include/pokemon.h:290; BattleMovesGenerator.kt:154). GetMultihitType's first
+   * switch (battle_util.c:3569-3575): 2 -> MULTIHIT_TWO, 3 -> MULTIHIT_THREE.
+   * Optional: fixtures that predate the field read as no override (0). */
+  hitCount?: number
   /** EFFECT_DOUBLE_DMG_IF_STATUS1's own argument (`gBattleMoves[move].argument`, CalcMoveBasePowerAfterModifiers
    * src/battle_util.c:7015-7019) -- the bare STATUS1_* name (Venoshock: STATUS1_POISON_ANY, Volt Bolt: STATUS1_PARALYSIS).
    * Optional for the same reason as `target`: every earlier MoveData fixture predates it, and absent reads as null (no status
