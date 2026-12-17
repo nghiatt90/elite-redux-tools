@@ -458,7 +458,7 @@ export function scoreTeam(
           tier,
           seed: seedOffset + g * 1000,
           expectimax,
-          battleEvents: options!.fightSpec!.battleEvents,
+          battleEvents: [...(battleEvents ?? []), ...options!.fightSpec!.battleEvents.filter((e) => !(battleEvents ?? []).some((b) => b.event === e.event && b.data0 === e.data0 && b.data1 === e.data1))],
           format: options!.fightSpec!.format,
           inverseBattle: options!.fightSpec!.inverseBattle,
           startFieldEffects: options!.fightSpec!.startFieldEffects,

@@ -1,10 +1,11 @@
 /* eslint-disable react-hooks/rules-of-hooks -- useMove is the sim's action builder, not a React hook */
 // Cycle 5f: solver passes the fight spec to the expectimax battle and states the top-K caveat.
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { loadSimData } from './driver/loadSimData'
 import { buildPlayerParty } from './driver/buildParty'
+import * as expectimaxModule from './driver/expectimax'
 import { playExpectimaxBattle, type ExpectimaxOptions } from './driver/expectimax'
 import { fightSpecFor } from './driver/fightSpec'
 import {
@@ -116,5 +117,57 @@ describe('cycle 5f: solver fight spec passthrough and top-K caveat', () => {
     })
     const withoutSpec = scoreTeam(data, may, 'elite', team, 2, fastExpectimax, 0, undefined)
     expect(withSpec).toEqual(withoutSpec)
+  })
+
+  it('4. doubles: caller events come first, followed by the fight spec events', () => {
+    const tateSpec = fightSpecFor(data, 'TRAINER_TATE_AND_LIZA_1')
+    expect(tateSpec.battleEvents).toEqual([
+      { event: 'BATTLE_EVENT_TENSE_BATTLE', data0: null, data1: null },
+    ])
+    const callerEvents = [{ event: 'BATTLE_EVENT_NO_PROTECT', data0: null, data1: null }]
+    const spy = vi.spyOn(expectimaxModule, 'playExpectimaxBattle')
+    try {
+      scoreTeam(data, tateAndLiza, 'elite', team, 1, fastExpectimax, 0, callerEvents, {
+        fightSpec: tateSpec,
+      })
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy.mock.calls[0]![0].battleEvents).toEqual([...callerEvents, ...tateSpec.battleEvents])
+      // Negative: the caller's event is distinct from the fight's own event.
+      expect(spy.mock.calls[0]![0].battleEvents).not.toEqual(tateSpec.battleEvents)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('5. doubles: an event present in both lists appears once', () => {
+    const tateSpec = fightSpecFor(data, 'TRAINER_TATE_AND_LIZA_1')
+    const shared = tateSpec.battleEvents[0]!
+    // Same event/value tuple, distinct object identity: equality is field-based.
+    const callerEvents = [{ ...shared }]
+    const spy = vi.spyOn(expectimaxModule, 'playExpectimaxBattle')
+    try {
+      scoreTeam(data, tateAndLiza, 'elite', team, 1, fastExpectimax, 0, callerEvents, {
+        fightSpec: tateSpec,
+      })
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy.mock.calls[0]![0].battleEvents).toEqual(tateSpec.battleEvents)
+      expect(spy.mock.calls[0]![0].battleEvents).toHaveLength(1)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('6. doubles: no caller list passes only the fight spec events (current behaviour)', () => {
+    const tateSpec = fightSpecFor(data, 'TRAINER_TATE_AND_LIZA_1')
+    const spy = vi.spyOn(expectimaxModule, 'playExpectimaxBattle')
+    try {
+      scoreTeam(data, tateAndLiza, 'elite', team, 1, fastExpectimax, 0, undefined, {
+        fightSpec: tateSpec,
+      })
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy.mock.calls[0]![0].battleEvents).toEqual(tateSpec.battleEvents)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
