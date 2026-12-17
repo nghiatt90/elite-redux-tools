@@ -1,0 +1,80 @@
+import type { DistillSample } from './distillPlaybook'
+import type { PlaybookAction } from './playbook'
+
+function actionKey(action: PlaybookAction): string {
+  return 'move' in action ? `move:${action.move}` : `switch:${action.switch}`
+}
+
+export function actionsEqual(a: PlaybookAction, b: PlaybookAction): boolean {
+  return actionKey(a) === actionKey(b)
+}
+
+/** Majority action; ties break by first occurrence in `samples`. */
+export function majorityAction(samples: readonly DistillSample[]): PlaybookAction | null {
+  const counts = new Map<string, { action: PlaybookAction; count: number; first: number }>()
+  for (let i = 0; i < samples.length; i++) {
+    const sample = samples[i]!
+    const key = actionKey(sample.action)
+    const entry = counts.get(key)
+    if (entry) {
+      entry.count++
+    } else {
+      counts.set(key, { action: sample.action, count: 1, first: i })
+    }
+  }
+  let best: { action: PlaybookAction; count: number; first: number } | null = null
+  for (const entry of counts.values()) {
+    if (
+      best === null ||
+      entry.count > best.count ||
+      (entry.count === best.count && entry.first < best.first)
+    ) {
+      best = entry
+    }
+  }
+  return best?.action ?? null
+}
+
+function matches(samples: readonly DistillSample[], action: PlaybookAction): number {
+  let count = 0
+  for (const sample of samples) {
+    if (actionsEqual(sample.action, action)) count++
+  }
+  return count
+}
+
+export interface HpSplit {
+  threshold: number
+  low: PlaybookAction
+  high: PlaybookAction
+}
+
+/** Searches candidate thresholds T = 10..100 for a split of `cell` by
+ * `ourHpPct < T` that beats the cell majority by at least 2 samples. Ties go
+ * to the T closest to 50, then the larger T. */
+export function bestHpSplit(cell: readonly DistillSample[]): HpSplit | null {
+  const cellMajority = majorityAction(cell)
+  if (!cellMajority) return null
+  const baseline = matches(cell, cellMajority)
+  let best: (HpSplit & { score: number }) | null = null
+  for (let threshold = 10; threshold <= 100; threshold += 10) {
+    const lowSamples = cell.filter((sample) => sample.ourHpPct < threshold)
+    const highSamples = cell.filter((sample) => sample.ourHpPct >= threshold)
+    if (lowSamples.length < 4 || highSamples.length < 4) continue
+    const low = majorityAction(lowSamples)
+    const high = majorityAction(highSamples)
+    if (!low || !high || actionsEqual(low, high)) continue
+    const score = matches(lowSamples, low) + matches(highSamples, high)
+    if (score - baseline < 2) continue
+    if (best === null || score > best.score) {
+      best = { threshold, low, high, score }
+    } else if (score === best.score) {
+      const dist = Math.abs(threshold - 50)
+      const bestDist = Math.abs(best.threshold - 50)
+      if (dist < bestDist || (dist === bestDist && threshold > best.threshold)) {
+        best = { threshold, low, high, score }
+      }
+    }
+  }
+  return best ? { threshold: best.threshold, low: best.low, high: best.high } : null
+}

@@ -2,6 +2,7 @@
 // tree, then evaluates the tree on the same seeds. Pure and headless: no React,
 // no node:fs.
 
+import { actionsEqual, bestHpSplit, majorityAction } from './distillSplit'
 import { selectedFightIndices, playRoleFixtureGame } from './evalFixture'
 import type { PlayerChoice } from './expectimax'
 import type { SimDataBundle } from './loadSimData'
@@ -24,8 +25,8 @@ import { moveIdOf } from './rolePolicy'
 import type { BattleSession } from './session'
 
 /** One turn's observed decision. `ourHpPct` is the integer percentage
- * `Math.floor(hp * 100 / maxHp)`, which compares `< 50` exactly like the
- * playbook condition's `ourHpPctBelow: 50`. */
+ * `Math.floor(hp * 100 / maxHp)`, compared with the playbook condition's
+ * `ourHpPctBelow` threshold chosen by `bestHpSplit`. */
 export interface DistillSample {
   ourSpecies: string
   foeSpecies: string
@@ -44,40 +45,6 @@ export interface DistillGame {
 export interface DistillFightSpec {
   trainer: string
   team: string[]
-}
-
-function actionKey(action: PlaybookAction): string {
-  return 'move' in action ? `move:${action.move}` : `switch:${action.switch}`
-}
-
-function actionsEqual(a: PlaybookAction, b: PlaybookAction): boolean {
-  return actionKey(a) === actionKey(b)
-}
-
-/** Majority action; ties break by first occurrence in `samples`. */
-function majorityAction(samples: readonly DistillSample[]): PlaybookAction | null {
-  const counts = new Map<string, { action: PlaybookAction; count: number; first: number }>()
-  for (let i = 0; i < samples.length; i++) {
-    const sample = samples[i]!
-    const key = actionKey(sample.action)
-    const entry = counts.get(key)
-    if (entry) {
-      entry.count++
-    } else {
-      counts.set(key, { action: sample.action, count: 1, first: i })
-    }
-  }
-  let best: { action: PlaybookAction; count: number; first: number } | null = null
-  for (const entry of counts.values()) {
-    if (
-      best === null ||
-      entry.count > best.count ||
-      (entry.count === best.count && entry.first < best.first)
-    ) {
-      best = entry
-    }
-  }
-  return best?.action ?? null
 }
 
 /** The foe list when `rule` has only a `foe` condition, else null. */
@@ -175,25 +142,16 @@ export function distillFight(
   for (const [ourSpecies, bucket] of buckets) {
     const generated: PlaybookRule[] = []
     for (const [foeSpecies, cell] of bucket.foes) {
-      const low = cell.filter((sample) => sample.ourHpPct < 50)
-      const high = cell.filter((sample) => sample.ourHpPct >= 50)
-      const cellMajority = majorityAction(cell)
-      if (!cellMajority) continue
-      const lowMajority = majorityAction(low)
-      const highMajority = majorityAction(high)
-      if (
-        low.length >= 4 &&
-        high.length >= 4 &&
-        lowMajority !== null &&
-        highMajority !== null &&
-        !actionsEqual(lowMajority, highMajority)
-      ) {
+      const split = bestHpSplit(cell)
+      if (split) {
         generated.push({
-          if: { foe: [foeSpecies], ourHpPctBelow: 50 },
-          do: lowMajority,
+          if: { foe: [foeSpecies], ourHpPctBelow: split.threshold },
+          do: split.low,
         })
-        generated.push({ if: { foe: [foeSpecies] }, do: highMajority })
+        generated.push({ if: { foe: [foeSpecies] }, do: split.high })
       } else {
+        const cellMajority = majorityAction(cell)
+        if (!cellMajority) continue
         generated.push({ if: { foe: [foeSpecies] }, do: cellMajority })
       }
     }
