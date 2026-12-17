@@ -2,17 +2,48 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_ALLOWLIST,
+  loadAiTriggerSources,
+  loadEngineAiProductionFiles,
+  loadEngineAiTestFiles,
   loadEngineProductionFiles,
   loadEngineTestFiles,
+  loadFlingSource,
+  loadHoldTriggerScriptSources,
+  loadHoldTriggerSources,
   loadItems,
+  loadMegaRows,
   runInventory,
   validateAllowlist,
+  type ItemInventoryOptions,
   type ItemInventoryResult,
   type ItemUnit,
   type SourceFile,
 } from './driver/itemInventory'
 
 const items = loadItems()
+
+// The inventory scan is the expensive part of every runInventory call, so each
+// distinct scan runs once per file and readonly disk inputs load once.
+const engineTestFiles = loadEngineTestFiles()
+const productionFiles = loadEngineProductionFiles()
+const sharedSources: ItemInventoryOptions = {
+  holdTriggerSources: loadHoldTriggerSources(),
+  holdTriggerScriptSources: loadHoldTriggerScriptSources(),
+  aiTriggerSources: loadAiTriggerSources(),
+  flingSource: loadFlingSource(),
+  productionFiles,
+  aiProductionFiles: loadEngineAiProductionFiles(),
+  // Same test corpus the default raw scan builds: non-driver test files, AI
+  // and non-AI, comment/title/skip cleaned.
+  testSources: [...engineTestFiles, ...loadEngineAiTestFiles()],
+  megaRows: loadMegaRows(),
+}
+
+let baselineResult: ItemInventoryResult | undefined
+function baselineInventory(): ItemInventoryResult {
+  baselineResult ??= runInventory(items, sharedSources)
+  return baselineResult
+}
 
 const SCRIPT_FILE = 'battle_scripts_1.s'
 const SCRIPT_REPO_PATH = 'pipeline/.upstream/eliteredux-source/data/battle_scripts_1.s'
@@ -34,11 +65,11 @@ function itemDataUnit(result: ItemInventoryResult, id: string): ItemUnit | undef
 }
 
 function testSourcesWithout(tokens: string[]): SourceFile[] {
-  return loadEngineTestFiles().filter((file) => !tokens.some((token) => file.source.includes(token)))
+  return engineTestFiles.filter((file) => !tokens.some((token) => file.source.includes(token)))
 }
 
 function stubProductionFile(fileToStub: string, token: string, replacement: string): SourceFile[] {
-  return loadEngineProductionFiles().map((file) =>
+  return productionFiles.map((file) =>
     file.file === fileToStub
       ? { file: file.file, source: file.source.split(token).join(replacement) }
       : file,
@@ -58,7 +89,7 @@ const POWER_HERB_SITES: Array<[string, number]> = [
 
 describe('cycle 152d2 - non-battle effects allowlisted (A)', { timeout: 180_000 }, () => {
   it('baseline: five item-data units are allowlisted with exact non-battle C cites', () => {
-    const result = runInventory(items)
+    const result = baselineInventory()
     const allowlisted: Array<[string, string]> = [
       ['ITEM_CLEANSE_TAG', SRC_REPO_PATH + '/wild_encounter.c:1166'],
       ['ITEM_PURE_INCENSE', SRC_REPO_PATH + '/daycare.c:724'],
@@ -86,7 +117,7 @@ describe('cycle 152d2 - non-battle effects allowlisted (A)', { timeout: 180_000 
   })
 
   it('Power Herb: the item-data unit is gone and seven script units carry the macro cites', () => {
-    const result = runInventory(items)
+    const result = baselineInventory()
     expect(itemDataUnit(result, 'ITEM_POWER_HERB')).toBeUndefined()
 
     const units = result.units.filter(
@@ -107,7 +138,7 @@ describe('cycle 152d2 - non-battle effects allowlisted (A)', { timeout: 180_000 
 
 describe('cycle 152d2 - EatTargetBerry and EFFECT_CHANGE_TYPE_ON_ITEM (C, D)', { timeout: 180_000 }, () => {
   it('baseline: C1 ports the pocket/Sticky Hold/removal flow, C2 ports the attacker consumeberry (cycle 152h)', () => {
-    const result = runInventory(items)
+    const result = baselineInventory()
 
     const c1 = unitFor(result, 'hold-trigger', 'POCKET_BERRIES', 'EatTargetBerry')
     expect(c1?.citation).toBe(SRC_REPO_PATH + '/battle_script_commands.c:4595')
@@ -126,7 +157,7 @@ describe('cycle 152d2 - EatTargetBerry and EFFECT_CHANGE_TYPE_ON_ITEM (C, D)', {
   })
 
   it('baseline: Plate and Memory carry one unit per CHANGE_TYPE_ON_ITEM C site', () => {
-    const result = runInventory(items)
+    const result = baselineInventory()
     const sites: Array<[string, number]> = [
       ['CHANGE_TYPE_ON_ITEM:5036', 5036],
       ['CHANGE_TYPE_ON_ITEM:5137', 5137],
@@ -154,7 +185,7 @@ describe('cycle 152d2 - EatTargetBerry and EFFECT_CHANGE_TYPE_ON_ITEM (C, D)', {
 
 describe('cycle 152d2 - per-site mutation checks', { timeout: 180_000 }, () => {
   it('Power Herb: stub the accelerate branch -> unported; remove its tests -> registeredUntested', () => {
-    const stubbed = runInventory(items, {
+    const stubbed = runInventory(items, { ...sharedSources,
       productionFiles: stubProductionFile(
         'web/src/engine/sim/turn.ts',
         'HOLD_EFFECT_POWER_HERB',
@@ -165,7 +196,7 @@ describe('cycle 152d2 - per-site mutation checks', { timeout: 180_000 }, () => {
     expect(stubUnit?.status).toBe('unported')
     expect(stubUnit?.registeredUntested).toBe(false)
 
-    const noTests = runInventory(items, {
+    const noTests = runInventory(items, { ...sharedSources,
       testSources: testSourcesWithout(['ITEM_POWER_HERB', 'HOLD_EFFECT_POWER_HERB']),
     })
     const testUnit = unitFor(noTests, 'hold-trigger', 'HOLD_EFFECT_POWER_HERB', 'BattleScript_EffectElectroShot')
@@ -174,14 +205,14 @@ describe('cycle 152d2 - per-site mutation checks', { timeout: 180_000 }, () => {
   })
 
   it('EatTargetBerry: stub the pocket branch -> unported; remove its tests -> registeredUntested', () => {
-    const stubbed = runInventory(items, {
+    const stubbed = runInventory(items, { ...sharedSources,
       productionFiles: stubProductionFile('web/src/engine/sim/moveEnd.ts', 'POCKET_BERRIES', 'POCKET_STUBBED'),
     })
     const stubUnit = unitFor(stubbed, 'hold-trigger', 'POCKET_BERRIES', 'EatTargetBerry')
     expect(stubUnit?.status).toBe('unported')
     expect(stubUnit?.registeredUntested).toBe(false)
 
-    const noTests = runInventory(items, {
+    const noTests = runInventory(items, { ...sharedSources,
       testSources: testSourcesWithout(['MOVE_BUG_BITE', 'MOVE_PLUCK', 'ABILITY_STICKY_HOLD']),
     })
     const testUnit = unitFor(noTests, 'hold-trigger', 'POCKET_BERRIES', 'EatTargetBerry')
@@ -190,7 +221,7 @@ describe('cycle 152d2 - per-site mutation checks', { timeout: 180_000 }, () => {
   })
 
   it('CHANGE_TYPE_ON_ITEM: stub the branch -> unported; remove its tests -> registeredUntested', () => {
-    const stubbed = runInventory(items, {
+    const stubbed = runInventory(items, { ...sharedSources,
       productionFiles: stubProductionFile(
         'web/src/engine/calculate.ts',
         'changeTypeHoldEffect',
@@ -201,7 +232,7 @@ describe('cycle 152d2 - per-site mutation checks', { timeout: 180_000 }, () => {
     expect(stubUnit?.status).toBe('unported')
     expect(stubUnit?.registeredUntested).toBe(false)
 
-    const noTests = runInventory(items, {
+    const noTests = runInventory(items, { ...sharedSources,
       testSources: testSourcesWithout(['MOVE_JUDGMENT', 'MOVE_MULTI_ATTACK']),
     })
     const testUnit = unitFor(noTests, 'hold-trigger', 'changeTypeHoldEffect', 'CHANGE_TYPE_ON_ITEM:5036')
@@ -217,6 +248,7 @@ describe('cycle 152d2 - negatives and pinned counts', { timeout: 180_000 }, () =
     ).toBeGreaterThan(0)
     expect(() =>
       runInventory(items, {
+        ...sharedSources,
         allowlist: [{ key: 'ITEM_FABRICATED', reason: 'fabricated', cite: 'battle_debug.c' }],
       }),
     ).toThrow()
@@ -231,6 +263,7 @@ describe('cycle 152d2 - negatives and pinned counts', { timeout: 180_000 }, () =
       'return',
     ].join(String.fromCharCode(10))
     const result = runInventory(items, {
+      ...sharedSources,
       holdTriggerScriptSources: { [SCRIPT_FILE]: synthetic },
     })
     expect(
@@ -248,7 +281,7 @@ describe('cycle 152d2 - negatives and pinned counts', { timeout: 180_000 }, () =
   })
 
   it('counts: +7 Power Herb, +2 EatTargetBerry, +4 CHANGE_TYPE_ON_ITEM, -1 Power Herb item-data', () => {
-    const result = runInventory(items)
+    const result = baselineInventory()
     const count = (kind: ItemUnit['kind']) => result.units.filter((unit) => unit.kind === kind).length
 
     // Cycle 152d3: +14 Enigma hold-trigger units (3 ported, 11 allowlisted).

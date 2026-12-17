@@ -11,6 +11,12 @@ import {
 
 const items = loadItems()
 
+let baselineResult: ItemInventoryResult | undefined
+function baselineInventory(): ItemInventoryResult {
+  baselineResult ??= runInventory(items)
+  return baselineResult
+}
+
 function unitFor(
   result: ItemInventoryResult,
   kind: ItemUnit['kind'],
@@ -27,7 +33,7 @@ describe('cycle 152g - battle_ai_ability.c is an AI trigger file', () => {
   })
 
   it('classifies both Booster Energy ScoreSwitchInAbility sites as ai-trigger', () => {
-    const result = runInventory(items)
+    const result = baselineInventory()
 
     const proto = unitFor(result, 'ai-trigger', 'HOLD_EFFECT_BOOSTER_ENERGY', 'ScoreSwitchInAbility:1070')
     expect(proto).toBeDefined()
@@ -48,7 +54,7 @@ describe('cycle 152g - battle_ai_ability.c is an AI trigger file', () => {
   })
 
   it('keeps the CanFling citation on the definition line, not the comment above it', () => {
-    const result = runInventory(items)
+    const result = baselineInventory()
     const canFling = unitFor(result, 'fling', 'CanFling', 'CanFling')
     expect(canFling?.citation).toBe('pipeline/.upstream/eliteredux-source/src/battle_util.c:8414')
   })

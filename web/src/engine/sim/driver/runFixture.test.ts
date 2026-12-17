@@ -202,14 +202,23 @@ describe('buildRunFixture', () => {
   })
 
   it('does not add a format key to a single fight with includeDoubles', () => {
-    const singleResult = buildRunFixture(data, BASE_TEAM, {
-      fightIds: [E4_FIGHT_IDS[0]!],
-      includeDoubles: true,
-    })
-    expect(singleResult.skipped).toEqual([])
-    expect(singleResult.fixture.fights).toHaveLength(1)
-    const fight = singleResult.fixture.fights[0]!
-    expect('format' in fight).toBe(false)
+    // This test guards buildRunFixture's option handling, not the real set
+    // search (the beforeAll build above is the real build for this same fight),
+    // so it reuses the guard-test stub instead of running the search again.
+    stubBuildUnitSetsForGuardTests()
+    try {
+      const singleResult = buildRunFixture(data, BASE_TEAM, {
+        fightIds: [E4_FIGHT_IDS[0]!],
+        includeDoubles: true,
+      })
+      expect(singleResult.skipped).toEqual([])
+      expect(singleResult.fixture.fights).toHaveLength(1)
+      const fight = singleResult.fixture.fights[0]!
+      expect('format' in fight).toBe(false)
+    } finally {
+      vi.mocked(buildUnitSets).mockImplementation(realBuildUnitSets)
+      vi.mocked(buildUnitSets).mockClear()
+    }
   }, 600_000)
 
   it('throws on a fight id that is not in FIGHTS', () => {

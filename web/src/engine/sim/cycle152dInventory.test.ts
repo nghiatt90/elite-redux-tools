@@ -1,16 +1,47 @@
 /* eslint-disable react-hooks/rules-of-hooks -- useMove is the sim's action builder, not a React hook */
 import { describe, expect, it } from 'vitest'
 import {
+  loadAiTriggerSources,
+  loadEngineAiProductionFiles,
+  loadEngineAiTestFiles,
   loadEngineProductionFiles,
   loadEngineTestFiles,
+  loadFlingSource,
+  loadHoldTriggerScriptSources,
+  loadHoldTriggerSources,
   loadItems,
+  loadMegaRows,
   runInventory,
+  type ItemInventoryOptions,
   type ItemInventoryResult,
   type ItemUnit,
   type SourceFile,
 } from './driver/itemInventory'
 
 const items = loadItems()
+
+// The inventory scan is the expensive part of every runInventory call, so each
+// distinct scan runs once per file and readonly disk inputs load once.
+const engineTestFiles = loadEngineTestFiles()
+const productionFiles = loadEngineProductionFiles()
+const sharedSources: ItemInventoryOptions = {
+  holdTriggerSources: loadHoldTriggerSources(),
+  holdTriggerScriptSources: loadHoldTriggerScriptSources(),
+  aiTriggerSources: loadAiTriggerSources(),
+  flingSource: loadFlingSource(),
+  productionFiles,
+  aiProductionFiles: loadEngineAiProductionFiles(),
+  // Same test corpus the default raw scan builds: non-driver test files, AI
+  // and non-AI, comment/title/skip cleaned.
+  testSources: [...engineTestFiles, ...loadEngineAiTestFiles()],
+  megaRows: loadMegaRows(),
+}
+
+let baselineResult: ItemInventoryResult | undefined
+function baselineInventory(): ItemInventoryResult {
+  baselineResult ??= runInventory(items, sharedSources)
+  return baselineResult
+}
 
 const SCRIPT_FILE = 'battle_scripts_1.s'
 const SCRIPT_REPO_PATH = 'pipeline/.upstream/eliteredux-source/data/battle_scripts_1.s'
@@ -34,17 +65,17 @@ function unitFor(
 function testEvidenceIsQualifying(unit: ItemUnit | undefined, tokens: string[]): boolean {
   if (!unit?.testFile) return false
   if (unit.testFile.includes('/sim/ai/')) return false
-  const source = loadEngineTestFiles().find((file) => file.file === unit.testFile)
+  const source = engineTestFiles.find((file) => file.file === unit.testFile)
   if (!source) return false
   return tokens.some((token) => source.source.includes(token))
 }
 
 function testSourcesWithout(tokens: string[]): SourceFile[] {
-  return loadEngineTestFiles().filter((file) => !tokens.some((token) => file.source.includes(token)))
+  return engineTestFiles.filter((file) => !tokens.some((token) => file.source.includes(token)))
 }
 
 function stubProductionFile(fileToStub: string, token: string, replacement: string): SourceFile[] {
-  return loadEngineProductionFiles().map((file) =>
+  return productionFiles.map((file) =>
     file.file === fileToStub
       ? { file: file.file, source: file.source.replace(new RegExp(token, 'g'), replacement) }
       : file,
@@ -53,7 +84,7 @@ function stubProductionFile(fileToStub: string, token: string, replacement: stri
 
 describe('cycle 152d - battle-script hold triggers (A)', { timeout: 180_000 }, () => {
   it('baseline: the five script trigger sites exist with their C citations and statuses', () => {
-    const result = runInventory(items)
+    const result = baselineInventory()
     const units = scriptUnits(result)
     // 5 cycle-152d labels + 7 Power Herb `twoturnmoveacceleratecheck` labels (cycle 152d2)
     // + the synthetic BattleScript_MoveEffectBugBite site (also in battle_scripts_1.s).
@@ -90,7 +121,7 @@ describe('cycle 152d - battle-script hold triggers (A)', { timeout: 180_000 }, (
     // script after Cute Charm infatuates the attacker. moveEffects.ts only ports the
     // attacker path (:5212-5222); the Cute Charm block in moveEnd.ts never re-checks the
     // attacker's knot. A test naming the effect must not make this site ported.
-    const result = runInventory(items, {
+    const result = runInventory(items, { ...sharedSources,
       testSources: [
         { file: 'web/src/engine/sim/fabricatedDestinyKnot.test.ts', source: 'HOLD_EFFECT_DESTINY_KNOT' },
       ],
@@ -111,7 +142,7 @@ describe('cycle 152d - battle-script hold triggers (A)', { timeout: 180_000 }, (
       '\treturn',
     ].join('\n')
 
-    const result = runInventory(items, {
+    const result = runInventory(items, { ...sharedSources,
       holdTriggerScriptSources: { [SCRIPT_FILE]: synthetic },
     })
     // The synthetic BattleScript_MoveEffectBugBite unit is always emitted for its
@@ -129,7 +160,7 @@ describe('cycle 152d - battle-script hold triggers (A)', { timeout: 180_000 }, (
 
 describe('cycle 152d - unscanned C files (B)', { timeout: 180_000 }, () => {
   it('baseline: the five unscanned-file units exist with their citations and kinds', () => {
-    const result = runInventory(items)
+    const result = baselineInventory()
 
     const megaChoice = unitFor(result, 'ai-trigger', 'HOLD_EFFECT_PRIMAL_ORB', 'OpponentHandleChooseMove')
     expect(megaChoice?.citation).toBe(
@@ -168,7 +199,7 @@ describe('cycle 152d - unscanned C files (B)', { timeout: 180_000 }, () => {
 
 describe('cycle 152d - per-site mutation checks', { timeout: 180_000 }, () => {
   it('Destiny Knot attacker path: stub handler -> unported; remove its tests -> registeredUntested', () => {
-    const stubbed = runInventory(items, {
+    const stubbed = runInventory(items, { ...sharedSources,
       productionFiles: stubProductionFile(
         'web/src/engine/sim/moveEffects.ts',
         'HOLD_EFFECT_DESTINY_KNOT',
@@ -179,7 +210,7 @@ describe('cycle 152d - per-site mutation checks', { timeout: 180_000 }, () => {
     expect(stubUnit?.status).toBe('unported')
     expect(stubUnit?.registeredUntested).toBe(false)
 
-    const noTests = runInventory(items, {
+    const noTests = runInventory(items, { ...sharedSources,
       testSources: testSourcesWithout(['HOLD_EFFECT_DESTINY_KNOT', 'ITEM_DESTINY_KNOT']),
     })
     const testUnit = unitFor(noTests, 'hold-trigger', 'HOLD_EFFECT_DESTINY_KNOT', 'BattleScript_TryDestinyKnotAttacker')
@@ -188,7 +219,7 @@ describe('cycle 152d - per-site mutation checks', { timeout: 180_000 }, () => {
   })
 
   it('Focus Sash: stub handler -> unported; remove its tests -> registeredUntested', () => {
-    const stubbed = runInventory(items, {
+    const stubbed = runInventory(items, { ...sharedSources,
       productionFiles: stubProductionFile(
         'web/src/engine/sim/turn.ts',
         'HOLD_EFFECT_FOCUS_SASH',
@@ -199,7 +230,7 @@ describe('cycle 152d - per-site mutation checks', { timeout: 180_000 }, () => {
     expect(stubUnit?.status).toBe('unported')
     expect(stubUnit?.registeredUntested).toBe(false)
 
-    const noTests = runInventory(items, {
+    const noTests = runInventory(items, { ...sharedSources,
       testSources: testSourcesWithout(['HOLD_EFFECT_FOCUS_SASH', 'ITEM_FOCUS_SASH']),
     })
     const testUnit = unitFor(noTests, 'hold-trigger', 'HOLD_EFFECT_FOCUS_SASH', 'BattleScript_HangedOnMsg')
@@ -211,7 +242,7 @@ describe('cycle 152d - per-site mutation checks', { timeout: 180_000 }, () => {
     // statBuffs.ts also reads the amulet (ChangeStatBuffs' own re-check); the unit's
     // evidence is keyed to the moveEnd.ts Gulp Missile branch, so stubbing only that
     // file must be enough.
-    const stubbed = runInventory(items, {
+    const stubbed = runInventory(items, { ...sharedSources,
       productionFiles: stubProductionFile(
         'web/src/engine/sim/moveEnd.ts',
         'HOLD_EFFECT_CLEAR_AMULET',
@@ -222,7 +253,7 @@ describe('cycle 152d - per-site mutation checks', { timeout: 180_000 }, () => {
     expect(stubUnit?.status).toBe('unported')
     expect(stubUnit?.registeredUntested).toBe(false)
 
-    const noTests = runInventory(items, {
+    const noTests = runInventory(items, { ...sharedSources,
       testSources: testSourcesWithout(['HOLD_EFFECT_CLEAR_AMULET', 'ITEM_CLEAR_AMULET']),
     })
     const testUnit = unitFor(noTests, 'hold-trigger', 'HOLD_EFFECT_CLEAR_AMULET', 'BattleScript_GulpMissileGulping')
@@ -233,7 +264,7 @@ describe('cycle 152d - per-site mutation checks', { timeout: 180_000 }, () => {
 
 describe('cycle 152d - pinned counts', { timeout: 180_000 }, () => {
   it('adds exactly 8 hold-trigger and 2 ai-trigger units, and 2 former item-data units now have hold units', () => {
-    const result = runInventory(items)
+    const result = baselineInventory()
     const count = (kind: ItemUnit['kind']) => result.units.filter((unit) => unit.kind === kind).length
 
     // Cycle 152d: +5 battle-script sites, +2 Booster Energy lines, +1 Acrobatics gem = 8.
