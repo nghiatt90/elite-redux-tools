@@ -50,12 +50,13 @@
 //     per IsSuppressed (battle_util.c:9187).
 //
 //   Switch-in items (ITEMEFFECT_ON_SWITCH_IN, battle_util.c:5418-5604) --
-//   GAPPED, by name, only when the incoming mon's item's resolvedHoldEffect is
-//   one of SWITCH_IN_HOLD_EFFECTS below (transcribed from that switch's own
-//   `case HOLD_EFFECT_*` list, same "transcribed by name" precedent as
-//   endTurn.ts's ITEMS_1_2_HOLD_EFFECTS).
+//   the eight berry/stat-reset cases shared with end-of-turn reuse
+//   endTurnItems.ts's applyEndTurnBerry (CURE_CONFUSION has no switch-in case);
+//   the rest are GAPPED, by name, when resolvedHoldEffect is one of
+//   SWITCH_IN_HOLD_EFFECTS below (same precedent as endTurn.ts's ITEMS_1_2).
 
 import { clearBattlerLastTakenMove, createBattlerState } from './create'
+import { applyEndTurnBerry } from './endTurnItems'
 import {
   clearFlag,
   hasFlag,
@@ -98,16 +99,14 @@ export {
 
 
 
-/** ITEMEFFECT_ON_SWITCH_IN's own `case HOLD_EFFECT_*` list, battle_util.c:
- * 5421-5603 (the whole switch inside `if (!gTurnStructs[battlerId].
+/** ITEMEFFECT_ON_SWITCH_IN's remaining gapped `case HOLD_EFFECT_*` list,
+ * battle_util.c:5419-5603 (the switch inside `if (!gTurnStructs[battlerId].
  * switchInItemDone)`), transcribed by name. */
 const SWITCH_IN_HOLD_EFFECTS: ReadonlySet<string> = new Set([
-  'HOLD_EFFECT_DOUBLE_PRIZE', 'HOLD_EFFECT_RESTORE_STATS', 'HOLD_EFFECT_CONFUSE_SPICY', 'HOLD_EFFECT_CONFUSE_DRY',
-  'HOLD_EFFECT_CONFUSE_SWEET', 'HOLD_EFFECT_CONFUSE_BITTER', 'HOLD_EFFECT_CONFUSE_SOUR', 'HOLD_EFFECT_ATTACK_UP',
-  'HOLD_EFFECT_DEFENSE_UP', 'HOLD_EFFECT_SPEED_UP', 'HOLD_EFFECT_SP_ATTACK_UP', 'HOLD_EFFECT_SP_DEFENSE_UP',
-  'HOLD_EFFECT_CRITICAL_UP', 'HOLD_EFFECT_RANDOM_STAT_UP', 'HOLD_EFFECT_CURE_PAR', 'HOLD_EFFECT_CURE_PSN',
-  'HOLD_EFFECT_CURE_BRN', 'HOLD_EFFECT_CURE_FRZ', 'HOLD_EFFECT_CURE_SLP', 'HOLD_EFFECT_CURE_STATUS',
-  'HOLD_EFFECT_RESTORE_HP', 'HOLD_EFFECT_HONEY', 'HOLD_EFFECT_RESTORE_PCT_HP', 'HOLD_EFFECT_AIR_BALLOON',
+  'HOLD_EFFECT_DOUBLE_PRIZE', 'HOLD_EFFECT_CONFUSE_SPICY', 'HOLD_EFFECT_CONFUSE_DRY', 'HOLD_EFFECT_CONFUSE_SWEET',
+  'HOLD_EFFECT_CONFUSE_BITTER', 'HOLD_EFFECT_CONFUSE_SOUR', 'HOLD_EFFECT_ATTACK_UP', 'HOLD_EFFECT_DEFENSE_UP',
+  'HOLD_EFFECT_SPEED_UP', 'HOLD_EFFECT_SP_ATTACK_UP', 'HOLD_EFFECT_SP_DEFENSE_UP', 'HOLD_EFFECT_CRITICAL_UP',
+  'HOLD_EFFECT_RANDOM_STAT_UP', 'HOLD_EFFECT_CURE_STATUS', 'HOLD_EFFECT_HONEY', 'HOLD_EFFECT_AIR_BALLOON',
   'HOLD_EFFECT_ROOM_SERVICE', 'HOLD_EFFECT_SEEDS',
 ])
 
@@ -320,6 +319,7 @@ export function switchIn(
       return
     }
   }
+  if (heldEffect !== 'HOLD_EFFECT_CURE_CONFUSION') applyEndTurnBerry(state, battlerId, heldEffect, deps.dataContext, unmodelled)
   if (heldEffect !== null && SWITCH_IN_HOLD_EFFECTS.has(heldEffect)) {
     unmodelled.push(`battler ${battlerId}: ITEMEFFECT_ON_SWITCH_IN (battle_util.c:5418-5604) is not applied -- ${incoming.itemId}'s switch-in hold effect (${heldEffect}) was not run`)
   }
