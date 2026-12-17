@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { generateInventoryDocImpl } from './abilityHookInventoryDoc'
+import { memoString } from './inventoryMemo'
 import { lookupAbility } from '../../abilities/registry'
 import { isUnmodelled, type AbilityEntry } from '../../abilities/types'
 import '../../abilities/impl/index' // side-effect registration populates registry
@@ -1023,7 +1024,7 @@ function stripStringLiterals(text: string): string {
  * so a `//` inside a URL is not a comment; string literals themselves are kept so callers can still
  * match `'ABILITY_X'`.
  */
-function stripCommentsPreservingLayout(text: string): string {
+const stripCommentsPreservingLayout = memoString(function stripCommentsPreservingLayoutUncached(text: string): string {
   const out = text.split('')
   let i = 0
   while (i < text.length) {
@@ -1057,7 +1058,7 @@ function stripCommentsPreservingLayout(text: string): string {
     i++
   }
   return out.join('')
-}
+})
 
 /** Removes `name( ... )` calls with balanced parentheses. */
 function removeBalancedCalls(text: string, name: string): string {

@@ -167,3 +167,43 @@ Combining all three in a temporary copy took a baseline call from 19,877 ms to
 **2,224 ms** (~89% reduction) with byte-identical output. Candidate 1 is the
 dominant win; candidate 2 is independent and cheap; candidate 3 is the
 remaining per-token cost after caching the cleaning.
+
+## 4. moveInventory runInventory
+
+Measured 2026-12-18 on commit `e3f900d4`, Node v24.19.0, vitest 5.1.0. Inputs: first full call
+in `cycle151bInventory.test.ts`, `runInventory(loadMoves(), loadMoveBehaviors(), { scripts: parseScripts() })`
+(1945 units, 1720 ported). V8 lines are transpiled; temp files were moved out after measuring.
+**Total: 6,713.7 ms** for one unmodified call (1 ms `node:inspector` profiler); 6,967.8 ms
+with call-count wrappers on a copy of `moveInventory.ts`.
+
+### Top 10 functions by CPU self time (unmodified, 6,713.7 ms sampled)
+
+| # | Function (source) | Self ms | % |
+|---|---|---:|---:|
+| 1 | `stripCommentsPreservingLayout` (`abilityHookInventory.ts:1026`) | 5,724.1 | 85.3% |
+| 2 | (garbage collector) | 540.6 | 8.1% |
+| 3 | anonymous callback (`moveInventory.ts`, transpiled :1836) | 128.2 | 1.9% |
+| 4 | `buildTestEvidence` (`moveInventory.ts:2093`) | 43.2 | 0.6% |
+| 5 | `stripComments` (`moveInventory.ts:209`) | 42.2 | 0.6% |
+| 6 | `post` (`node:inspector`, profiler overhead) | 40.5 | 0.6% |
+| 7 | `locateFunctionSlice` (`abilityHookInventory.ts:302`) | 39.1 | 0.6% |
+| 8 | anonymous callback (`moveInventory.ts`, transpiled :1458) | 31.9 | 0.5% |
+| 9 | `wrapperFunctionNames` (`moveInventory.ts:2014`) | 14.6 | 0.2% |
+| 10 | `matchPair` (`moveInventory.ts:506`) | 12.4 | 0.2% |
+
+### Helper calls vs distinct inputs (one instrumented call)
+
+| Helper | Calls | Distinct inputs | Ratio |
+|---|---:|---:|---:|
+| `stripCommentsPreservingLayout` (via `extractRawFunctionSlice`) | 216 | 5 source strings | 43.2x |
+| `tryExtractFunctionSlice(source, declaration)` | 216 | 207 | 1.0x (5 distinct `source`) |
+| `stripComments` | 1,054 | 1,039 | 1.0x |
+| `stripNoteOnlyBlocks` | 149 | 136 | 1.1x |
+| `stripStringLiterals` | 205 | 197 | 1.0x |
+| `stripDeadCode` | 1 | 1 | 1.0x |
+| `new RegExp` (all sites) | 7,132 | 172 patterns | 41.5x |
+
+Only `stripCommentsPreservingLayout` and the per-call `new RegExp` (in
+`wrapperFunctionNames` and `callsAny`) clear the 10x rule; `stripCommentsPreservingLayout`
+is memoised with `memoString` and the flagless call patterns use a cached `RegExp` in
+`inventoryMemo.ts`.

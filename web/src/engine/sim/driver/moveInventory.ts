@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { extractRawFunctionSlice } from './abilityHookInventory'
+import { callPattern } from './inventoryMemo'
 import { AUDIT_ALLOWLIST, type AuditAllowance } from './auditAllowlist'
 import { VERIFIED_MOVE_EFFECTS } from './verifiedMoveEffects'
 import {
@@ -2021,7 +2022,7 @@ export function wrapperFunctionNames(source: string): Set<string> {
     for (const [name, body] of bodies) {
       if (wrappers.has(name)) continue
       for (const wrapper of wrappers) {
-        if (new RegExp(`\\b${escapeRegExp(wrapper)}\\s*\\(`).test(body)) {
+        if (callPattern(wrapper).test(body)) {
           wrappers.add(name)
           changed = true
           break
@@ -2034,7 +2035,7 @@ export function wrapperFunctionNames(source: string): Set<string> {
 
 function callsAny(text: string, names: Iterable<string>): boolean {
   for (const name of names) {
-    if (new RegExp(`\\b${escapeRegExp(name)}\\s*\\(`).test(text)) return true
+    if (callPattern(name).test(text)) return true
   }
   return false
 }
@@ -2438,10 +2439,6 @@ export function loadMoveEffectProtoLines(): Map<string, number> {
 
 function behaviorInForce(move: MoveRecord, behaviors: MoveBehaviors): BehaviorRecord {
   return move.customBehavior ?? (move.effect ? behaviors[move.effect] : undefined) ?? {}
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 function secondaryHasProductionPath(name: string): boolean {

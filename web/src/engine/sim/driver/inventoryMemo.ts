@@ -28,3 +28,15 @@ export function memoString(fn: (s: string) => string): (s: string) => string {
     return result
   }
 }
+
+const callPatternCache = new Map<string, RegExp>()
+
+/** Cached `\b<name>\s*\(` call-site pattern; it has no `g`/`y` flag, so `.test` is stateless. */
+export function callPattern(name: string): RegExp {
+  let pattern = callPatternCache.get(name)
+  if (!pattern) {
+    pattern = new RegExp(`\\b${escapeRegExp(name)}\\s*\\(`)
+    if (!pattern.global && !pattern.sticky) callPatternCache.set(name, pattern)
+  }
+  return pattern
+}
