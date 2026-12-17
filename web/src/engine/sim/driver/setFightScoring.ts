@@ -21,7 +21,12 @@ import type { SimDataBundle, TrainerData } from './loadSimData'
 import { stateWithReserve } from './rolePolicy'
 import { aiDamageDepsFor, createSession, groundingFor, turnOrderFor, type BattleSession } from './session'
 
-export interface MoveFoeMatchup { minPct: number; maxPct: number }
+export interface MoveFoeMatchup {
+  minPct: number
+  maxPct: number
+  /** The move's priority (absent = 0). */
+  priority?: number
+}
 export interface FoeMatchupEntry {
   outspeeds: boolean
   moves: Record<string, MoveFoeMatchup>
@@ -29,6 +34,10 @@ export interface FoeMatchupEntry {
    * (ignoring Focus Sash / Sturdy at full HP). Optional so hand-built entries
    * without the measurement score exactly as before. */
   foeOhkosUs?: boolean
+  /** True when the foe survives one hit from full HP: it holds ITEM_FOCUS_SASH,
+   * or has ABILITY_STURDY. Optional so hand-built entries score exactly as
+   * before. */
+  foeHangsOn?: boolean
 }
 
 export interface FightContext {
@@ -51,7 +60,8 @@ export const EMPTY_MODIFIER: TableModifier = {
 /**
  * One-foe table score:
  * `10 * (2HKO'd) + 4 * (OHKO'd) + min(bestMaxPct, 100) / 100
- *  + 2 * (outspeed-and-OHKO'd) - 3 * (foe OHKOs us)`.
+ *  + 2 * (outspeed-and-OHKO'd) + 2 * (priority finisher against a faster
+ *  Sash/Sturdy foe) - 3 * (foe OHKOs us)`.
  */
 export function oneFoeTableScore(
   foe: FoeMatchupEntry,
@@ -59,18 +69,22 @@ export function oneFoeTableScore(
 ): number {
   let bestMinPct = 0
   let bestMaxPct = 0
+  let hasPriorityHit = false
   for (const moveId of moveIds) {
     if (!moveId) continue
     const matchup = foe.moves[moveId]
     if (!matchup) continue
     if (matchup.minPct > bestMinPct) bestMinPct = matchup.minPct
     if (matchup.maxPct > bestMaxPct) bestMaxPct = matchup.maxPct
+    if ((matchup.priority ?? 0) > 0 && matchup.minPct > 0) hasPriorityHit = true
   }
   const twoHko = bestMinPct >= 50 ? 1 : 0
   const ohko = bestMinPct >= 100 ? 1 : 0
   const outspeedOhko = foe.outspeeds && bestMinPct >= 100 ? 1 : 0
+  const priorityFinisher = foe.foeHangsOn === true && !foe.outspeeds && hasPriorityHit ? 1 : 0
   const foeOhkoPenalty = foe.foeOhkosUs === true ? 3 : 0
-  return 10 * twoHko + 4 * ohko + Math.min(bestMaxPct, 100) / 100 + 2 * outspeedOhko - foeOhkoPenalty
+  return 10 * twoHko + 4 * ohko + Math.min(bestMaxPct, 100) / 100 + 2 * outspeedOhko
+    + 2 * priorityFinisher - foeOhkoPenalty
 }
 
 /** Table score of a move set against one fight (sum of one-foe scores). */
@@ -283,14 +297,15 @@ export function scoreFoeWithState(
   const moves: Record<string, MoveFoeMatchup> = {}
 
   for (const moveId of damagingPool) {
+    const priority = data.dataContext.move(moveId)?.priority ?? 0
     const res = aiDamageRolls(state, moveId, 0, 1, deps)
     if (!res || foeMaxHp <= 0) {
-      moves[moveId] = { minPct: 0, maxPct: 0 }
+      moves[moveId] = { minPct: 0, maxPct: 0, priority }
       continue
     }
     const rolls = res.totalRolls ?? res.rolls
     if (rolls.length === 0) {
-      moves[moveId] = { minPct: 0, maxPct: 0 }
+      moves[moveId] = { minPct: 0, maxPct: 0, priority }
       continue
     }
     let minRoll = rolls[0]!
@@ -307,12 +322,18 @@ export function scoreFoeWithState(
     moves[moveId] = {
       minPct: (minRoll / foeMaxHp) * 100 * factor * hit,
       maxPct: (maxRoll / foeMaxHp) * 100 * factor * hit,
+      priority,
     }
   }
 
   const foeBattler = state.battlers[1]
   const ourBattler = state.battlers[0]
   let foeOhkosUs = false
+  let foeHangsOn = false
+  if (foeBattler) {
+    foeHangsOn = foeBattler.mon.itemId === 'ITEM_FOCUS_SASH' ||
+      battlerHasSimAbility(state, foeBattler, 'ABILITY_STURDY', false, 0, false, deps.dataContext)
+  }
   if (foeBattler && ourBattler) {
     let bestSingleMin = 0
     let bestMultiMin = 0
@@ -341,7 +362,7 @@ export function scoreFoeWithState(
     foeOhkosUs = bestMultiMin >= ourHp || (bestSingleMin >= ourHp && !survivesOneHitFromFull)
   }
 
-  return { outspeeds, moves, foeOhkosUs }
+  return { outspeeds, moves, foeOhkosUs, foeHangsOn }
 }
 
 export function buildFoeWithOptionalMega(
