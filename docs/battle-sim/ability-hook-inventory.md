@@ -206,7 +206,7 @@ Static detection of bitfield names across production TypeScript source files und
 | `redirectType` | No | *(not read by sim or engine code)* |
 | `removesStatusOnImmunity` | Yes | `web/src/engine/sim/moveEnd.ts`, `web/src/engine/sim/statusEffects.ts` |
 | `resistsFortKnox` | Yes | `web/src/engine/abilities/dispatchCalc.ts`, `web/src/engine/abilities/impl/08-swarm-family.ts`, `web/src/engine/abilities/impl/15-ate-family-and-onstab.ts`, `web/src/engine/abilities/impl/24-parental-bond.ts`, `web/src/engine/abilities/types.ts` |
-| `ripen` | Yes | `web/src/engine/calculate.ts`, `web/src/engine/sim/accuracy.ts`, `web/src/engine/sim/ai/aiCheckViability.ts`, `web/src/engine/sim/moveEffects.ts` |
+| `ripen` | Yes | `web/src/engine/calculate.ts`, `web/src/engine/sim/accuracy.ts`, `web/src/engine/sim/ai/aiCheckViability.ts`, `web/src/engine/sim/driver/foeHitsToKo.ts`, `web/src/engine/sim/driver/setFightScoring.ts`, `web/src/engine/sim/moveEffects.ts` |
 | `ruinStat` | Yes | `web/src/engine/abilities/impl/14-on-stat-a.ts`, `web/src/engine/abilities/types.ts` |
 | `sandImmune` | Yes | `web/src/engine/sim/driver/expectimax.ts`, `web/src/engine/sim/fieldEndTurn.ts` |
 | `setStateOnEffect` | Yes | `web/src/engine/sim/statBuffs.ts`, `web/src/engine/sim/statusEffects.ts` |
