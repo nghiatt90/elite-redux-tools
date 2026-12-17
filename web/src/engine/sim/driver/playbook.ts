@@ -37,6 +37,7 @@ export interface PlaybookFight {
   trainer: string
   rules: Record<string, PlaybookRule[]>
   replace: string[]
+  replaceVs?: Record<string, string[]>
 }
 
 export interface Playbook {
@@ -177,6 +178,14 @@ export function validatePlaybook(x: unknown): Playbook {
       }
     }
     assertStringArray(fight.replace, `${fPath}.replace`)
+    if (fight.replaceVs !== undefined) {
+      if (!isPlainObject(fight.replaceVs)) {
+        throw new Error(`${fPath}.replaceVs must be an object`)
+      }
+      for (const [foe, order] of Object.entries(fight.replaceVs)) {
+        assertStringArray(order, `${fPath}.replaceVs.${foe}`)
+      }
+    }
   }
   return x as unknown as Playbook
 }
@@ -295,11 +304,18 @@ export function createPlaybookPolicy(
   const replacement = (state: BattleState, battlerId: number): number => {
     const slots = switchableBenchSlots(state, battlerId)
     const party = state.sides[battlerId & 1].party
-    for (const species of fight.replace) {
-      const match = slots.find((slot) => party[slot]?.speciesId === species)
-      if (match !== undefined) return match
+    const firstSlot = (speciesList: readonly string[]): number | undefined => {
+      for (const species of speciesList) {
+        const match = slots.find((slot) => party[slot]?.speciesId === species)
+        if (match !== undefined) return match
+      }
+      return undefined
     }
-    return slots[0] ?? PARTY_SIZE
+    const foeBattler = state.battlers[1]
+    const foe = foeBattler && foeBattler.mon.hp > 0 ? foeBattler.mon.speciesId : null
+    const vs = foe ? fight.replaceVs?.[foe] : undefined
+    const match = (vs ? firstSlot(vs) : undefined) ?? firstSlot(fight.replace)
+    return match ?? slots[0] ?? PARTY_SIZE
   }
 
   return { policy, replacement }

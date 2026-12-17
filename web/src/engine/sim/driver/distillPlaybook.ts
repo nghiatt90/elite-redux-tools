@@ -3,6 +3,7 @@
 // no node:fs.
 
 import { entrySplit } from './distillEntrySplit'
+import { replaceVsOf } from './distillReplaceVs'
 import { playRoleGames } from './distillRoleGames'
 import { actionsEqual, bestHpSplit, majorityAction } from './distillSplit'
 import { selectedFightIndices } from './evalFixture'
@@ -34,11 +35,12 @@ export interface DistillSample {
 }
 
 /** One completed game's record for a fight. `replacements` lists, in order,
- * the species my side sent in as faint replacements. */
+ * the species my side sent in as faint replacements and the foe species on
+ * the field at that moment. */
 export interface DistillGame {
   won: boolean
   samples: DistillSample[]
-  replacements: string[]
+  replacements: { species: string; foe: string | null }[]
 }
 
 export interface DistillFightSpec {
@@ -81,7 +83,7 @@ function orderReplacements(
   const firstSeen = new Map<string, number>()
   let seen = 0
   for (const game of selectedGames) {
-    for (const species of game.replacements) {
+    for (const { species } of game.replacements) {
       counts.set(species, (counts.get(species) ?? 0) + 1)
       if (!firstSeen.has(species)) firstSeen.set(species, seen++)
     }
@@ -164,10 +166,13 @@ export function distillFight(
     rules[ourSpecies] = merged
   }
 
+  const replace = orderReplacements(spec.team, selected)
+  const replaceVs = replaceVsOf(selected, replace)
   return {
     trainer: spec.trainer,
     rules,
-    replace: orderReplacements(spec.team, selected),
+    replace,
+    ...(Object.keys(replaceVs).length > 0 ? { replaceVs } : {}),
   }
 }
 

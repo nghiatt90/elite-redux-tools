@@ -46,7 +46,7 @@ export function playRoleGames(
   let played = 0
   for (const seed of seeds) {
     const samples: DistillSample[] = []
-    const replacements: string[] = []
+    const replacements: { species: string; foe: string | null }[] = []
     let lastSpecies: string | null = null
     let lastTurn = -Infinity
     let record: ComparisonGameRecord
@@ -74,7 +74,10 @@ export function playRoleGames(
           const battler = state.battlers[battlerId]
           if ((battler?.mon.hp ?? 0) > 0) return
           const species = state.sides[battlerId & 1].party[slot]?.speciesId
-          if (species) replacements.push(species)
+          if (!species) return
+          const foeBattler = state.battlers[1]
+          const foe = foeBattler && foeBattler.mon.hp > 0 ? foeBattler.mon.speciesId : null
+          replacements.push({ species, foe })
         },
       })
     } catch {

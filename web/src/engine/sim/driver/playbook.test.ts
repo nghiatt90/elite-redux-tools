@@ -85,10 +85,27 @@ describe('validatePlaybook', () => {
             ],
           },
           replace: ['SPECIES_POLITOED', 'SPECIES_SWAMPERT'],
+          replaceVs: { SPECIES_CROBAT: ['SPECIES_SUDOWOODO'] },
         },
       ],
     }
     expect(validatePlaybook(raw)).toEqual(raw)
+  })
+
+  it('rejects a replaceVs value that is not a string array', () => {
+    expect(() =>
+      validatePlaybook({
+        version: 1,
+        fights: [
+          {
+            trainer: 'T1',
+            rules: {},
+            replace: [],
+            replaceVs: { SPECIES_CROBAT: 'SPECIES_SUDOWOODO' },
+          },
+        ],
+      }),
+    ).toThrow(/replaceVs\.SPECIES_CROBAT must be an array/i)
   })
 
   it('rejects version != 1', () => {
@@ -369,6 +386,37 @@ describe('createPlaybookPolicy', () => {
     const { replacement: fallbackReplacement } = createPlaybookPolicy(pbFallback, 'TRAINER_SAWYER_1')
     expect(fallbackReplacement(session.state, 0)).toBe(1)
   })
+
+  it('uses replaceVs for the foe on the field and falls through otherwise', () => {
+    const session = makeSession()
+    // Bench: slot 1 Jumpluff, slot 2 Sudowoodo; Crobat is the foe on the field.
+    session.state.sides[0].party[1]!.speciesId = 'SPECIES_JUMPLUFF'
+    session.state.sides[0].party[2]!.speciesId = 'SPECIES_SUDOWOODO'
+    session.state.battlers[1]!.mon.speciesId = 'SPECIES_CROBAT'
+
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {},
+          replace: ['SPECIES_JUMPLUFF'],
+          replaceVs: { SPECIES_CROBAT: ['SPECIES_SUDOWOODO'] },
+        },
+      ],
+    }
+    const { replacement } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+    expect(replacement(session.state, 0)).toBe(2)
+
+    // Sudowoodo fainted -> falls through to the `replace` order (Jumpluff, slot 1).
+    session.state.sides[0].party[2]!.hp = 0
+    expect(replacement(session.state, 0)).toBe(1)
+
+    // Sudowoodo alive again but a different foe on the field -> `replace` order.
+    session.state.sides[0].party[2]!.hp = session.state.sides[0].party[2]!.maxHp
+    session.state.battlers[1]!.mon.speciesId = 'SPECIES_MUK'
+    expect(replacement(session.state, 0)).toBe(1)
+  })
 })
 
 describe('renderPlaybookMarkdown', () => {
@@ -428,6 +476,24 @@ describe('renderPlaybookMarkdown', () => {
     const md = renderPlaybookMarkdown(pb)
     expect(md).toContain('1. vs Crobat and on its first turn in: switch to Politoed')
     expect(md).toContain('2. after its first turn: use Earthquake')
+  })
+
+  it('renders per-foe replacement orders after the replacement order line', () => {
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_BRAWLY_1',
+          rules: {},
+          replace: ['SPECIES_JUMPLUFF'],
+          replaceVs: { SPECIES_CROBAT: ['SPECIES_SUDOWOODO'] },
+        },
+      ],
+    }
+    const md = renderPlaybookMarkdown(pb)
+    expect(md).toContain(
+      'Replacement order: Jumpluff\nReplacement vs Crobat: Sudowoodo\nNo rule matches:',
+    )
   })
 })
 

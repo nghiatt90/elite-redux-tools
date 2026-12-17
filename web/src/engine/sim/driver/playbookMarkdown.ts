@@ -83,6 +83,9 @@ export function renderPlaybookMarkdown(playbook: Playbook): string {
     lines.push('')
     const replaceText = fight.replace.length > 0 ? fight.replace.map(formatSpecies).join(' > ') : 'none'
     lines.push(`Replacement order: ${replaceText}`)
+    for (const [foe, order] of Object.entries(fight.replaceVs ?? {})) {
+      lines.push(`Replacement vs ${formatSpecies(foe)}: ${order.map(formatSpecies).join(' > ')}`)
+    }
     lines.push('No rule matches: use the first usable move in moveset order.')
   }
 

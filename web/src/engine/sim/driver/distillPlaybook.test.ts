@@ -36,7 +36,7 @@ function sample(
 function game(
   won: boolean,
   samples: DistillSample[],
-  replacements: string[] = [],
+  replacements: { species: string; foe: string | null }[] = [],
 ): DistillGame {
   return { won, samples, replacements }
 }
@@ -212,9 +212,15 @@ describe('distillFight', () => {
     const fight = distillFight(
       { trainer: 'TRAINER_TEST', team: ['SPECIES_A', 'SPECIES_B', 'SPECIES_C', 'SPECIES_D'] },
       [
-        game(true, [], ['SPECIES_D', 'SPECIES_C']),
-        game(true, [], ['SPECIES_C', 'SPECIES_B']),
-        game(true, [], ['SPECIES_B']),
+        game(true, [], [
+          { species: 'SPECIES_D', foe: null },
+          { species: 'SPECIES_C', foe: null },
+        ]),
+        game(true, [], [
+          { species: 'SPECIES_C', foe: null },
+          { species: 'SPECIES_B', foe: null },
+        ]),
+        game(true, [], [{ species: 'SPECIES_B', foe: null }]),
       ],
     )
     expect(fight.replace).toEqual(['SPECIES_B', 'SPECIES_C', 'SPECIES_D', 'SPECIES_A'])
