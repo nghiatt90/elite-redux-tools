@@ -1300,8 +1300,8 @@ export function applyDamage(
   if (damage > 0 && !skipDmgTrack) {
     battler.takenDmg += damage
     // battle_script_commands.c:1921-1923 sets gTakenDmgByBattler to gBattlerAttacker
-    // (BS_TARGET) or gBattlerTarget (BS_ATTACKER). The sim does not track gBattlerTarget,
-    // so a caller with no sourceBattlerId falls back to the opposing-left default.
+    // (BS_TARGET) or gBattlerTarget (BS_ATTACKER). Callers pass the C's gBattlerTarget;
+    // without one the fallback is the singles default (opposing left).
     battler.takenDmgBy = sourceBattlerId !== undefined ? sourceBattlerId : (battlerId & 1) ^ 1
   }
 
@@ -2922,7 +2922,7 @@ export function executeAction(
         unmodelled.push(...selfHit.unmodelled)
         confusionSelfHitDamage = selfHit.damage
         attackerDamage = selfHit.damage
-        applyDamage(state, battlerId, selfHit.damage, cancelFainted, deps, undefined, false, false, unmodelled)
+        applyDamage(state, battlerId, selfHit.damage, cancelFainted, deps, battlerId, false, false, unmodelled)
       } else {
         unmodelled.push(
           "CANCELLER_CONFUSED's self-hit damage (CalculateMoveDamage MOVE_NONE, battle_util.c:3376-3378, power 40 or 80 with an opposing Cosmic Daze) is not modelled; no HP was removed from the attacker",
@@ -2934,7 +2934,7 @@ export function executeAction(
       const attackerBattler = state.battlers[battlerId]!
       const powderDamage = isMagicGuardProtected(state, attackerBattler, deps.dataContext) ? 0 : Math.trunc(attackerBattler.mon.maxHp / 4)
       attackerDamage = powderDamage
-      applyDamage(state, battlerId, powderDamage, cancelFainted, deps, undefined, false, false, unmodelled)
+      applyDamage(state, battlerId, powderDamage, cancelFainted, deps, targetId ?? undefined, false, false, unmodelled)
     }
     // Every canceller script reaches BattleScript_MoveEnd: MoveUsedIsAsleep (:8594-8598), IsFrozen
     // (:8682-8687), MustRecharge (:4538-4541), Flinched (:8725-8731), IsDisabled (:7651-7655),
@@ -4511,14 +4511,14 @@ export function executeAction(
         if (!isMagicGuardProtected(state, attackerBattler, deps.dataContext)) {
           let crashDamage = Math.floor(attackerBattler.mon.maxHp / 2)
           if (hasHalfRecoilAbility(state, attackerBattler, battlerId, deps)) crashDamage = Math.floor(crashDamage / 2)
-          applyDamage(state, battlerId, crashDamage, missedFainted, deps, undefined, false, false, unmodelled)
+          applyDamage(state, battlerId, crashDamage, missedFainted, deps, currentTargetId ?? undefined, false, false, unmodelled)
           missedAttackerDamage = crashDamage
         }
       } else if (moveEffect === 'EFFECT_STEEL_BEAM') {
         // BattleScript_SteelBeamMiss (data/battle_scripts_1.s:99-106): Rock Head / Magic Guard skip dmg_1_2_attackerhp
         if (!attackerIsRecoilImmune(state, attackerBattler, battlerId, deps)) {
           const selfDmg = Math.floor(attackerBattler.mon.maxHp / 2)
-          applyDamage(state, battlerId, selfDmg, missedFainted, deps, undefined, false, false, unmodelled)
+          applyDamage(state, battlerId, selfDmg, missedFainted, deps, currentTargetId ?? undefined, false, false, unmodelled)
           missedAttackerDamage = selfDmg
         }
       }
