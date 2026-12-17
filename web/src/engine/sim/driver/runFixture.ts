@@ -18,9 +18,9 @@ export interface RunFixtureOptions {
   /** Build deferred single fights that have no chainId, using the level and run
    * team deriveRunTeams derives from the row itself. Default false. */
   includeDeferred?: boolean
-  /** Emit forced-double and partner multi fights (FIGHTS `format: 'double'` and
-   * `'multi_2_vs_2'`) as well as singles, marking doubles `format: 'double'`
-   * and partner multi fights `format: 'multi'`. Default false. */
+  /** Emit forced-double, tag and partner multi fights (FIGHTS `format: 'double'`,
+   * `'tag'` and `'multi_2_vs_2'`) as well as singles, marking doubles and tag
+   * fights `format: 'double'` and partner multi fights `format: 'multi'`. Default false. */
   includeDoubles?: boolean
 }
 
@@ -90,7 +90,8 @@ export function buildRunFixture(
       }
     }
     const isIncludedDouble =
-      figRow.format === 'double' && options?.includeDoubles === true
+      (figRow.format === 'double' || figRow.format === 'tag') &&
+      options?.includeDoubles === true
     const isIncludedMulti =
       figRow.format === 'multi_2_vs_2' && options?.includeDoubles === true
     if (figRow.format !== 'single' && !isIncludedDouble && !isIncludedMulti) {

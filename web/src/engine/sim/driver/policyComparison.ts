@@ -23,7 +23,7 @@ import type { StatKey } from '../../types'
 import type { PlayerMonSpec } from './buildParty'
 import { buildPlayerParty } from './buildParty'
 import { playChainComparisonGame, type ComparisonChainGame } from './chainComparison'
-import { healFreeChainStartingWith } from './chains'
+import { comparisonChainTrainers } from './chains'
 import { createJointExpectimaxDoublePolicy, DEFAULT_DOUBLES_EXPECTIMAX, withFirstTurnHook } from './doublesPolicy'
 import type { PlayerChoice } from './expectimax'
 import { DEFAULT_EXPECTIMAX, chooseExpectimaxAction, legalChoices } from './expectimax'
@@ -961,9 +961,9 @@ export function playComparisonGame(
   seed: number,
   options: ComparisonGameOptions = {},
 ): ComparisonGameRecord {
-  const chain = healFreeChainStartingWith(setup.data.trainerChains ?? [], setup.trainer.id)
-  if (!chain) return playSingleComparisonGame(setup, policyKind, seed, options).record
-  return playComparisonChainGame(setup, policyKind, seed, chain.trainers, options).record
+  const trainers = comparisonChainTrainers(setup.data, setup.trainer.id)
+  if (!trainers) return playSingleComparisonGame(setup, policyKind, seed, options).record
+  return playComparisonChainGame(setup, policyKind, seed, trainers, options).record
 }
 
 export interface RunFightGamesOptions {

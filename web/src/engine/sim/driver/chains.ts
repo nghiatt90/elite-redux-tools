@@ -109,3 +109,20 @@ export function healFreeChainStartingWith(
     (entry) => entry.healFree && entry.trainers.length > 1 && entry.trainers[0] === trainerId,
   )
 }
+
+/** The first trainer id of each Juan stage, in script order. */
+export function juanChainTrainers(): string[] {
+  return [JUAN_STAGE_1[0]!, JUAN_STAGE_2[0]!]
+}
+
+/** The no-heal chain a fixture fight keyed by `trainerId` plays: a healFree
+ * trainerChains entry's trainers, or Juan's two stage-first ids. */
+export function comparisonChainTrainers(
+  data: { readonly trainerChains?: readonly TrainerChain[] },
+  trainerId: string,
+): string[] | undefined {
+  const chain = healFreeChainStartingWith(data.trainerChains ?? [], trainerId)
+  if (chain) return chain.trainers
+  const juan = juanChainTrainers()
+  return juan[0] === trainerId ? juan : undefined
+}
