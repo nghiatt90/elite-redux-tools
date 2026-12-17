@@ -31,6 +31,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import rom_check  # noqa: E402
+from cbridge_pick import LEAGUE_TRAINERS, league_violations  # noqa: E402
 
 CB_PICK = os.path.join(HERE, "cbridge_pick.py")
 CB_BATCH = os.path.join(HERE, "cbridge_batch.py")
@@ -145,9 +146,29 @@ def _check_rom(args):
     raise SystemExit(2)
 
 
-def chunk_fights(n, chunks):
-    """Split 0..n-1 into `chunks` round-robin lists: c, c+chunks, ... < n."""
-    return [[i for i in range(n) if i % chunks == c] for c in range(chunks)]
+def chunk_fights(fights, chunks):
+    """Split fight indices into `chunks` chunks, keeping league fights together.
+
+    League fights (Elite Four + Champion) all go into chunk 0, which holds only
+    league fights. Non-league fights are distributed round-robin over chunks
+    1..chunks-1 in ascending fight index. With no league fights, all fights are
+    round-robin over all `chunks` chunks. `chunks == 1` returns every fight in
+    one chunk.
+    """
+    n = len(fights)
+    if chunks == 1:
+        return [list(range(n))]
+    league = [i for i, fight in enumerate(fights)
+              if fight.get("trainer") in LEAGUE_TRAINERS]
+    if not league:
+        return [[i for i in range(n) if i % chunks == c] for c in range(chunks)]
+    buckets = [[] for _ in range(chunks)]
+    buckets[0] = league
+    non_league = [i for i, fight in enumerate(fights)
+                  if fight.get("trainer") not in LEAGUE_TRAINERS]
+    for pos, i in enumerate(non_league):
+        buckets[1 + pos % (chunks - 1)].append(i)
+    return buckets
 
 
 def _write_json(path, obj):
@@ -193,12 +214,11 @@ def _run_chunked(stage, args, workdir):
     with open(in_path) as f:
         inp = json.load(f)
 
-    n = len(inp.get("fights", []))
     stage_dir = os.path.join(workdir, stage)
     os.makedirs(stage_dir, exist_ok=True)
 
     started = []
-    for c, fight_list in enumerate(chunk_fights(n, args.chunks)):
+    for c, fight_list in enumerate(chunk_fights(inp.get("fights", []), args.chunks)):
         if not fight_list:
             continue
         fix_path = os.path.join(stage_dir, "fix_%d.json" % c)
@@ -246,6 +266,13 @@ def _run_chunked(stage, args, workdir):
 
     out["source"] = (out.get("source") or "") + "+%s games=%d seed-offset=%d" % (
         stage, args.games, args.seed_offset)
+    violations = league_violations(out)
+    if violations:
+        for violation in violations:
+            print("league move lock violation in %s: %s" % (out_name, violation),
+                  file=sys.stderr)
+        _write_json(os.path.join(workdir, out_name + ".violating.json"), out)
+        raise SystemExit(1)
     _write_json(os.path.join(workdir, out_name), out)
 
 

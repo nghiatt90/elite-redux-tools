@@ -66,12 +66,13 @@ def _write(path, obj):
 
 class FakeRunner:
     def __init__(self, n_fights=3, omit_report=(), fail=None, pick_report=None,
-                 playbook_score=None):
+                 playbook_score=None, mutate=None):
         self.n_fights = n_fights
         self.omit_report = set(omit_report)
         self.fail = fail
         self.pick_report = pick_report
         self.playbook_score = playbook_score
+        self.mutate = mutate
         self.calls = []
         self.fix_outputs = {}
 
@@ -110,6 +111,8 @@ class FakeRunner:
                 changed = copy.deepcopy(inp["fights"][i])
                 changed["lead"] = changed.get("lead", 0) + 1
                 changed["fake_stage"] = stage
+                if self.mutate is not None:
+                    self.mutate(stage, i, changed)
                 fix["fights"][i] = changed
             self.fix_outputs[flags["out"]] = fix
             _write(flags["out"], fix)
@@ -173,8 +176,8 @@ def _use_runner(monkeypatch, runner):
 
 
 def test_chunk_split_7_into_3_and_2_into_5(tmp_path, monkeypatch):
-    assert solve_run.chunk_fights(7, 3) == [[0, 3, 6], [1, 4], [2, 5]]
-    assert [c for c in solve_run.chunk_fights(2, 5) if c] == [[0], [1]]
+    assert solve_run.chunk_fights([_fight(i) for i in range(7)], 3) == [[0, 3, 6], [1, 4], [2, 5]]
+    assert [c for c in solve_run.chunk_fights([_fight(i) for i in range(2)], 5) if c] == [[0], [1]]
 
     dist = tmp_path / "dist"
     _dummy(dist, ["searchFixtureLeadsCli.mjs"])
@@ -199,6 +202,67 @@ def test_chunk_split_7_into_3_and_2_into_5(tmp_path, monkeypatch):
     leads2 = [c for c in runner2.calls if c["script"] == "searchFixtureLeadsCli.mjs"]
     assert len(leads2) == 2
     assert [c["flags"]["fights"] for c in leads2] == ["0", "1"]
+
+
+def test_chunk_fights_keeps_league_fights_in_chunk_zero():
+    league_trainers = [
+        "TRAINER_SIDNEY", "TRAINER_PHOEBE", "TRAINER_GLACIA",
+        "TRAINER_DRAKE", "TRAINER_STEVEN",
+    ]
+    fights = [_fight(i) for i in range(34)]
+    league_indices = [27, 30, 31, 32, 33]
+    for i, trainer in zip(league_indices, league_trainers):
+        fights[i]["trainer"] = trainer
+
+    chunks = solve_run.chunk_fights(fights, 5)
+    assert len(chunks) == 5
+    assert chunks[0] == league_indices
+    non_league = [i for chunk in chunks[1:] for i in chunk]
+    assert sorted(non_league) == [i for i in range(34) if i not in league_indices]
+
+    assert solve_run.chunk_fights(fights, 1) == [list(range(34))]
+    only_league = [fights[i] for i in league_indices]
+    assert solve_run.chunk_fights(only_league, 5) == [[0, 1, 2, 3, 4], [], [], [], []]
+
+
+def test_run_chunked_fails_fast_on_league_lock_violation(tmp_path, monkeypatch, capsys):
+    dist = tmp_path / "dist"
+    _dummy(dist, ["searchFixtureLeadsCli.mjs"])
+    work = tmp_path / "work"
+    work.mkdir()
+    fights = []
+    for i, trainer in enumerate(("TRAINER_SIDNEY", "TRAINER_STEVEN")):
+        fight = _fight(i)
+        fight["trainer"] = trainer
+        fight["team"] = [{
+            "species": "SPECIES_JUMPLUFF",
+            "role": "attacker",
+            "moves": ["MOVE_SPLASH"],
+        }]
+        fights.append(fight)
+    _fixture(work / "fixture.json", fights)
+
+    def mutate(stage, i, fight):
+        if stage == "leads":
+            fight["team"][0]["moves"] = ["MOVE_A"] if i == 0 else ["MOVE_B"]
+
+    runner = FakeRunner(mutate=mutate)
+    _use_runner(monkeypatch, runner)
+    with pytest.raises(SystemExit) as ei:
+        solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                        "--dist", str(dist), "--chunks", "2", "--stages", "leads"])
+    assert ei.value.code == 1
+
+    out_path = work / "fixture-leads.json"
+    violating_path = work / "fixture-leads.json.violating.json"
+    assert not out_path.exists()
+    assert violating_path.exists()
+    with open(violating_path) as f:
+        merged = json.load(f)
+    assert merged["fights"][0]["team"][0]["moves"] == ["MOVE_A"]
+    assert merged["fights"][1]["team"][0]["moves"] == ["MOVE_B"]
+    err = capsys.readouterr().err
+    assert "SPECIES_JUMPLUFF" in err
 
 
 def test_merge_uses_reported_fights_and_suffixes_source(tmp_path, monkeypatch, capsys):
