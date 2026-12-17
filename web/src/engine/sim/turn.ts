@@ -196,6 +196,7 @@ import {
 } from './moveEnd'
 import { applyAbsorbEffect } from './absorb'
 import { createSpreadHpDealtTracker } from './spreadHpDealt'
+import { noEffectSpreadTail, type SpreadTailAccumulator } from './spreadPassTail'
 import { tryPreemptiveActions } from './preempt'
 import { checkMegaEvolutionBeforeTurn, undoFormChange, undoMegaEvolution } from './formChange'
 import { setSingleUseAbilityCounter, tryEndNeutralizingGas } from './switchInAbility'
@@ -2564,18 +2565,6 @@ export function executeAction(
   let spreadPassSerial = 0
   let spreadTailEndSerial = -1
   let spreadChangedItems: Map<number, string> | null = null
-  type SpreadTailAccumulator = {
-    targetId: number
-    /** Sum of every pass's targetDamage (the sim's stand-in for gTurnStructs[attacker].damagedMons). */
-    targetDamage: number
-    /** Sum of every pass's gHpDealt -- gTurnStructs[attacker].savedDmg (:4335). */
-    hpDealt: number
-    noEffect: boolean
-    moveEffect2: string | null
-    isCriticalHit: boolean | undefined
-    isSuperEffective: boolean | undefined
-    resolvedMoveType: string | null | undefined
-  }
   let spreadTail: SpreadTailAccumulator | null = null
   const spreadHpDealt = createSpreadHpDealtTracker()
 
@@ -3164,9 +3153,8 @@ export function executeAction(
 
     // The same ABILITYEFFECT_MOVES_BLOCK check applies to damaging moves: it runs at :1093, before the
     // PP-less check and before the accuracy roll, so a blocked move draws no accuracy or secondary RNG.
-    // A spread move's passes defer their tail accounting, so leave those on the existing path (reported
-    // in REPORT.md).
-    if (currentMove.split !== 'STATUS' && currentTargetId !== null && !spreadDeferTail) {
+    // Spread passes are included: MOVEEND_NEXT_TARGET (:4782-4814) goes on to the next target.
+    if (currentMove.split !== 'STATUS' && currentTargetId !== null) {
       const block = evaluateAbilityMoveBlock(state, battlerId, currentTargetId, currentMove.id, deps, currentMove.split, {
         resolvedType: currentMove.resolvedType,
         moveView: currentMove,
@@ -3180,31 +3168,46 @@ export function executeAction(
         if (!duringMultiTurn) performPpDeduct()
         cancelMultiTurnMoves(attackerBattler, state)
         attackerBattler.round.attackCancelled = true
-        // Cases 0-8 still run in the C; the on-hit defender pass is case 5.
-        // Case 4: MOVEEND_DANCER (:4854-4879) runs before case 5; the block's result flags decide the copy.
-        runMoveEndDancer(
-          state,
-          battlerId,
-          resolveMoveEndDispatchTarget(currentTargetId, currentMove.id, moveData),
-          currentMove.id,
-          moveData,
-          !block.dazzling,
-          deps,
-          unmodelled,
-        )
-        const blockDispatch = dispatchDefenderMoveEnd(currentTargetId, currentMove.id, currentChosenMoveId, moveData, [])
-        runMoveEndBookkeeping({
-          state,
-          attackerId: battlerId,
-          targetId: currentTargetId,
-          currentMoveId: currentMove.id,
-          chosenMoveId: currentChosenMoveId,
-          deps,
-          noEffect: !block.dazzling,
-          moveFailed: !block.dazzling,
-          obeys: isCalledJump || obeysMarker,
-          fainted: [],
-        })
+        // MOVEEND_NEXT_TARGET (:4782-4814) re-enters the effect script for the next target after a
+        // blocked pass, so a spread pass runs only the per-pass move-end slice and defers the tail.
+        const spreadPass = spreadDeferTail && !isCalledJump && attackerBattler.turn.multiHitCounter === 0 &&
+          (currentMove.effect ?? moveData?.effect) !== 'EFFECT_BEAT_UP'
+        let blockStatChanges: StatChangeOutcome[] | null = null
+        let blockStatusApplied: StatusAppliedOutcome | null = null
+        if (spreadPass) {
+          const blockEnd = runMoveEnd({
+            state, attackerId: battlerId, targetId: currentTargetId, moveId: currentMove.id, chosenMoveId: currentChosenMoveId,
+            targetDamage: 0, hpDealt: 0, noEffect: !block.dazzling, moveEffect2: null, resolvedMoveType: currentMove.resolvedType,
+            deps, unmodelled, fainted: [], part: 'SPREAD_PASS', ...(spreadChangedItems ? { changedItems: spreadChangedItems } : {}),
+          })
+          blockStatChanges = blockEnd.statChanges
+          blockStatusApplied = blockEnd.statusApplied
+          if (spreadChangedItems) {
+            // A blocked pass is a MOVE_RESULT_DOESNT_AFFECT_FOE pass, closed like the absorbed one.
+            spreadTail = noEffectSpreadTail(spreadTail, currentTargetId, currentMove.resolvedType, spreadHpDealt.staleForEmptyPass())
+            spreadTailEndSerial = spreadPassSerial
+          }
+        } else {
+          // Cases 0-8 still run in the C; the on-hit defender pass is case 5.
+          // Case 4: MOVEEND_DANCER (:4854-4879) runs before case 5; the block's result flags decide the copy.
+          runMoveEndDancer(state, battlerId, resolveMoveEndDispatchTarget(currentTargetId, currentMove.id, moveData),
+            currentMove.id, moveData, !block.dazzling, deps, unmodelled)
+          const blockDispatch = dispatchDefenderMoveEnd(currentTargetId, currentMove.id, currentChosenMoveId, moveData, [])
+          runMoveEndBookkeeping({
+            state,
+            attackerId: battlerId,
+            targetId: currentTargetId,
+            currentMoveId: currentMove.id,
+            chosenMoveId: currentChosenMoveId,
+            deps,
+            noEffect: !block.dazzling,
+            moveFailed: !block.dazzling,
+            obeys: isCalledJump || obeysMarker,
+            fainted: [],
+          })
+          blockStatChanges = blockDispatch.statChanges.length > 0 ? blockDispatch.statChanges : null
+          blockStatusApplied = blockDispatch.statusApplied
+        }
         return {
           turnOrderIndex: index,
           battlerId,
@@ -3217,8 +3220,8 @@ export function executeAction(
           attackerDamage: null,
           cancelledBy: null,
           confusionSelfHitDamage: null,
-          statChanges: blockDispatch.statChanges.length > 0 ? blockDispatch.statChanges : null,
-          statusApplied: blockDispatch.statusApplied,
+          statChanges: blockStatChanges,
+          statusApplied: blockStatusApplied,
           unmodelled,
           fainted: [],
         }
@@ -4724,16 +4727,7 @@ export function executeAction(
       })
       if (spreadDeferTail && !perHitResolution && !isCalledJump && spreadChangedItems) {
         // An absorbed pass (MOVE_RESULT_DOESNT_AFFECT_FOE) sums the stale gHpDealt (:4335); it is the last pass if the loop stops here.
-        spreadTail = {
-          targetId: currentTargetId,
-          targetDamage: spreadTail?.targetDamage ?? 0,
-          hpDealt: (spreadTail?.hpDealt ?? 0) + spreadHpDealt.staleForEmptyPass(),
-          noEffect: true,
-          moveEffect2: null,
-          isCriticalHit: undefined,
-          isSuperEffective: undefined,
-          resolvedMoveType: damageMoveType,
-        }
+        spreadTail = noEffectSpreadTail(spreadTail, currentTargetId, damageMoveType, spreadHpDealt.staleForEmptyPass())
         spreadTailEndSerial = spreadPassSerial
       }
 
