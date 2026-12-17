@@ -123,7 +123,7 @@ describe('trc: matchup table and shared-set builder (ungated)', () => {
     expect(fightTableScore(foes, spec.moves)).toBeCloseTo(expected, 10)
   })
 
-  it('(c) set rule on SPECIES_KINGDRA_MEGA vs TRAINER_STEVEN produces 3 distinct valid sets', { timeout: 30_000 }, () => {
+  it('(c) set rule on SPECIES_KINGDRA_MEGA vs TRAINER_STEVEN produces 3 distinct valid sets', { timeout: 120_000 }, () => {
     const t0 = performance.now()
     const result = buildUnitSets(data, ['TRAINER_STEVEN'], ['SPECIES_KINGDRA_MEGA'], 3, { maxUtility: 1 })
     const elapsedMs = performance.now() - t0

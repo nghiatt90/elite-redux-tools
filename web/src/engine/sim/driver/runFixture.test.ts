@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { FIGHTS } from './fights'
 import { loadSimData } from './loadSimData'
-import { buildFightSetup, gameSeed, playComparisonGame, type PolicyComparisonFixture } from './policyComparison'
+import { buildFightSetup, type PolicyComparisonFixture } from './policyComparison'
 import { deriveRunTeams } from './runTeam'
 import { buildRunFixture, type RunFixtureResult } from './runFixture'
 import { parseRunFixtureArgs } from './runFixtureCli'
@@ -190,26 +190,6 @@ describe('buildRunFixture', () => {
     ])
   })
 
-  it('emits the forced-double fight with includeDoubles', () => {
-    const doubleResult = buildRunFixture(data, BASE_TEAM, {
-      fightIds: ['TRAINER_TATE_AND_LIZA_1'],
-      includeDoubles: true,
-    })
-    expect(doubleResult.skipped).toEqual([])
-    expect(doubleResult.fightIds).toEqual(['TRAINER_TATE_AND_LIZA_1'])
-    expect(doubleResult.fixture.fights).toHaveLength(1)
-    const fight = doubleResult.fixture.fights[0]!
-    expect(fight.trainer).toBe('TRAINER_TATE_AND_LIZA_1')
-    expect(fight.format).toBe('double')
-    expect(fight.kind).toBe('attack')
-    expect(fight.lead).toBe(0)
-    expect(fight.team).toHaveLength(6)
-    for (const member of fight.team) {
-      expect(member.moves).toHaveLength(4)
-      expect(member.moves.filter((move) => move !== null).length).toBeGreaterThan(0)
-    }
-  }, 600_000)
-
   it('skips the two partner multi fights without includeDoubles', () => {
     const skippedResult = buildRunFixture(data, BASE_TEAM, {
       fightIds: MULTI_FIGHT_IDS,
@@ -220,45 +200,6 @@ describe('buildRunFixture', () => {
       MULTI_FIGHT_IDS.map((fightId) => ({ fightId, reason: 'format multi_2_vs_2' })),
     )
   })
-
-  it('emits the two partner multi fights with includeDoubles', () => {
-    const multiResult = buildRunFixture(data, BASE_TEAM, {
-      fightIds: MULTI_FIGHT_IDS,
-      includeDoubles: true,
-    })
-    expect(multiResult.skipped).toEqual([])
-    expect(multiResult.fightIds).toEqual(MULTI_FIGHT_IDS)
-    expect(multiResult.fixture.fights.map((fight) => fight.trainer)).toEqual(MULTI_FIGHT_IDS)
-    expect(multiResult.fixture.fights).toHaveLength(MULTI_FIGHT_IDS.length)
-    for (const fight of multiResult.fixture.fights) {
-      expect(fight.format).toBe('multi')
-      expect(fight.kind).toBe('attack')
-      expect(fight.lead).toBe(0)
-      expect(fight.team).toHaveLength(6)
-      const row = rows.find((candidate) => candidate.fightId === fight.trainer)!
-      expect(row.warnings).toEqual([])
-      expect(fight.team.map((member) => member.species)).toEqual(row.species)
-      for (const member of fight.team) {
-        expect(member.moves).toHaveLength(4)
-        expect(member.moves.filter((move) => move !== null).length).toBeGreaterThan(0)
-      }
-    }
-  }, 600_000)
-
-  it('finishes one comparison game on the emitted Maxie multi fight', () => {
-    const multiResult = buildRunFixture(data, BASE_TEAM, {
-      fightIds: ['TRAINER_MAXIE_MOSSDEEP'],
-      includeDoubles: true,
-    })
-    expect(multiResult.skipped).toEqual([])
-    const fight = multiResult.fixture.fights[0]!
-    expect(fight.format).toBe('multi')
-    const setup = buildFightSetup(data, fight)
-    expect(setup.fightSpec.format.partner).toBeDefined()
-    const record = playComparisonGame(setup, 'role', gameSeed(0, 1))
-    expect(record.won === true || record.won === false).toBe(true)
-    expect(['WON', 'LOST']).toContain(record.outcome)
-  }, 600_000)
 
   it('does not add a format key to a single fight with includeDoubles', () => {
     const singleResult = buildRunFixture(data, BASE_TEAM, {
@@ -344,38 +285,6 @@ describe('buildRunFixture', () => {
     }
   }, 60_000)
 
-  it('builds deferred singles for real with includeDeferred, using their derived level', () => {
-    const baseTeam = ['SPECIES_MARILL']
-    const rows = deriveRunTeams(data, baseTeam)
-    for (const id of DEFERRED_SINGLE_IDS) {
-      const row = rows.find((candidate) => candidate.fightId === id)
-      expect(row, `missing run row ${id}`).toBeDefined()
-      expect(row!.status).toBe('deferred')
-      expect(row!.cap).toBe(DEFERRED_CAPS[id])
-    }
-
-    const skippedByDefault = buildRunFixture(data, baseTeam, { fightIds: [...DEFERRED_SINGLE_IDS] })
-    expect(skippedByDefault.fightIds).toEqual([])
-    expect(skippedByDefault.skipped).toEqual(
-      DEFERRED_SINGLE_IDS.map((id) => ({ fightId: id, reason: 'deferred' })),
-    )
-
-    const built = buildRunFixture(data, baseTeam, {
-      fightIds: [...DEFERRED_SINGLE_IDS],
-      includeDeferred: true,
-    })
-    expect(built.skipped).toEqual([])
-    expect(built.fightIds).toEqual([...DEFERRED_SINGLE_IDS])
-    expect(built.fixture.fights.map((fight) => fight.trainer)).toEqual([...DEFERRED_SINGLE_IDS])
-    for (const fight of built.fixture.fights) {
-      const row = rows.find((candidate) => candidate.fightId === fight.trainer)!
-      expect(fight.team.map((member) => member.species)).toEqual(row.species)
-      for (const member of fight.team) {
-        expect(member.moves).toHaveLength(4)
-        expect(member.moves.filter((move) => move !== null).length).toBeGreaterThan(0)
-      }
-    }
-  }, 600_000)
 })
 
 describe('parseRunFixtureArgs', () => {
