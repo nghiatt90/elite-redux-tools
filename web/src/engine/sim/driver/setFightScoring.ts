@@ -314,25 +314,31 @@ export function scoreFoeWithState(
   const ourBattler = state.battlers[0]
   let foeOhkosUs = false
   if (foeBattler && ourBattler) {
-    let bestFoeMin = 0
+    let bestSingleMin = 0
+    let bestMultiMin = 0
     for (const moveId of foeBattler.mon.moves) {
       if (!moveId) continue
       const res = aiDamageRolls(state, moveId, 1, 0, deps)
       if (!res) continue
+      const isMultiHit = res.totalRolls !== null
       const rolls = res.totalRolls ?? res.rolls
       if (rolls.length === 0) continue
       let minRoll = rolls[0]!
       for (let i = 1; i < rolls.length; i++) {
         if (rolls[i]! < minRoll) minRoll = rolls[i]!
       }
-      if (minRoll > bestFoeMin) bestFoeMin = minRoll
+      if (isMultiHit) {
+        if (minRoll > bestMultiMin) bestMultiMin = minRoll
+      } else if (minRoll > bestSingleMin) bestSingleMin = minRoll
     }
     const ourHp = ourBattler.mon.hp
     const atFullHp = ourHp >= ourBattler.mon.maxHp
     const survivesOneHitFromFull = atFullHp &&
       (ourBattler.mon.itemId === 'ITEM_FOCUS_SASH' ||
         battlerHasSimAbility(state, ourBattler, 'ABILITY_STURDY', false, 1, false, deps.dataContext))
-    foeOhkosUs = bestFoeMin >= ourHp && !survivesOneHitFromFull
+    // Focus Sash / Sturdy survive only one hit: a multi-hit move's summed minimum
+    // roll (totalRolls, aiCalcDamage.ts:645-647) breaks the Sash and KOs through it.
+    foeOhkosUs = bestMultiMin >= ourHp || (bestSingleMin >= ourHp && !survivesOneHitFromFull)
   }
 
   return { outspeeds, moves, foeOhkosUs }
