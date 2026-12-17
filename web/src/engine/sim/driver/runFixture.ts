@@ -138,6 +138,7 @@ export function buildRunFixture(
       kind: 'attack',
       lead: 0,
       team,
+      ...(isDeferred ? { levelCap: row.cap } : {}),
       ...(isIncludedDouble ? { format: 'double' as const } : {}),
       ...(isIncludedMulti ? { format: 'multi' as const } : {}),
     })

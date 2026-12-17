@@ -28,7 +28,7 @@ import { createJointExpectimaxDoublePolicy, DEFAULT_DOUBLES_EXPECTIMAX, withFirs
 import type { PlayerChoice } from './expectimax'
 import { DEFAULT_EXPECTIMAX, chooseExpectimaxAction, legalChoices } from './expectimax'
 import { fightSpecFor, type FightSpec } from './fightSpec'
-import { levelCapForTrainer } from './fights'
+import { fightLevelCap } from './fightLevelCap'
 import type { SimDataBundle, TrainerData } from './loadSimData'
 import { PIVOT_EFFECTS } from './policyInputs'
 import { playPolicyBattle, type PolicyBattleOptions, type PolicyBattleResult, type PolicyTraceEntry } from './policyBattle'
@@ -80,6 +80,7 @@ export interface PolicyComparisonFight {
   lead: number
   team: PolicyComparisonMember[]
   format?: 'double' | 'multi'
+  levelCap?: number
 }
 
 export interface PolicyComparisonFixture {
@@ -138,11 +139,7 @@ export function buildFightSetup(data: SimDataBundle, fight: PolicyComparisonFigh
   const trainer = data.trainersById.get(fight.trainer)
   if (!trainer) throw new Error(`buildFightSetup: unknown trainer ${fight.trainer}`)
 
-  const resolved = levelCapForTrainer(fight.trainer)
-  if (!resolved || !('cap' in resolved)) {
-    throw new Error(`buildFightSetup: no level cap for ${fight.trainer}`)
-  }
-  const levelCap = resolved.cap
+  const levelCap = fightLevelCap(fight.trainer, fight.levelCap)
 
   const specs: PlayerMonSpec[] = fight.team.map((member) => ({
     species: member.species,

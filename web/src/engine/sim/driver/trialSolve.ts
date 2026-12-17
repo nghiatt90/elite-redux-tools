@@ -299,6 +299,7 @@ export function roleTagsFor(
       trainer,
       kind: inputs.kind,
       lead: 0,
+      ...(entry?.levelCap !== undefined ? { levelCap: entry.levelCap } : {}),
       team: sets.map((spec) => ({
         species: spec.species,
         ability: spec.ability ?? null,
@@ -535,11 +536,13 @@ function buildFightObject(
   sets: readonly PlayerMonSpec[],
   items: readonly string[],
   tags: readonly RoleTag[],
+  levelCap?: number,
 ): PolicyComparisonFight {
   return {
     trainer,
     kind,
     lead,
+    ...(levelCap !== undefined ? { levelCap } : {}),
     team: sets.map((spec, slot) => {
       const tag = tags[slot] ?? { role: 'attacker' as RoleName }
       return {
@@ -868,6 +871,7 @@ export interface Phase3FightPlan {
   depth2: TrialDepth2Finalist
   roleMaxSeconds: number
   depth2MaxSeconds: number
+  levelCap?: number
 }
 
 export interface Phase3PoolResult {
@@ -947,7 +951,15 @@ export async function runPooledPhase3(params: {
     if (cached) return cached
     const fight = fights[fightIndex]!
     const lead = playerKind === 'ga' ? fight.ga!.genome.lead : fight.depth2.lead
-    const built = buildFightObject(fight.trainer, kind, lead, fight.sets, fight.items, fight.tags)
+    const built = buildFightObject(
+      fight.trainer,
+      kind,
+      lead,
+      fight.sets,
+      fight.items,
+      fight.tags,
+      fight.levelCap,
+    )
     fightObjects.set(key, built)
     return built
   }
@@ -1103,6 +1115,7 @@ export async function runTrial(
       topAssembly.sets,
       topAssembly.itemsPerFight[f]!,
       topAssembly.roles[trainer]!,
+      fixedEntry?.levelCap,
     )
     return buildFightSetup(data, fight)
   })
@@ -1117,6 +1130,7 @@ export async function runTrial(
       topAssembly.sets,
       topAssembly.itemsPerFight[f]!,
       topAssembly.roles[trainer]!,
+      fixedEntry?.levelCap,
     )
     const handTagged = handTaggedGenome(topSetups[f]!)
     // Depth 1 only serves Phase 1, which a fixed-team run skips.
@@ -1287,6 +1301,7 @@ export async function runTrial(
       winningAssembly.sets,
       items,
       tags,
+      fixedEntry?.levelCap,
     )
     const setup = buildFightSetup(data, baseFight)
 
@@ -1331,6 +1346,7 @@ export async function runTrial(
               winningAssembly.sets,
               items,
               tags,
+              fixedEntry?.levelCap,
             ),
             player: { kind: 'expectimax', options: cfg.options, lead: cfg.lead },
             seed,
@@ -1429,6 +1445,7 @@ export async function runTrial(
               winningAssembly.sets,
               items,
               tags,
+              fixedEntry?.levelCap,
             ),
             player: { kind: 'role', genome: job.genome },
             seed: job.seed,
@@ -1495,6 +1512,7 @@ export async function runTrial(
     depth2: ff.depth2,
     roleMaxSeconds: phase0Costs[ff.trainer]!.role.maxSeconds,
     depth2MaxSeconds: phase0Costs[ff.trainer]!.depth2.maxSeconds,
+    ...(fixedEntry?.levelCap !== undefined ? { levelCap: fixedEntry.levelCap } : {}),
   }))
 
   const phase3Pool = await runPooledPhase3({
