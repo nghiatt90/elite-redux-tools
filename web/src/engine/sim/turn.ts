@@ -195,6 +195,7 @@ import {
   runMoveEndDancer,
 } from './moveEnd'
 import { applyAbsorbEffect } from './absorb'
+import { createSpreadHpDealtTracker } from './spreadHpDealt'
 import { tryPreemptiveActions } from './preempt'
 import { checkMegaEvolutionBeforeTurn, undoFormChange, undoMegaEvolution } from './formChange'
 import { setSingleUseAbilityCounter, tryEndNeutralizingGas } from './switchInAbility'
@@ -2551,11 +2552,9 @@ export function executeAction(
   let noPpDeduct = false
   let noAttackString = false
 
-  // MOVEEND_NEXT_TARGET's tail split (MoveEndContext.part). A BOTH / FOES_AND_ALLY move resets moveendState and re-enters the
-  // effect script for every target but the last (:4806-4814), so cases 22-30 of Cmd_moveend run ONCE, after the last pass,
-  // against the SUM in savedDmg (:4334-4342). `spreadDeferTail` switches the main runMoveEnd call to 'SPREAD_PASS';
-  // `spreadTail` accumulates what the single 'SPREAD_TAIL' call needs; `spreadPassSerial` / `spreadTailEndSerial` say whether
-  // the action's LAST pass was one that reached move-end at all (a miss, a Protect block and a cancellation return early).
+  // MOVEEND_NEXT_TARGET's tail split (MoveEndContext.part): a BOTH / FOES_AND_ALLY move re-enters the effect script for
+  // every target but the last (:4806-4814), so cases 22-30 run ONCE after the last pass, against SUM savedDmg (:4334-4342).
+  // `spreadTail` feeds the 'SPREAD_TAIL' call; `spreadPassSerial` / `spreadTailEndSerial` mark if the LAST pass reached move-end.
   let spreadDeferTail = false
   // HITMARKER_OBEYS persists across the passes of a spread move: Cmd_attackcanceler sets it once
   // (:1146) and MoveValuesCleanUp (:3761-3769) does not clear it before the next target. Set after the
@@ -2578,6 +2577,7 @@ export function executeAction(
     resolvedMoveType: string | null | undefined
   }
   let spreadTail: SpreadTailAccumulator | null = null
+  const spreadHpDealt = createSpreadHpDealtTracker()
 
   // battle_util.c:205-207, data/battle_scripts_1.s:4776: PP is not deducted for extra attacks
   // without movePos (Metronome) or under sleepTalk (Sleep Talk), or when noPpDeduct is set.
@@ -4421,6 +4421,7 @@ export function executeAction(
         obeys: true,
         fainted: preFainted,
       })
+      if (spreadDeferTail && spreadTail) spreadTail.hpDealt += spreadHpDealt.staleForEmptyPass()
       return {
         turnOrderIndex: index,
         battlerId,
@@ -4536,6 +4537,7 @@ export function executeAction(
         obeys: true,
         fainted: missedFainted,
       })
+      if (spreadDeferTail && spreadTail) spreadTail.hpDealt += spreadHpDealt.staleForEmptyPass()
       return {
         turnOrderIndex: index,
         battlerId,
@@ -4721,12 +4723,11 @@ export function executeAction(
           : {}),
       })
       if (spreadDeferTail && !perHitResolution && !isCalledJump && spreadChangedItems) {
-        // An absorbed pass is a MOVE_RESULT_DOESNT_AFFECT_FOE pass: it still sums gHpDealt (0) and is the last pass if the
-        // spread loop stops after it.
+        // An absorbed pass (MOVE_RESULT_DOESNT_AFFECT_FOE) sums the stale gHpDealt (:4335); it is the last pass if the loop stops here.
         spreadTail = {
           targetId: currentTargetId,
           targetDamage: spreadTail?.targetDamage ?? 0,
-          hpDealt: spreadTail?.hpDealt ?? 0,
+          hpDealt: (spreadTail?.hpDealt ?? 0) + spreadHpDealt.staleForEmptyPass(),
           noEffect: true,
           moveEffect2: null,
           isCriticalHit: undefined,
@@ -5143,14 +5144,16 @@ export function executeAction(
       part: perHitResolution ? 'FIRST' : deferSpreadTail ? 'SPREAD_PASS' : 'FULL',
       ...(deferSpreadTail && spreadChangedItems ? { changedItems: spreadChangedItems } : {}),
     })
+    const hitAttackerDamage = (attackerDamage !== null || moveEndOutcome.attackerDamage !== null)
+      ? (attackerDamage ?? 0) + (moveEndOutcome.attackerDamage ?? 0)
+      : null
     if (deferSpreadTail) {
-      // MOVEEND_SUM_DAMAGE (:4334-4342) and the derived bookkeeping the tail needs. The C keeps ONE savedDmg and one set of
-      // result flags for the whole action; the last pass that reached move-end wins, and only if that pass was the action's
-      // LAST pass do its flags describe the tail's entry state (see the noEffect choice at the tail call).
+      // MOVEEND_SUM_DAMAGE (:4334-4342): savedDmg gets this pass's gHpDealt, or the stale one when the pass dealt nothing.
+      // The last pass that reached move-end wins its flags; only the action's LAST pass describes the tail's entry state.
       spreadTail = {
         targetId: currentTargetId,
         targetDamage: (spreadTail?.targetDamage ?? 0) + (targetDamage ?? 0),
-        hpDealt: (spreadTail?.hpDealt ?? 0) + hpDealt,
+        hpDealt: (spreadTail?.hpDealt ?? 0) + (hpDealt > 0 ? hpDealt : spreadHpDealt.staleForEmptyPass()),
         noEffect: targetDamage === null || targetDamage === 0,
         moveEffect2: secondaryResult?.moveEffect2 ?? null,
         isCriticalHit,
@@ -5158,16 +5161,13 @@ export function executeAction(
         resolvedMoveType: damageMoveType,
       }
       spreadTailEndSerial = spreadPassSerial
+      if (hpDealt > 0) spreadHpDealt.onPassDealt(hitAttackerDamage || hpDealt)
     }
 
     const finalStatChanges: StatChangeOutcome[] = []
     if (secondaryResult?.statChanges) finalStatChanges.push(...secondaryResult.statChanges)
     if (moveEndOutcome.statChanges) finalStatChanges.push(...moveEndOutcome.statChanges)
     const finalStatusApplied = secondaryResult?.statusApplied ?? moveEndOutcome.statusApplied
-
-    const hitAttackerDamage = (attackerDamage !== null || moveEndOutcome.attackerDamage !== null)
-      ? (attackerDamage ?? 0) + (moveEndOutcome.attackerDamage ?? 0)
-      : null
 
     // Everything this hit contributes to the action's totals. A single-hit move passes through here exactly once.
     if (targetDamage !== null) sumTargetDamage = (sumTargetDamage ?? 0) + targetDamage
