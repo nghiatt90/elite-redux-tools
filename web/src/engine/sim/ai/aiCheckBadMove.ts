@@ -853,12 +853,12 @@ export function aiCanGiveFrostbite(state: BattleState, attacker: BattlerState, d
   const effResult = aiGetMoveEffectiveness(state, moveId, attacker.id, defender.id, deps)
   unmodelled.push(...effResult.unmodelled)
   if (effResult.effectiveness === 0) return { can: false, unmodelled }
-  if (doesSubstituteBlockMove(state, deps, attacker, defender, deps.moveData(moveId), unmodelled)) return { can: false, unmodelled }
+  if (doesSubstituteBlockMove(state, deps, attacker, defender, deps.moveData(moveId), unmodelled) || partnerMoveEffectIsStatusSameTarget(state, deps, battlePartner(attacker.id), defender.id, getAllyChosenMove(state, attacker.id))) return { can: false, unmodelled }
   return { can: true, unmodelled }
 }
 
 /** AI_CanCauseBleed/CanBleed, battle_ai_util.c:2095-2102 + battle_util.c:5106-5114. */
-function aiCanCauseBleed(state: BattleState, attacker: BattlerState, defender: BattlerState, moveId: string, deps: AiDamageDeps): { can: boolean; unmodelled: string[] } {
+export function aiCanCauseBleed(state: BattleState, attacker: BattlerState, defender: BattlerState, moveId: string, deps: AiDamageDeps): { can: boolean; unmodelled: string[] } {
   const unmodelled: string[] = []
   if (hasFlag(defender.mon.status1, STATUS1_ANY)) return { can: false, unmodelled }
   unmodelled.push('AI_CanCauseBleed/CanBleed: IsStatusImmune(battlerDef, CHECK_BLEED) needs an onCanStatusType ability-hook scan this batch does not wire; treated as not protected')
@@ -866,7 +866,7 @@ function aiCanCauseBleed(state: BattleState, attacker: BattlerState, defender: B
   const effResult = aiGetMoveEffectiveness(state, moveId, attacker.id, defender.id, deps)
   unmodelled.push(...effResult.unmodelled)
   if (effResult.effectiveness === 0) return { can: false, unmodelled }
-  if (doesSubstituteBlockMove(state, deps, attacker, defender, deps.moveData(moveId), unmodelled)) return { can: false, unmodelled }
+  if (doesSubstituteBlockMove(state, deps, attacker, defender, deps.moveData(moveId), unmodelled) || partnerMoveEffectIsStatusSameTarget(state, deps, battlePartner(attacker.id), defender.id, getAllyChosenMove(state, attacker.id))) return { can: false, unmodelled }
   return { can: true, unmodelled }
 }
 

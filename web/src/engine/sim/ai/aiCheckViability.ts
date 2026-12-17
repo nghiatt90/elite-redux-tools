@@ -45,10 +45,8 @@
 // (GetAllyChosenMove returns null: no partner slot). In doubles it is wired
 // through GetAllyChosenMove for the EFFECT_HAZE helper (dbl-4c, cycle 4c1),
 // IncreaseBurnScore / IncreaseConfusionScore, defogBody's partner-hazard
-// pre-empt and MOVE_WIDE_GUARD's partner branch (cycle 4c5). The remaining
-// partnerMove-derived term reachable from this file is IncreaseFrostbiteScore's
-// AI_CanGiveFrostbite (its PartnerMoveEffectIsStatusSameTarget operand, which
-// the sim helper still omits) -- a doubles-only gap, not a singles one.
+// pre-empt and MOVE_WIDE_GUARD's partner branch (cycle 4c5).
+// AI_CanGiveFrostbite / AI_CanCauseBleed carry the PartnerMoveEffectIsStatusSameTarget operand too (cycle 4c5b).
 //
 // RNG: AI_CheckViability itself contains 35 direct `Random()`/`AI_RandLessThan`
 // lines across its FULL range (:2515-3986, lead's own grep count) -- every one
