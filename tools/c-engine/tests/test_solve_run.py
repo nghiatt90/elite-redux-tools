@@ -566,3 +566,108 @@ def test_needs_new_rom_for_include_doubles():
     import argparse
     ns = argparse.Namespace(include_doubles=True, include_deferred=False)
     assert solve_run._needs_new_rom(ns) is True
+
+
+def _rom_args(*extra):
+    return solve_run.parse_args(["--species", "S1,S2,S3,S4,S5,S6",
+                                 "--workdir", "W"] + list(extra))
+
+
+def test_check_rom_rom_wait_returns_when_symbols_appear(monkeypatch, capsys):
+    args = _rom_args("--include-deferred", "--rom-wait", "3")
+    results = iter([["gHarnessCarry"], ["gHarnessCarry"], []])
+    missing_calls = []
+    sleeps = []
+
+    def fake_missing():
+        missing_calls.append(1)
+        return next(results)
+
+    monkeypatch.setattr(solve_run, "_missing_harness_symbols", fake_missing)
+    monkeypatch.setattr(solve_run.time, "sleep", sleeps.append)
+
+    assert solve_run._check_rom(args) is None
+    assert sleeps == [60, 60]
+    assert len(missing_calls) == 3
+    captured = capsys.readouterr()
+    assert captured.out.strip() == "rom fresh after 2 min"
+    assert captured.err.count("ROM STALE") == 1
+
+
+def test_check_rom_rom_wait_exits_2_when_still_stale(monkeypatch, capsys):
+    args = _rom_args("--include-deferred", "--rom-wait", "2")
+    missing_calls = []
+    sleeps = []
+
+    def fake_missing():
+        missing_calls.append(1)
+        return ["gHarnessCarry"]
+
+    monkeypatch.setattr(solve_run, "_missing_harness_symbols", fake_missing)
+    monkeypatch.setattr(solve_run.time, "sleep", sleeps.append)
+
+    with pytest.raises(SystemExit) as ei:
+        solve_run._check_rom(args)
+    assert ei.value.code == 2
+    assert sleeps == [60, 60]
+    assert len(missing_calls) == 3
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.count("ROM STALE") == 1
+
+
+def test_check_rom_without_rom_wait_exits_2_immediately(monkeypatch, capsys):
+    args = _rom_args("--include-deferred")
+    assert args.rom_wait == 0
+    missing_calls = []
+    sleeps = []
+
+    def fake_missing():
+        missing_calls.append(1)
+        return ["gHarnessCarry"]
+
+    monkeypatch.setattr(solve_run, "_missing_harness_symbols", fake_missing)
+    monkeypatch.setattr(solve_run.time, "sleep", sleeps.append)
+
+    with pytest.raises(SystemExit) as ei:
+        solve_run._check_rom(args)
+    assert ei.value.code == 2
+    assert sleeps == []
+    assert len(missing_calls) == 1
+    captured = capsys.readouterr()
+    assert captured.err.count("ROM STALE") == 1
+
+
+def test_check_rom_bare_namespace_without_rom_wait_exits_2(monkeypatch):
+    import argparse
+    args = argparse.Namespace(include_deferred=True, include_doubles=False)
+    sleeps = []
+    monkeypatch.setattr(solve_run, "_missing_harness_symbols",
+                        lambda: ["gHarnessCarry"])
+    monkeypatch.setattr(solve_run.time, "sleep", sleeps.append)
+
+    with pytest.raises(SystemExit) as ei:
+        solve_run._check_rom(args)
+    assert ei.value.code == 2
+    assert sleeps == []
+
+
+def test_check_rom_warn_only_path_ignores_rom_wait(monkeypatch, capsys):
+    args = _rom_args("--rom-wait", "5")
+    assert solve_run._needs_new_rom(args) is False
+    missing_calls = []
+    sleeps = []
+
+    def fake_missing():
+        missing_calls.append(1)
+        return ["gHarnessCarry"]
+
+    monkeypatch.setattr(solve_run, "_missing_harness_symbols", fake_missing)
+    monkeypatch.setattr(solve_run.time, "sleep", sleeps.append)
+
+    assert solve_run._check_rom(args) is None
+    assert sleeps == []
+    assert len(missing_calls) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.count("ROM STALE") == 1

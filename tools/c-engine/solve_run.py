@@ -132,8 +132,17 @@ def _check_rom(args):
     if not missing:
         return
     print(rom_check.stale_message(missing), file=sys.stderr)
-    if _needs_new_rom(args):
+    if not _needs_new_rom(args):
+        return
+    wait = getattr(args, "rom_wait", 0)
+    if wait <= 0:
         raise SystemExit(2)
+    for minute in range(1, wait + 1):
+        time.sleep(60)
+        if not _missing_harness_symbols():
+            print("rom fresh after %d min" % minute)
+            return
+    raise SystemExit(2)
 
 
 def chunk_fights(n, chunks):
@@ -426,6 +435,8 @@ def parse_args(argv=None):
                     help="forward --include-deferred to runFixtureCli")
     ap.add_argument("--include-doubles", action="store_true",
                     help="forward --include-doubles to runFixtureCli")
+    ap.add_argument("--rom-wait", type=int, default=0,
+                    help="minutes to wait for a ROM rebuild at the C stage")
     args = ap.parse_args(argv)
     if args.chunks < 1:
         ap.error("--chunks must be >= 1")
