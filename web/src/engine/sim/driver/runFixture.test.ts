@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { FIGHTS } from './fights'
 import { loadSimData } from './loadSimData'
-import { buildFightSetup, type PolicyComparisonFixture } from './policyComparison'
+import { buildFightSetup, gameSeed, playComparisonGame, type PolicyComparisonFixture } from './policyComparison'
 import { deriveRunTeams } from './runTeam'
 import { buildRunFixture, type RunFixtureResult } from './runFixture'
 import { parseRunFixtureArgs } from './runFixtureCli'
@@ -53,6 +53,11 @@ const DEFERRED_SINGLE_IDS = [
 
 const DEFERRED_CHAIN_IDS = ['TRAINER_BRIDGET', 'TRAINER_DAPHNE', 'TRAINER_OLIVIA'] as const
 const EXCLUDED_IDS = ['TRAINER_WALLY_VR_1', 'TRAINER_WALLY_VR_2'] as const
+// In FIGHTS order: Courtney (Meteor Falls) precedes Maxie (Mossdeep).
+const MULTI_FIGHT_IDS = [
+  'TRAINER_COURTNEY_METEOR_FALLS',
+  'TRAINER_MAXIE_MOSSDEEP',
+] as const
 
 const DEFERRED_CAPS: Record<(typeof DEFERRED_SINGLE_IDS)[number], number> = {
   TRAINER_MAY_ROUTE_103_TORCHIC: 16,
@@ -203,6 +208,56 @@ describe('buildRunFixture', () => {
       expect(member.moves).toHaveLength(4)
       expect(member.moves.filter((move) => move !== null).length).toBeGreaterThan(0)
     }
+  }, 600_000)
+
+  it('skips the two partner multi fights without includeDoubles', () => {
+    const skippedResult = buildRunFixture(data, BASE_TEAM, {
+      fightIds: MULTI_FIGHT_IDS,
+    })
+    expect(skippedResult.fixture.fights).toEqual([])
+    expect(skippedResult.fightIds).toEqual([])
+    expect(skippedResult.skipped).toEqual(
+      MULTI_FIGHT_IDS.map((fightId) => ({ fightId, reason: 'format multi_2_vs_2' })),
+    )
+  })
+
+  it('emits the two partner multi fights with includeDoubles', () => {
+    const multiResult = buildRunFixture(data, BASE_TEAM, {
+      fightIds: MULTI_FIGHT_IDS,
+      includeDoubles: true,
+    })
+    expect(multiResult.skipped).toEqual([])
+    expect(multiResult.fightIds).toEqual(MULTI_FIGHT_IDS)
+    expect(multiResult.fixture.fights.map((fight) => fight.trainer)).toEqual(MULTI_FIGHT_IDS)
+    expect(multiResult.fixture.fights).toHaveLength(MULTI_FIGHT_IDS.length)
+    for (const fight of multiResult.fixture.fights) {
+      expect(fight.format).toBe('multi')
+      expect(fight.kind).toBe('attack')
+      expect(fight.lead).toBe(0)
+      expect(fight.team).toHaveLength(6)
+      const row = rows.find((candidate) => candidate.fightId === fight.trainer)!
+      expect(row.warnings).toEqual([])
+      expect(fight.team.map((member) => member.species)).toEqual(row.species)
+      for (const member of fight.team) {
+        expect(member.moves).toHaveLength(4)
+        expect(member.moves.filter((move) => move !== null).length).toBeGreaterThan(0)
+      }
+    }
+  }, 600_000)
+
+  it('finishes one comparison game on the emitted Maxie multi fight', () => {
+    const multiResult = buildRunFixture(data, BASE_TEAM, {
+      fightIds: ['TRAINER_MAXIE_MOSSDEEP'],
+      includeDoubles: true,
+    })
+    expect(multiResult.skipped).toEqual([])
+    const fight = multiResult.fixture.fights[0]!
+    expect(fight.format).toBe('multi')
+    const setup = buildFightSetup(data, fight)
+    expect(setup.fightSpec.format.partner).toBeDefined()
+    const record = playComparisonGame(setup, 'role', gameSeed(0, 1))
+    expect(record.won === true || record.won === false).toBe(true)
+    expect(['WON', 'LOST']).toContain(record.outcome)
   }, 600_000)
 
   it('does not add a format key to a single fight with includeDoubles', () => {

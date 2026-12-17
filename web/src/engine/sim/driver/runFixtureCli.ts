@@ -2,6 +2,7 @@
 //
 //   node runFixtureCli.mjs --species S1,S2,S3,S4,S5,S6 --out PATH \
 //     [--fights ID1,ID2] [--branch FROM=TO,...] [--include-deferred] [--include-doubles]
+// --include-doubles also emits forced doubles and partner multi fights.
 
 import * as fs from 'node:fs'
 import { realpathSync } from 'node:fs'
@@ -12,7 +13,7 @@ import { loadSimData } from './loadSimData'
 import { buildRunFixture } from './runFixture'
 
 const USAGE =
-  'Usage: runFixtureCli --species S1,S2,S3,S4,S5,S6 --out PATH [--fights ID1,ID2] [--branch FROM=TO,...] [--include-deferred] [--include-doubles]'
+  'Usage: runFixtureCli --species S1,S2,S3,S4,S5,S6 --out PATH [--fights ID1,ID2] [--branch FROM=TO,...] [--include-deferred] [--include-doubles (forced doubles and partner multi fights)]'
 
 const BOOLEAN_FLAGS = new Set(['include-deferred', 'include-doubles'])
 
