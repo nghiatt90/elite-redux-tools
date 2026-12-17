@@ -519,8 +519,51 @@ function buildCalcStatInputs(opts: ComputeStatOptions): CalcStatInputs {
   const isBleeding = battler.condition.status1.has('STATUS1_BLEED')
   const isPoisoned = battler.condition.status1.has('STATUS1_POISON') || battler.condition.status1.has('STATUS1_TOXIC_POISON')
 
+  const onStatModifier = computeOnStatModifier(battler.abilitySlots, opts.opponent.abilitySlots, {
+    battlerId: 'self',
+    statId: stat,
+    moveId: move.id,
+    weather: field.weather,
+    terrain: field.terrain,
+    hp: battler.condition.hp,
+    maxHp: battler.condition.maxHp,
+    hasAnyStatus: battler.condition.status1.size > 0 || battler.condition.hasComatose || battler.condition.hasBloodStainEffect,
+    status1: battler.condition.status1,
+    isHighestAttackingStat: isHighestAttackingStat(battler, stat),
+    isHighestStat: isHighestStat(battler, stat),
+    abilityOn: battler.abilityOn,
+    boostedStat: battler.boostedStat,
+    alliesFainted: battler.alliesFainted,
+    isMegaEvolved: battler.condition.isMegaEvolved,
+    baseStatTotal: battler.condition.baseStatTotal,
+  })
+
+  // CalculateStat's STAT_SPEED case starts from GetBattlerTotalSpeedStat
+  // (src/battle_util.c:7165-7167), which runs GetSpeedFromAbilities's own ON_ABILITY
+  // onStat loop over STAT_SPEED (src/battle_main.c:4166-4172) before returning the
+  // raw-speed portion. CalculateStat then runs its generic ON_ABILITY onStat loop
+  // again (src/battle_util.c:7171-7178), so a speed onStat hook (Swift Swim, and
+  // Propeller Tail which aliases it at src/abilities.cc:10607) fires TWICE. That
+  // matters here because Speed Force's secondary-stat blend (src/abilities.cc:4557-4561)
+  // reads `CalculateStat(battler, STAT_SPEED, ..., calculatingSecondary=TRUE)`
+  // (src/battle_util.c:7196-7200): with Swift Swim x1.5 applied twice the Speed that
+  // blends into Attack is 246 -> 369 -> 553, not 369.
+  // GetSpeedFromAbilities also applies the paralysis drop after its onStat loop
+  // (src/battle_main.c:4185-4186); the volatile-speed branches there
+  // (:4178-4183) have no scenario field in BattlerBattleState and stay unmodelled.
+  const speedBase = (): number => {
+    let speed = onStatModifier(battler.rawStats.spe)
+    if (
+      battler.condition.status1.has('STATUS1_PARALYSIS') &&
+      !battlerHasAbility(battler.abilitySlots, 'ABILITY_QUICK_FEET', () => false)
+    ) {
+      speed = idiv(speed, 2)
+    }
+    return speed
+  }
+
   return {
-    rawStat: battler.rawStats[stat],
+    rawStat: stat === 'spe' ? speedBase() : battler.rawStats[stat],
     extraStatLevel: battler.extraStatLevel[stat] ?? 0,
     statStage: toInternalStage(battler.statStages[stat] ?? 0),
     // IsUnaware(opponent) -- Unaware makes the OPPONENT ignore THIS battler's stat
@@ -533,24 +576,8 @@ function buildCalcStatInputs(opts: ComputeStatOptions): CalcStatInputs {
     isAttackRole: opts.isAttackRole,
     benefitsFromStatBuffs: benefitsFromStatBuffs(isBleeding, battler.condition.hasBloodStainEffect, isPoisoned, false),
     preModify,
-    applyOnStatHooks: computeOnStatModifier(battler.abilitySlots, opts.opponent.abilitySlots, {
-      battlerId: 'self',
-      statId: stat,
-      moveId: move.id,
-      weather: field.weather,
-      terrain: field.terrain,
-      hp: battler.condition.hp,
-      maxHp: battler.condition.maxHp,
-      hasAnyStatus: battler.condition.status1.size > 0 || battler.condition.hasComatose || battler.condition.hasBloodStainEffect,
-      status1: battler.condition.status1,
-      isHighestAttackingStat: isHighestAttackingStat(battler, stat),
-      isHighestStat: isHighestStat(battler, stat),
-      abilityOn: battler.abilityOn,
-      boostedStat: battler.boostedStat,
-      alliesFainted: battler.alliesFainted,
-      isMegaEvolved: battler.condition.isMegaEvolved,
-      baseStatTotal: battler.condition.baseStatTotal,
-    }),
+    // Second onStat pass: CalculateStat's own loop (src/battle_util.c:7171-7178).
+    applyOnStatHooks: onStatModifier,
     secondaryStatPercent: 0, // the OWN-stat self-buff variant (secondaryStat[statEnum]) -- no ability in the census ever targets its own chosen stat this way, so this stays 0; see applySecondaryStatBlend for the (used) other-stat blend
     statStageRatios: opts.statStageRatios,
   }
