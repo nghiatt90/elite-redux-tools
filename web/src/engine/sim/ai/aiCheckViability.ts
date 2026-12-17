@@ -171,6 +171,7 @@ import {
 } from '../constants'
 import { getWhoStrikesFirst, getBattlerTotalSpeedStat, TOTAL_SPEED_FULL } from '../turnOrder'
 import {
+  isDoubleBattle,
   isValidDoubleBattle,
   hasMoveFlag,
   moveTargetsUser,
@@ -1521,12 +1522,9 @@ export function aiCheckViability(state: BattleState, battlerAtk: number, battler
   // :2552 -- check status move preference (AI_FLAG_PREFER_STATUS_MOVES).
   if (hasFlag(state.aiFlags, AI_FLAG_PREFER_STATUS_MOVES) && move?.split === 'STATUS' && effectiveness !== 0) score++
 
-  // :2555-2556 -- check thawing moves.
+  // :2555-2556 -- `gBattleTypeFlags & BATTLE_TYPE_DOUBLE` (IsDoubleBattle, not IsValidDoubleBattle).
   if (hasFlag(attacker.mon.status1, STATUS1_FREEZE | STATUS1_FROSTBITE) && hasMoveFlag(move, 'thawUser')) {
-    // `gBattleTypeFlags & BATTLE_TYPE_DOUBLE` -- 10 in singles, 20 in a double
-    // battle with a live partner or both foes alive (IsValidDoubleBattle,
-    // battle_ai_util.c:2270-2280).
-    score += isValidDoubleBattle(state, battlerAtk) ? 20 : 10
+    score += isDoubleBattle(state) ? 20 : 10
   }
 
   // :2559-2567 -- check burn.

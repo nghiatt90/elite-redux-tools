@@ -2832,9 +2832,7 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       break
     case 'EFFECT_INSTRUCT': {
       const opponentGoesFirst = getWhoStrikesFirst(state, battlerAtk, battlerDef, [null, null, null, null], true, deps.turnOrder, deps.statStageRatios) === 1
-      // :2038-2041 -- `if (GetWhoStrikesFirst(...) == 1) instructedMove = predictedMove;
-      // else instructedMove = gLastMoves[battlerDef];` -- both are defender.lastMove.
-      // Keep the strikes-first call ahead of the read (it draws RNG on a tie).
+      // :2038-2041 -- both branches read defender.lastMove; keep the call ahead (RNG on a tie).
       const instructedMove: string | null = opponentGoesFirst ? predictedMove : defender.lastMove
 
       if (
@@ -2846,8 +2844,9 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       ) {
         unmodelled.push('AI_CheckBadMove: gLockedMoves[battlerDef] and STATUS2_MULTIPLETURNS are not checked here (no port for either); this is a widening-safe omission since both would only ADD more -10 triggers to an already-true OR chain')
         score -= 10
+      } else if (isValidDoubleBattle(state, battlerAtk)) {
+        if (!isTargetingPartner(battlerAtk, battlerDef)) score -= 10 // :2051-2052
       } else {
-        // The doubles branch (:2051-2052) is not transcribed yet (dbl-4c2).
         const instructedMoveData = deps.moveData(instructedMove)
         const wideTarget = instructedMoveData?.target && ['SELECTED', 'DEPENDS', 'RANDOM', 'BOTH', 'FOES_AND_ALLY', 'OPPONENTS_FIELD'].includes(instructedMoveData.target)
         if (wideTarget && instructedMove !== 'MOVE_MIND_BLOWN' && instructedMove !== 'MOVE_STEEL_BEAM') {
@@ -2858,14 +2857,11 @@ export function aiCheckBadMove(state: BattleState, battlerAtk: number, battlerDe
       }
       break
     }
-    case 'EFFECT_QUASH':
-      // Singles half only (`!isDoubleBattle`); doubles is dbl-4c2 work.
-      score -= 10
+    case 'EFFECT_QUASH': // :2062-2065
+      if (!isValidDoubleBattle(state, battlerAtk) || getWhoStrikesFirst(state, battlerAtk, battlerDef, [null, null, null, null], true, deps.turnOrder, deps.statStageRatios) === 1 || partnerMoveIsSameAsAttacker(state, battlerAtk, battlerDef, moveId)) score -= 10
       break
-    case 'EFFECT_AFTER_YOU':
-      // isTargetingPartner is always false in singles -- `!IsTargetingPartner`
-      // is always true, so this always scores -10.
-      score -= 10
+    case 'EFFECT_AFTER_YOU': // :2067-2070
+      if (!isTargetingPartner(battlerAtk, battlerDef) || !isValidDoubleBattle(state, battlerAtk) || getWhoStrikesFirst(state, battlerAtk, battlerDef, [null, null, null, null], true, deps.turnOrder, deps.statStageRatios) === 1 || partnerMoveIsSameAsAttacker(state, battlerAtk, battlerDef, moveId)) score -= 10
       break
     case 'EFFECT_SUCKER_PUNCH':
       // :2072-2079 -- only when predictedMove != MOVE_NONE.
