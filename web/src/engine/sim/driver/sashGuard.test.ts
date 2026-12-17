@@ -136,6 +136,17 @@ function ourSashPosition(item: string): BattleSession {
   return s
 }
 
+/** Level 5 Snorlax against a level 5 Cacturne whose Attack is raised so
+ * Double Hit's highest total roll exceeds our HP. */
+function ourMultiHitSashPosition(item: string): BattleSession {
+  const s = session([{ species: 'SPECIES_SNORLAX', level: 5, item, moves: ['MOVE_TACKLE'] }], [
+    mon('SPECIES_CACTURNE', ['MOVE_DOUBLE_HIT'], { ability: 'ABILITY_SAND_RUSH' }),
+  ])
+  const foe = s.state.battlers[1]!
+  patchMon(s.state, 1, 0, { rawStats: { ...foe.mon.rawStats, atk: 500 } })
+  return s
+}
+
 describe('ourSashHolds - a full-HP Focus Sash holder on our side is not KO-threatened', () => {
   it('ourSashHolds is true for a full-HP battler 0 with Focus Sash, false below full HP or without the item', () => {
     const s = ourSashPosition('ITEM_FOCUS_SASH')
@@ -174,5 +185,17 @@ describe('ourSashHolds - a full-HP Focus Sash holder on our side is not KO-threa
     const maxHp = hurt.state.battlers[0]!.mon.maxHp
     patchMon(hurt.state, 0, 0, { hp: maxHp - 1 })
     expect(threatOf(hurt)).toBe(true)
+  })
+
+  it('readPredictions sets koThreat when a predicted multi-hit move totals a KO through our full-HP Sash', () => {
+    const s = ourMultiHitSashPosition('ITEM_FOCUS_SASH')
+    const view = readPredictions(s, 100)
+    expect(view.predictedMoveId).toBe('MOVE_DOUBLE_HIT')
+    const deps = aiDamageDepsFor(s.data, s.state, s.inverseBattle)
+    const range = aiDamageRolls(s.state, view.predictedMoveId!, 1, 0, deps)
+    expect(range).not.toBeNull()
+    expect(range!.totalRolls).not.toBeNull()
+    expect(highestRoll(range!)).toBeGreaterThanOrEqual(s.state.battlers[0]!.mon.hp)
+    expect(view.koThreat).toBe(true)
   })
 })

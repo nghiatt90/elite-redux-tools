@@ -336,9 +336,8 @@ export function readPredictions(session: BattleSession, safetyPct: number): Pred
     const range = aiDamageRolls(session.state, moveId, 1, 0, deps)
     if (!range || range.isImmune) continue
     const high = highestRoll(range)
-    // MODEL CHOICE: multi-hit moves break the Sash, but they are not special-cased
-    // here (same choice as the foe-side guard, rolePolicy.ts `guaranteedKoMoves`).
-    if (high >= ourHp && !sashHolds) koThreat = true
+    // A multi-hit move (totalRolls set: aiCalcDamage.ts AiDamageRolls) breaks the Sash on hit 1.
+    if (high >= ourHp && (!sashHolds || range.totalRolls !== null)) koThreat = true
     if (high >= ourHp || high * 100 > safetyPct * ourHp) threatened = true
     if (high > bestHigh) {
       bestHigh = high
