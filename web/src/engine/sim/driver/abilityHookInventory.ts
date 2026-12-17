@@ -1021,8 +1021,7 @@ function stripStringLiterals(text: string): string {
 /**
  * Blanks `//` line comments and `/* ... *​/` block comments with spaces, keeping the string's
  * length and every newline so offsets still line up with the raw text. Quoted strings are skipped,
- * so a `//` inside a URL is not a comment; string literals themselves are kept so callers can still
- * match `'ABILITY_X'`.
+ * so a `//` inside a URL is not a comment; string literals themselves are kept so callers can still match `'ABILITY_X'`.
  */
 const stripCommentsPreservingLayout = memoString(function stripCommentsPreservingLayoutUncached(text: string): string {
   const out = text.split('')
