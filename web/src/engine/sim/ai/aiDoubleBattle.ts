@@ -33,15 +33,15 @@ import { getWhoStrikesFirst } from '../turnOrder'
 import { getBattlerBattleMoveTargetFlags } from '../moveTargetFlags'
 import { aiHoldEffectParam, holdEffectId, type AiDamageDeps } from './aiCalcDamage'
 import { aiGetMoveEffectiveness, canIndexMoveFaintTarget, getMoveDamageResult, isStatLoweringEffect, isTargetingPartner, MOVE_POWER_WEAK } from './aiScorers'
-import { battlerAbility, battlerStatCanRise, canBeConfused, doesBattlerIgnoreAbilityChecks, getAllyChosenMove, hasMoveWithSplit, hasMoveWithType, isBattlerOfType, moveType as resolveMoveType } from './aiCheckBadMove'
+import { battlerAbility, battlerStatCanRise, canBeConfused, doesBattlerIgnoreAbilityChecks, getAllyChosenMove, hasMoveWithSplit, hasMoveWithType, isBattlerOfType } from './aiCheckBadMove'
+import { aiResolvedMoveType } from './aiResolvedMoveType'
 import { defAbility, isSuppressed, selfAbility } from './aiAbilityHelpers'
 import { getAbilityRating, isAbilityOfRating } from './aiAbilityRatings'
 import { isBattlerAlive } from './aiPipeline'
 import { AI_FLAG_HP_AWARE } from './aiFlags'
 import { hasDamagingMove, hasMoveWithLowAccuracy, shouldSetFog, shouldSetHail, shouldSetRain, shouldSetSandstorm, shouldSetSun } from './aiCheckViability'
 
-// Kept as this module's public name for existing callers (cycle3d3q's own test);
-// the definition moved to aiCheckBadMove.ts to avoid a runtime import cycle.
+// Kept as this module's public name for existing callers (cycle3d3q's own test); the definition moved to aiCheckBadMove.ts to avoid a runtime import cycle.
 export { getAllyChosenMove }
 
 /** AI_EFFECTIVENESS_x0, constants/battle_ai.h:18. */
@@ -217,7 +217,7 @@ export function aiDoubleBattle(
     // :2303-2398 -- the partner-target damage gate and ability loop. The C's
     // prologue locals this reads: `moveType` (:2227-2228) and
     // `partnerProtecting` (:2221).
-    const moveType = resolveMoveType(moveId, deps, unmodelled)
+    const moveType = aiResolvedMoveType(state, battlerAtk, battlerDef, moveId, deps)
     const partnerProtecting = partnerMoveData?.effect === 'EFFECT_PROTECT'
     // :2220, :2222-2223 -- read only by the attack-effect switch below.
     const atkPartnerHoldEffect = aiHoldEffectParam(partner, deps)

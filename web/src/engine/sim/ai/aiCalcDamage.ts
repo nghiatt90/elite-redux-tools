@@ -225,7 +225,7 @@ interface AiScenarioBuild {
  * `masked` defaults to TRUE -- every existing AI caller keeps SetBattlerData
  * exactly as before. `aiDamageRolls` passes FALSE to read the player's REAL
  * item/moves instead of the AI's concealed view. */
-function buildAiScenario(state: BattleState, moveId: string, attackerId: number, defenderId: number, deps: AiDamageDeps, masked = true): AiScenarioBuild | null {
+export function buildAiScenario(state: BattleState, moveId: string, attackerId: number, defenderId: number, deps: AiDamageDeps, masked = true): AiScenarioBuild | null {
   const move = deps.moveData(moveId)
   if (!move) return null
 
