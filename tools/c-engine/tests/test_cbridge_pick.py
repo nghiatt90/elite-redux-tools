@@ -38,10 +38,8 @@ def _fake_runner(spec, calls=None):
         fi_s, ck_s = base.split("_c")
         fi, ck = int(fi_s[1:]), int(ck_s)
         outcomes = spec[(fi, ck)]
-        assert len(outcomes) >= games, (fi, ck, outcomes)
-        for j in range(games):
+        for j, (result, clean) in enumerate(outcomes[:games]):
             g = first + j
-            result, clean = outcomes[j]
             rec = {"fight": fi, "config": config, "game": g, "result": result, "clean": clean}
             path = os.path.join(outdir, "f%d_%s_g%03d.json" % (fi, config, g))
             with open(path, "w") as f:
@@ -76,13 +74,13 @@ def test_fight_zero_copied_and_winning_candidate_picked(tmp_path):
     assert r0["evaluated"] is True
     assert r0["picked"] == 1
     assert r0["group"] == "league"
-    assert r0["scores"] == [{"candidate": 0, "wins": 4, "clean": 5}]
+    assert r0["scores"] == [{"candidate": 0, "wins": 4, "clean": 5, "errors": 0}]
     assert r1["fight"] == 1 and r1["evaluated"] is True
     assert r1["picked"] == 1
     assert r1["group"] == "league"
     assert r1["scores"] == [
-        {"candidate": 0, "wins": 3, "clean": 5},
-        {"candidate": 1, "wins": 5, "clean": 5},
+        {"candidate": 0, "wins": 3, "clean": 5, "errors": 0},
+        {"candidate": 1, "wins": 5, "clean": 5, "errors": 0},
     ]
 
     assert out["source"] == "A+cbridge_pick"
@@ -108,9 +106,9 @@ def test_ties_break_on_clean_then_lower_index(tmp_path):
 
     assert report[0]["picked"] == 1
     assert report[0]["scores"] == [
-        {"candidate": 0, "wins": 5, "clean": 3},
-        {"candidate": 1, "wins": 5, "clean": 6},
-        {"candidate": 2, "wins": 5, "clean": 6},
+        {"candidate": 0, "wins": 5, "clean": 3, "errors": 0},
+        {"candidate": 1, "wins": 5, "clean": 6, "errors": 0},
+        {"candidate": 2, "wins": 5, "clean": 6, "errors": 0},
     ]
     assert out["fights"][0] == _fight("TRAINER_GLACIA", "stall", "b")
     assert out["source"] == "src+cbridge_pick"
@@ -210,8 +208,8 @@ def test_dedupe_keeps_first_occurrence_and_skips_duplicate_runs(tmp_path):
     assert report[0]["evaluated"] is True
     assert report[0]["picked"] == 0
     assert report[0]["scores"] == [
-        {"candidate": 0, "wins": 2, "clean": 3},
-        {"candidate": 1, "wins": 2, "clean": 3},
+        {"candidate": 0, "wins": 2, "clean": 3, "errors": 0},
+        {"candidate": 1, "wins": 2, "clean": 3, "errors": 0},
     ]
     assert out["fights"][0] == fights_a[0]
 
@@ -235,7 +233,7 @@ def test_single_distinct_candidate_is_still_evaluated(tmp_path):
     assert report == [{
         "fight": 0, "trainer": "TRAINER_ROXANNE", "kind": "attack",
         "evaluated": True, "picked": 0,
-        "scores": [{"candidate": 0, "wins": 8, "clean": 10}],
+        "scores": [{"candidate": 0, "wins": 8, "clean": 10, "errors": 0}],
     }]
     assert out["source"] == "A+cbridge_pick"
     assert out["fights"] == fights
@@ -353,3 +351,98 @@ def test_post_write_league_check_exits_2_on_partial_league_selection(tmp_path, c
         )
     assert ei.value.code == 2
     assert "SPECIES_SWAMPERT" in capsys.readouterr().err
+
+
+def test_bridge_error_only_candidate_reports_errors(tmp_path, capsys):
+    a = _write_fixture(tmp_path / "a.json", [_fight("TRAINER_ROXANNE", "attack", "same")])
+    spec = {(0, 0): []}  # bridge errored: no records written
+    runner, _ = _fake_runner(spec)
+
+    _, report = cbridge_pick.pick([a], [0], 10, 1, 2, "role",
+                                    str(tmp_path / "work"), run_batch=runner)
+
+    captured = capsys.readouterr()
+    assert report[0]["scores"] == [{"candidate": 0, "wins": 0, "clean": 0, "errors": 10}]
+    line = captured.out.strip().splitlines()[-1]
+    assert line == "f0 TRAINER_ROXANNE picked c0 wins 0/10 (0) ERRORS 10"
+    assert "bridge errors in 1 fight(s): f0" in captured.err
+
+
+def test_bridge_error_candidate_never_beats_played_candidate(tmp_path):
+    a = _write_fixture(tmp_path / "a.json", [_fight("TRAINER_ROXANNE", "attack", "a")])
+    b = _write_fixture(tmp_path / "b.json", [_fight("TRAINER_ROXANNE", "attack", "b")])
+    # c0 writes no records (all errors); c1 plays 10 losses. On the old code both score
+    # 0 wins / 0 clean and the lower index wins; c1 must be picked because it played.
+    spec = {
+        (0, 0): [],
+        (0, 1): [("loss", False)] * 10,
+    }
+    runner, _ = _fake_runner(spec)
+
+    out, report = cbridge_pick.pick([a, b], [0], 10, 1, 2, "role",
+                                    str(tmp_path / "work"), run_batch=runner)
+
+    assert report[0]["picked"] == 1
+    assert report[0]["scores"] == [
+        {"candidate": 0, "wins": 0, "clean": 0, "errors": 10},
+        {"candidate": 1, "wins": 0, "clean": 0, "errors": 0},
+    ]
+    assert out["fights"][0] == _fight("TRAINER_ROXANNE", "attack", "b")
+
+
+def test_no_errors_when_all_records_present(tmp_path, capsys):
+    a = _write_fixture(tmp_path / "a.json", [_fight("TRAINER_ROXANNE", "attack", "same")])
+    spec = {(0, 0): [("win", True)] * 10}
+    runner, _ = _fake_runner(spec)
+
+    _, report = cbridge_pick.pick([a], [0], 10, 1, 2, "role",
+                                  str(tmp_path / "work"), run_batch=runner)
+
+    captured = capsys.readouterr()
+    assert report[0]["scores"] == [{"candidate": 0, "wins": 10, "clean": 10, "errors": 0}]
+    assert "ERRORS" not in captured.out
+    assert captured.err == ""
+
+
+def test_bridge_error_log_line_included_once(tmp_path, capsys):
+    a = _write_fixture(tmp_path / "a.json", [_fight("TRAINER_ROXANNE", "attack", "same")])
+
+    def run_batch(fight, config, games, first, procs, fixture_path, outdir, log_path):
+        os.makedirs(outdir, exist_ok=True)
+        with open(log_path, "w") as f:
+            f.write("Traceback (most recent call last):\n")
+            f.write("  raise RuntimeError('buildFightSetup: no level cap')\n")
+            f.write("RuntimeError: buildFightSetup: no level cap\n")
+
+    cbridge_pick.pick([a], [0], 10, 1, 2, "role", str(tmp_path / "work"), run_batch=run_batch)
+
+    err = capsys.readouterr().err
+    assert "bridge errors in 1 fight(s): f0" in err
+    assert "RuntimeError: buildFightSetup: no level cap" in err
+
+
+def test_league_group_ranks_all_errored_fight_last(tmp_path):
+    a_fights = [
+        _team_fight("TRAINER_SIDNEY", "attack", [("SPECIES_SWAMPERT", ["MOVE_SURF"])]),
+        _team_fight("TRAINER_STEVEN", "attack", [("SPECIES_SWAMPERT", ["MOVE_SURF"])]),
+    ]
+    b_fights = [
+        _team_fight("TRAINER_SIDNEY", "attack", [("SPECIES_SWAMPERT", ["MOVE_ICE_BEAM"])]),
+        _team_fight("TRAINER_STEVEN", "attack", [("SPECIES_SWAMPERT", ["MOVE_ICE_BEAM"])]),
+    ]
+    a = _write_fixture(tmp_path / "a.json", a_fights)
+    b = _write_fixture(tmp_path / "b.json", b_fights)
+    # Candidate 0 wins Steven but its Sidney games all errored; candidate 1 played both.
+    spec = {
+        (0, 0): [],
+        (0, 1): [("loss", True)] * 2,
+        (1, 0): [("win", True)] * 2,
+        (1, 1): [("loss", True)] * 2,
+    }
+    runner, _ = _fake_runner(spec)
+
+    out, report = cbridge_pick.pick([a, b], None, 2, 1, 2, "role",
+                                    str(tmp_path / "work"), run_batch=runner)
+
+    assert all(r["picked"] == 1 for r in report)
+    assert out["fights"] == b_fights

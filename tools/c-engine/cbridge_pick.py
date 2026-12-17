@@ -145,7 +145,9 @@ def pick(fixtures, fights, games, first, procs, config, workdir, run_batch=defau
     out = copy.deepcopy(loaded[0])
     report = []
     league_entries = []
-    league_totals = [[0, 0] for _ in loaded]
+    league_totals = [[0, 0, False] for _ in loaded]
+    errored_fights = set()
+    errored_candidates = {}
 
     for i in fights:
         trainer = loaded[0]["fights"][i].get("trainer")
@@ -174,23 +176,32 @@ def pick(fixtures, fights, games, first, procs, config, workdir, run_batch=defau
             records = _read_records(outdir, i, config)
             w = sum(1 for r in records if r.get("result") == "win")
             c = sum(1 for r in records if r.get("clean") is True)
-            scores.append({"candidate": k, "wins": w, "clean": c})
-            rep_stats[k] = (w, c)
+            e = max(0, games - len(records))
+            scores.append({"candidate": k, "wins": w, "clean": c, "errors": e})
+            rep_stats[k] = (w, c, e)
+            if e > 0:
+                errored_fights.add(i)
+                errored_candidates.setdefault(i, k)
         cand_stats = [rep_stats[rep_of[k]] for k in range(len(loaded))]
 
         if not is_league:
-            best = min(scores, key=lambda s: (-s["wins"], -s["clean"], s["candidate"]))
+            best = min(scores, key=lambda s: (s["errors"] == games, -s["wins"], -s["clean"],
+                                              s["candidate"]))
             picked = best["candidate"]
             wins = best["wins"]
+            errors = best["errors"]
             out["fights"][i] = copy.deepcopy(loaded[picked]["fights"][i])
             report.append({"fight": i, "trainer": trainer, "kind": kind, "evaluated": evaluated,
                            "picked": picked, "scores": scores})
-            print("f%d %s picked c%d wins %d/%d (%s)" % (
-                i, trainer, picked, wins, games, ",".join(str(s["wins"]) for s in scores)))
+            print("f%d %s picked c%d wins %d/%d (%s)%s" % (
+                i, trainer, picked, wins, games, ",".join(str(s["wins"]) for s in scores),
+                " ERRORS %d" % errors if errors > 0 else ""))
         else:
-            for k, (w, c) in enumerate(cand_stats):
+            for k, (w, c, e) in enumerate(cand_stats):
                 league_totals[k][0] += w
                 league_totals[k][1] += c
+                if e == games:
+                    league_totals[k][2] = True
             entry = {"fight": i, "trainer": trainer, "kind": kind, "evaluated": evaluated,
                      "picked": None, "group": "league", "scores": scores}
             report.append(entry)
@@ -198,14 +209,34 @@ def pick(fixtures, fights, games, first, procs, config, workdir, run_batch=defau
 
     if league_entries:
         league_picked = min(range(len(loaded)),
-                            key=lambda k: (-league_totals[k][0], -league_totals[k][1], k))
+                            key=lambda k: (league_totals[k][2], -league_totals[k][0],
+                                           -league_totals[k][1], k))
         for i, trainer, entry, cand_stats in league_entries:
             out["fights"][i] = copy.deepcopy(loaded[league_picked]["fights"][i])
             entry["picked"] = league_picked
             wins = cand_stats[league_picked][0]
-            print("f%d %s picked c%d (league) wins %d/%d (%s)" % (
+            errors = cand_stats[league_picked][2]
+            print("f%d %s picked c%d (league) wins %d/%d (%s)%s" % (
                 i, trainer, league_picked, wins, games,
-                ",".join(str(s["wins"]) for s in entry["scores"])))
+                ",".join(str(s["wins"]) for s in entry["scores"]),
+                " ERRORS %d" % errors if errors > 0 else ""))
+
+    if errored_fights:
+        fights_s = ",".join("f%d" % i for i in sorted(errored_fights))
+        details = []
+        for i in sorted(errored_fights):
+            k = errored_candidates[i]
+            log_path = os.path.join(workdir, "f%d_c%d.log" % (i, k))
+            if not os.path.exists(log_path):
+                continue
+            with open(log_path, errors="replace") as f:
+                lines = [ln.strip().splitlines()[0] for ln in f if "Error" in ln and ln.strip()]
+            if lines:
+                details.append("f%d_c%d: %s" % (i, k, lines[-1]))
+        msg = "cbridge_pick: bridge errors in %d fight(s): %s" % (len(errored_fights), fights_s)
+        if details:
+            msg += " (%s)" % "; ".join(details)
+        print(msg, file=sys.stderr)
 
     out["source"] = (out.get("source") or "") + "+cbridge_pick"
     return out, report
