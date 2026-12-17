@@ -8,6 +8,7 @@ function freshTeamGenes(): TeamGenes {
     switchInSafety: DEFAULT_TEAM_GENES.switchInSafety,
     otherMoveKoRisk: DEFAULT_TEAM_GENES.otherMoveKoRisk,
     sacrificePriority: [...DEFAULT_TEAM_GENES.sacrificePriority],
+    sacrificeFallback: DEFAULT_TEAM_GENES.sacrificeFallback,
   }
 }
 
@@ -88,6 +89,13 @@ export function parseGenesOverride(raw: string | undefined): TeamGenes {
       invalidGenesOverride(`sacrificePriority ${JSON.stringify(value)} must be an array of finite numbers`)
     }
     out.sacrificePriority = [...(value as number[])]
+  }
+  if ('sacrificeFallback' in record) {
+    const value = record.sacrificeFallback
+    if (typeof value !== 'boolean') {
+      invalidGenesOverride(`sacrificeFallback ${JSON.stringify(value)} must be a boolean`)
+    }
+    out.sacrificeFallback = value
   }
   return out
 }

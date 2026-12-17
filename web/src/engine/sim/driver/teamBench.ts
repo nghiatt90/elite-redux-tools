@@ -52,6 +52,10 @@ export interface TeamGenes {
    * highest is the team's preserve member. MODEL CHOICE (owner, 2026-12-03):
    * the default is slot order. */
   sacrificePriority: number[]
+  /** When false, the sacrifice purpose does not fire if every designated-counter
+   * candidate fails its own predicted move (neither survives nor outspeeds it).
+   * undefined = true. MODEL CHOICE, not a game fact. */
+  sacrificeFallback?: boolean
 }
 
 // Deterministic probe seeds: the layer is a pure function of the position.

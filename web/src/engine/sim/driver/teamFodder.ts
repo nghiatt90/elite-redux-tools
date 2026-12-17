@@ -127,6 +127,7 @@ export function ruleSacrifice(
   }
 
   const counterFallback = goodUnsafeCounters.length === 0
+  if (counterFallback && genes.sacrificeFallback === false) return null
   const counters = counterFallback ? ownFailedCounters : goodUnsafeCounters
   if (counters.length === 0) return null
 

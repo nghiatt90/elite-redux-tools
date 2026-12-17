@@ -77,6 +77,11 @@ describe('bridgeOverridesFromEnv genes', () => {
     expect(full.genes.switchInSafety).toBe(10)
     expect(full.genes.otherMoveKoRisk).toBe(0.05)
     expect(full.genes.sacrificePriority).toEqual([5, 4, 3, 2, 1, 0])
+
+    const fallback = bridgeOverridesFromEnv({ CBRIDGE_GENES: '{"sacrificeFallback":false}' })
+    expect(fallback.genes.sacrificeFallback).toBe(false)
+    expect(fallback.genes.switchInSafety).toBe(DEFAULT_TEAM_GENES.switchInSafety)
+    expect(fallback.genes.sacrificePriority).toEqual(DEFAULT_TEAM_GENES.sacrificePriority)
   })
 
   it('(d) rejects invalid CBRIDGE_GENES values', () => {
@@ -98,6 +103,9 @@ describe('bridgeOverridesFromEnv genes', () => {
     throws('{"purposeOrder":["preserve","sacrifice","counter","doubleSwitch","entryAbility","support","support"]}')
     throws('{"sacrificePriority":"0,1,2,3,4,5"}')
     throws('{"sacrificePriority":[0,"1"]}')
+    throws('{"sacrificeFallback":"yes"}')
+    throws('{"sacrificeFallback":1}')
+    throws('{"sacrificeFallback":null}')
   })
 
   it('(e) createCBridgeGame with config role constructs under CBRIDGE_GENES', () => {
