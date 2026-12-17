@@ -21,6 +21,7 @@ import {
   type TeamGenes,
   type TeamPurpose,
 } from './teamBench'
+import { counterCommitHolds, type CounterCommit } from './counterCommit'
 import { ruleEntryAbility } from './teamEntry'
 import { ruleSacrifice } from './teamFodder'
 import { DEFAULT_TEAM_GENES, TEAM_PURPOSES } from './teamGenes'
@@ -126,6 +127,10 @@ export function createTeamLayer(config: {
   // clear it (the identity check in `replacement`).
   let pendingSacrifice: PendingSacrifice | null = null
 
+  // The mon the counter purpose last switched in and the foe slot it committed
+  // to; while both are still active, the sacrifice purpose leaves it alone.
+  let counterCommit: CounterCommit | null = null
+
   // Foe party indices a sacrifice has already been paid against. A party index
   // survives mega evolution, so it guards the same foe across a form change.
   const sacrificedFoeIndices = new Set<number>()
@@ -230,6 +235,9 @@ export function createTeamLayer(config: {
     observePpLoopStall(session, turn)
     pruneSacrificedFoes(session)
     resetPendingSacrifice(session, turn)
+    const ourActiveIndex = session.state.battlers[0]?.partyIndex ?? -1
+    const theirActiveIndex = session.state.battlers[1]?.partyIndex ?? -1
+    if (!counterCommitHolds(counterCommit, ourActiveIndex, theirActiveIndex)) counterCommit = null
     // The fodder a sacrifice just switched in, still active against the same foe:
     // its stay completes that sacrifice rather than being a second one.
     const pending = pendingSacrifice
@@ -260,14 +268,19 @@ export function createTeamLayer(config: {
             choice = rulePreserve(session, view, genes)
             break
           case 'sacrifice': {
+            if (counterCommitHolds(counterCommit, ourActiveIndex, theirActiveIndex)) break
             const fired = ruleSacrifice(session, view, genes, sacrificedFoeIndices, continuation)
             choice = fired?.choice ?? null
             sacrificeCounterSlot = fired?.counterSlot ?? null
             break
           }
-          case 'counter':
+          case 'counter': {
             choice = ruleCounter(session, view, genes)
+            if (choice !== null && choice.switchTo !== undefined) {
+              counterCommit = { ourSlot: choice.switchTo, theirSlot: theirActiveIndex }
+            }
             break
+          }
           case 'doubleSwitch':
             choice = ruleDoubleSwitch(session, view, genes)
             break
