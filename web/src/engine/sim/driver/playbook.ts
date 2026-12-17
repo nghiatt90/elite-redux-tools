@@ -305,11 +305,23 @@ export function createPlaybookPolicy(
     }
 
     const moveChoices = choices.filter((c) => c.action.action === 'USE_MOVE')
-    const fallback =
-      moveChoices.find((c) => {
-        const id = moveIdOf(c)
-        return id === null || !moveIsUselessNow(session, id)
-      }) ?? moveChoices[0]
+    const usable = moveChoices.filter((c) => {
+      const id = moveIdOf(c)
+      return id === null || !moveIsUselessNow(session, id)
+    })
+    let fallback: PlayerChoice | undefined
+    let bestScore = 0
+    for (const choice of usable) {
+      const id = moveIdOf(choice)
+      if (id === null) continue
+      const range = ourDamageRange(session, id, 0, 1)
+      const score = range ? highestRoll(range) : 0
+      if (score > bestScore) {
+        bestScore = score
+        fallback = choice
+      }
+    }
+    fallback ??= usable[0] ?? moveChoices[0]
     if (!fallback) return null
 
     const moveId = moveIdOf(fallback) ?? 'UNKNOWN'

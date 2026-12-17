@@ -86,7 +86,7 @@ export function renderPlaybookMarkdown(playbook: Playbook): string {
     for (const [foe, order] of Object.entries(fight.replaceVs ?? {})) {
       lines.push(`Replacement vs ${formatSpecies(foe)}: ${order.map(formatSpecies).join(' > ')}`)
     }
-    lines.push('Skip any rule whose move cannot affect the foe (immune). No rule matches: use the first move in moveset order that can affect the foe.')
+    lines.push('Skip any rule whose move cannot affect the foe (immune). If no rule applies: use your strongest damaging move against the foe.')
   }
 
   return lines.join('\n') + '\n'

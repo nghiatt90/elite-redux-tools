@@ -271,10 +271,10 @@ describe('createPlaybookPolicy', () => {
     expect(trace).toEqual([{ turn: 1, choice: 'playbook:2 SWITCH SPECIES_SWAMPERT', tags: ['playbook'] }])
   })
 
-  it('falls back to first legal move in moveset order when no rule matches', () => {
+  it('falls back to the strongest legal move when no rule matches', () => {
     const session = makeSession()
     const our = session.state.battlers[0]!
-    // Drain slot 0 (MOVE_STONE_EDGE) so slot 1 (MOVE_CRUNCH) is the first legal move.
+    // Drain slot 0 (MOVE_STONE_EDGE); Earthquake out-damages Crunch and Ice Punch.
     our.mon.pp[0] = 0
 
     const pb: Playbook = {
@@ -292,8 +292,8 @@ describe('createPlaybookPolicy', () => {
     const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
     const trace: PolicyTraceEntry[] = []
     const choice = policy(session, 1, trace)
-    expect(moveIdOf(choice!)).toBe('MOVE_CRUNCH')
-    expect(trace).toEqual([{ turn: 1, choice: 'playbook:fallback MOVE_CRUNCH', tags: ['playbook'] }])
+    expect(moveIdOf(choice!)).toBe('MOVE_EARTHQUAKE')
+    expect(trace).toEqual([{ turn: 1, choice: 'playbook:fallback MOVE_EARTHQUAKE', tags: ['playbook'] }])
   })
 
   it('uses battler current species so base-species rules do not apply after form/Mega change', () => {
@@ -316,8 +316,8 @@ describe('createPlaybookPolicy', () => {
     const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
     const trace: PolicyTraceEntry[] = []
     const choice = policy(session, 1, trace)
-    expect(moveIdOf(choice!)).toBe('MOVE_STONE_EDGE')
-    expect(trace).toEqual([{ turn: 1, choice: 'playbook:fallback MOVE_STONE_EDGE', tags: ['playbook'] }])
+    expect(moveIdOf(choice!)).toBe('MOVE_EARTHQUAKE')
+    expect(trace).toEqual([{ turn: 1, choice: 'playbook:fallback MOVE_EARTHQUAKE', tags: ['playbook'] }])
   })
 
   it('skips a rule whose damaging move the foe is immune to', () => {
@@ -379,7 +379,7 @@ describe('createPlaybookPolicy', () => {
     expect(trace).toEqual([{ turn: 1, choice: 'playbook:1 MOVE_CRUNCH', tags: ['playbook'] }])
   })
 
-  it('fallback skips a useless first move and picks the first move that can affect the foe', () => {
+  it('fallback skips a useless first move and picks the strongest move that can affect the foe', () => {
     const session = makeSession()
     const our = session.state.battlers[0]!
     const foe = session.state.battlers[1]!
@@ -401,8 +401,61 @@ describe('createPlaybookPolicy', () => {
     const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
     const trace: PolicyTraceEntry[] = []
     const choice = policy(session, 1, trace)
-    expect(moveIdOf(choice!)).toBe('MOVE_CRUNCH')
-    expect(trace).toEqual([{ turn: 1, choice: 'playbook:fallback MOVE_CRUNCH', tags: ['playbook'] }])
+    expect(moveIdOf(choice!)).toBe('MOVE_STONE_EDGE')
+    expect(trace).toEqual([{ turn: 1, choice: 'playbook:fallback MOVE_STONE_EDGE', tags: ['playbook'] }])
+  })
+
+  it('fallback picks a stronger later-slot move over a weak slot-0 damaging move', () => {
+    const session = makeSession()
+    const our = session.state.battlers[0]!
+    const foe = session.state.battlers[1]!
+    our.mon.moves = ['MOVE_ICE_PUNCH', 'MOVE_STONE_EDGE', 'MOVE_TOXIC', 'MOVE_PROTECT']
+    // Ice Punch is resisted by Water; Stone Edge is neutral with STAB.
+    foe.mon.types = ['WATER', 'MYSTERY', 'MYSTERY']
+
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_POLITOED: [{ do: { move: 'MOVE_PROTECT' } }],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+    const trace: PolicyTraceEntry[] = []
+    const choice = policy(session, 1, trace)
+    expect(moveIdOf(choice!)).toBe('MOVE_STONE_EDGE')
+    expect(trace).toEqual([{ turn: 1, choice: 'playbook:fallback MOVE_STONE_EDGE', tags: ['playbook'] }])
+  })
+
+  it('fallback scores status moves 0 and keeps slot order when every move scores 0', () => {
+    const session = makeSession()
+    const our = session.state.battlers[0]!
+    our.mon.moves = ['MOVE_TOXIC', 'MOVE_PROTECT', 'MOVE_EARTHQUAKE', 'MOVE_CRUNCH']
+    our.mon.pp[2] = 0
+    our.mon.pp[3] = 0
+
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_POLITOED: [{ do: { move: 'MOVE_PROTECT' } }],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+    const trace: PolicyTraceEntry[] = []
+    const choice = policy(session, 1, trace)
+    expect(moveIdOf(choice!)).toBe('MOVE_TOXIC')
+    expect(trace).toEqual([{ turn: 1, choice: 'playbook:fallback MOVE_TOXIC', tags: ['playbook'] }])
   })
 
   it('still picks a STATUS move rule against an immune foe', () => {
@@ -566,7 +619,7 @@ describe('renderPlaybookMarkdown', () => {
       2. otherwise: switch to Politoed
 
       Replacement order: Politoed > Swampert
-      Skip any rule whose move cannot affect the foe (immune). No rule matches: use the first move in moveset order that can affect the foe.
+      Skip any rule whose move cannot affect the foe (immune). If no rule applies: use your strongest damaging move against the foe.
       "
     `)
   })
@@ -606,7 +659,7 @@ describe('renderPlaybookMarkdown', () => {
     }
     const md = renderPlaybookMarkdown(pb)
     expect(md).toContain(
-      'Replacement order: Jumpluff\nReplacement vs Crobat: Sudowoodo\nSkip any rule whose move cannot affect the foe (immune). No rule matches:',
+      'Replacement order: Jumpluff\nReplacement vs Crobat: Sudowoodo\nSkip any rule whose move cannot affect the foe (immune). If no rule applies: use your strongest damaging move against the foe.',
     )
   })
 })
