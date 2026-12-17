@@ -30,7 +30,7 @@ function sample(
   ourHpPct: number,
   action: PlaybookAction,
 ): DistillSample {
-  return { ourSpecies, foeSpecies, ourHpPct, action }
+  return { ourSpecies, foeSpecies, ourHpPct, action, onEntry: false }
 }
 
 function game(

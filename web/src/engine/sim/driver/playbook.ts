@@ -22,6 +22,7 @@ export interface PlaybookCondition {
   foeHpPctBelow?: number
   ourStageAtLeast?: { stat: PlaybookStat; n: number }
   turnAtMost?: number
+  onEntry?: boolean
 }
 
 export type PlaybookAction = { move: string } | { switch: string }
@@ -60,6 +61,7 @@ const VALID_CONDITION_KEYS = new Set<string>([
   'foeHpPctBelow',
   'ourStageAtLeast',
   'turnAtMost',
+  'onEntry',
 ])
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -94,6 +96,9 @@ function validateCondition(cond: unknown, path: string): void {
   if (cond.ourHpPctAtLeast !== undefined) assertFiniteNumber(cond.ourHpPctAtLeast, `${path}.ourHpPctAtLeast`)
   if (cond.foeHpPctBelow !== undefined) assertFiniteNumber(cond.foeHpPctBelow, `${path}.foeHpPctBelow`)
   if (cond.turnAtMost !== undefined) assertFiniteNumber(cond.turnAtMost, `${path}.turnAtMost`)
+  if (cond.onEntry !== undefined && typeof cond.onEntry !== 'boolean') {
+    throw new Error(`${path}.onEntry must be a boolean`)
+  }
   if (cond.ourStageAtLeast !== undefined) {
     if (!isPlainObject(cond.ourStageAtLeast)) {
       throw new Error(`${path}.ourStageAtLeast must be an object`)
@@ -180,7 +185,12 @@ function hpPct(hp: number, maxHp: number): number {
   return maxHp > 0 ? (hp * 100) / maxHp : 0
 }
 
-function matchesCondition(session: BattleSession, turn: number, cond: PlaybookCondition): boolean {
+function matchesCondition(
+  session: BattleSession,
+  turn: number,
+  cond: PlaybookCondition,
+  onEntry: boolean,
+): boolean {
   const our = session.state.battlers[0]
   const foe = session.state.battlers[1]
   if (!our) return false
@@ -204,6 +214,9 @@ function matchesCondition(session: BattleSession, turn: number, cond: PlaybookCo
   }
   if (cond.turnAtMost !== undefined) {
     if (turn > cond.turnAtMost) return false
+  }
+  if (cond.onEntry !== undefined) {
+    if (cond.onEntry !== onEntry) return false
   }
   return true
 }
@@ -238,16 +251,25 @@ export function createPlaybookPolicy(
     throw new Error(`createPlaybookPolicy: no fight found for trainer "${trainer}"`)
   }
 
+  let lastSpecies: string | null = null
+  let lastTurn = -Infinity
   const policy = (session: BattleSession, turn: number, trace: PolicyTraceEntry[]): PlayerChoice | null => {
     const our = session.state.battlers[0]
     if (!our) return null
 
+    const species = our.mon.speciesId
+    const onEntry = lastSpecies === null || turn <= lastTurn || species !== lastSpecies
     const choices = legalChoices(session)
-    const rules = fight.rules[our.mon.speciesId] ?? []
+    const rules = fight.rules[species] ?? []
+    const commit = (choice: PlayerChoice): PlayerChoice => {
+      lastSpecies = species
+      lastTurn = turn
+      return choice
+    }
 
     for (let i = 0; i < rules.length; i++) {
       const rule = rules[i]!
-      if (rule.if && !matchesCondition(session, turn, rule.if)) continue
+      if (rule.if && !matchesCondition(session, turn, rule.if, onEntry)) continue
       const choice = findLegalChoice(session, choices, rule.do)
       if (!choice) continue
       trace.push({
@@ -255,7 +277,7 @@ export function createPlaybookPolicy(
         choice: `playbook:${i} ${formatActionTrace(rule.do)}`,
         tags: ['playbook'],
       })
-      return choice
+      return commit(choice)
     }
 
     const fallback = choices.find((c) => c.action.action === 'USE_MOVE')
@@ -267,7 +289,7 @@ export function createPlaybookPolicy(
       choice: `playbook:fallback ${moveId}`,
       tags: ['playbook'],
     })
-    return fallback
+    return commit(fallback)
   }
 
   const replacement = (state: BattleState, battlerId: number): number => {

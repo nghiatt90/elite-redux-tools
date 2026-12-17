@@ -2,6 +2,7 @@
 // tree, then evaluates the tree on the same seeds. Pure and headless: no React,
 // no node:fs.
 
+import { entrySplit } from './distillEntrySplit'
 import { playRoleGames } from './distillRoleGames'
 import { actionsEqual, bestHpSplit, majorityAction } from './distillSplit'
 import { selectedFightIndices } from './evalFixture'
@@ -29,6 +30,7 @@ export interface DistillSample {
   foeSpecies: string
   ourHpPct: number
   action: PlaybookAction
+  onEntry: boolean
 }
 
 /** One completed game's record for a fight. `replacements` lists, in order,
@@ -139,7 +141,10 @@ export function distillFight(
   for (const [ourSpecies, bucket] of buckets) {
     const generated: PlaybookRule[] = []
     for (const [foeSpecies, cell] of bucket.foes) {
-      const split = bestHpSplit(cell)
+      const entry = entrySplit(cell)
+      if (entry) generated.push({ if: { foe: [foeSpecies], onEntry: true }, do: entry.entry })
+      const remaining = entry ? entry.rest : cell
+      const split = bestHpSplit(remaining)
       if (split) {
         generated.push({
           if: { foe: [foeSpecies], ourHpPctBelow: split.threshold },
@@ -147,13 +152,14 @@ export function distillFight(
         })
         generated.push({ if: { foe: [foeSpecies] }, do: split.high })
       } else {
-        const cellMajority = majorityAction(cell)
+        const cellMajority = majorityAction(remaining)
         if (!cellMajority) continue
         generated.push({ if: { foe: [foeSpecies] }, do: cellMajority })
       }
     }
     const merged = mergeConsecutiveFoeRules(generated)
-    const overall = majorityAction(bucket.samples)
+    const nonEntry = bucket.samples.filter((s) => !s.onEntry)
+    const overall = majorityAction(nonEntry.length > 0 ? nonEntry : bucket.samples)
     if (overall) merged.push({ do: overall })
     rules[ourSpecies] = merged
   }

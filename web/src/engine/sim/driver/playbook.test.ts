@@ -139,6 +139,23 @@ describe('validatePlaybook', () => {
       }),
     ).toThrow(/invalid stat "evasion"/i)
   })
+
+  it('rejects a non-boolean onEntry condition', () => {
+    expect(() =>
+      validatePlaybook({
+        version: 1,
+        fights: [
+          {
+            trainer: 'T1',
+            rules: {
+              SPECIES_TYRANITAR: [{ if: { onEntry: 1 }, do: { move: 'MOVE_CRUNCH' } }],
+            },
+            replace: [],
+          },
+        ],
+      }),
+    ).toThrow(/onEntry must be a boolean/i)
+  })
 })
 
 describe('createPlaybookPolicy', () => {
@@ -286,6 +303,43 @@ describe('createPlaybookPolicy', () => {
     expect(trace).toEqual([{ turn: 1, choice: 'playbook:fallback MOVE_STONE_EDGE', tags: ['playbook'] }])
   })
 
+  it('applies onEntry only on the first turn in, per species and per battle', () => {
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_TYRANITAR: [
+              { if: { onEntry: true }, do: { move: 'MOVE_EARTHQUAKE' } },
+              { do: { move: 'MOVE_CRUNCH' } },
+            ],
+            SPECIES_POLITOED: [
+              { if: { onEntry: true }, do: { move: 'MOVE_ICE_PUNCH' } },
+              { do: { move: 'MOVE_STONE_EDGE' } },
+            ],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+    const session = makeSession()
+    const active = session.state.battlers[0]!
+
+    expect(moveIdOf(policy(session, 1, [])!)).toBe('MOVE_EARTHQUAKE')
+    expect(moveIdOf(policy(session, 2, [])!)).toBe('MOVE_CRUNCH')
+
+    active.mon.speciesId = 'SPECIES_POLITOED'
+    expect(moveIdOf(policy(session, 3, [])!)).toBe('MOVE_ICE_PUNCH')
+    expect(moveIdOf(policy(session, 4, [])!)).toBe('MOVE_STONE_EDGE')
+
+    // A fresh battle resets the entry state even with the same species and policy object.
+    const second = makeSession()
+    second.state.battlers[0]!.mon.speciesId = 'SPECIES_POLITOED'
+    expect(moveIdOf(policy(second, 1, [])!)).toBe('MOVE_ICE_PUNCH')
+  })
+
   it('picks replacement by priority order and falls back to first alive non-active slot', () => {
     const session = makeSession()
     const pb: Playbook = {
@@ -353,6 +407,27 @@ describe('renderPlaybookMarkdown', () => {
       No rule matches: use the first usable move in moveset order.
       "
     `)
+  })
+
+  it('renders onEntry true and false conditions', () => {
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_BRAWLY_1',
+          rules: {
+            SPECIES_TAILLOW: [
+              { if: { foe: ['SPECIES_CROBAT'], onEntry: true }, do: { switch: 'SPECIES_POLITOED' } },
+              { if: { onEntry: false }, do: { move: 'MOVE_EARTHQUAKE' } },
+            ],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const md = renderPlaybookMarkdown(pb)
+    expect(md).toContain('1. vs Crobat and on its first turn in: switch to Politoed')
+    expect(md).toContain('2. after its first turn: use Earthquake')
   })
 })
 

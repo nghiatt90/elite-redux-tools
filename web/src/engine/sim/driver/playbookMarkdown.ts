@@ -47,6 +47,9 @@ function formatCondition(cond: PlaybookCondition | undefined): string {
   if (cond.turnAtMost !== undefined) {
     parts.push(`turn <= ${cond.turnAtMost}`)
   }
+  if (cond.onEntry !== undefined) {
+    parts.push(cond.onEntry ? 'on its first turn in' : 'after its first turn')
+  }
   return parts.length > 0 ? parts.join(' and ') : 'otherwise'
 }
 

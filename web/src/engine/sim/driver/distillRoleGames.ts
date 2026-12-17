@@ -47,11 +47,13 @@ export function playRoleGames(
   for (const seed of seeds) {
     const samples: DistillSample[] = []
     const replacements: string[] = []
+    let lastSpecies: string | null = null
+    let lastTurn = -Infinity
     let record: ComparisonGameRecord
     try {
       record = playRoleFixtureGame(setup, seed, {
         ...maxTurnsOption,
-        onDecision: (session, _turn, choice) => {
+        onDecision: (session, turn, choice) => {
           const our = session.state.battlers[0]
           const foe = session.state.battlers[1]
           if (!our || !foe || our.mon.hp <= 0) return
@@ -62,7 +64,10 @@ export function playRoleGames(
           if (!action) return
           const ourHpPct =
             our.mon.maxHp > 0 ? Math.floor((our.mon.hp * 100) / our.mon.maxHp) : 0
-          samples.push({ ourSpecies, foeSpecies, ourHpPct, action })
+          const onEntry = lastSpecies === null || turn <= lastTurn || ourSpecies !== lastSpecies
+          samples.push({ ourSpecies, foeSpecies, ourHpPct, action, onEntry })
+          lastSpecies = ourSpecies
+          lastTurn = turn
         },
         onReplacement: (state, battlerId, slot) => {
           if ((battlerId & 1) !== 0) return

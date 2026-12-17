@@ -12,7 +12,7 @@ function sample(
   action: PlaybookAction,
   foeSpecies = 'SPECIES_X',
 ): DistillSample {
-  return { ourSpecies: 'SPECIES_A', foeSpecies, ourHpPct, action }
+  return { ourSpecies: 'SPECIES_A', foeSpecies, ourHpPct, action, onEntry: false }
 }
 
 function repeat(count: number, ourHpPct: number, action: PlaybookAction): DistillSample[] {
