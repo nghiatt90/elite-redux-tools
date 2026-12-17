@@ -92,7 +92,7 @@ export function ruleSacrifice(
   genes: TeamGenes,
   sacrificedFoeIndices: ReadonlySet<number>,
   continuation: boolean,
-): { choice: PlayerChoice; counterSlot: number } | null {
+): { choice: PlayerChoice; counterSlot: number; counterFallback: boolean } | null {
   const theirHp = theirActiveHp(session)
   if (theirHp <= 0) return null
 
@@ -126,7 +126,8 @@ export function ruleSacrifice(
     }
   }
 
-  const counters = goodUnsafeCounters.length > 0 ? goodUnsafeCounters : ownFailedCounters
+  const counterFallback = goodUnsafeCounters.length === 0
+  const counters = counterFallback ? ownFailedCounters : goodUnsafeCounters
   if (counters.length === 0) return null
 
   const designatedCounter = pickBestBench(counters)!
@@ -136,7 +137,7 @@ export function ruleSacrifice(
   if (!active) return null
   if (activeIsSpent(active.mon.hp, active.mon.maxHp)) {
     const choice = stayAndAttackChoice(session)
-    return choice ? { choice, counterSlot: designatedCounter.slot } : null
+    return choice ? { choice, counterSlot: designatedCounter.slot, counterFallback } : null
   }
 
   // Fodder ability exception: a pool slot whose ability or innate shows a gain
@@ -154,7 +155,7 @@ export function ruleSacrifice(
       if (continuation) return null
       const choice = switchChoice(session, slot, view)
       if (!choice) return null
-      return { choice, counterSlot: designatedCounter.slot }
+      return { choice, counterSlot: designatedCounter.slot, counterFallback }
     }
   }
 
@@ -166,12 +167,24 @@ export function ruleSacrifice(
   if (lowestPool === null || (compareSacrificeRank(active.partyIndex, lowestPool, genes) <= 0 && activeCanDamage(session))) {
     // Active mon ranks lowest (and can hurt the foe): it stays and attacks.
     const choice = stayAndAttackChoice(session)
-    return choice ? { choice, counterSlot: designatedCounter.slot } : null
+    return choice ? { choice, counterSlot: designatedCounter.slot, counterFallback } : null
   }
 
   // A continuation may not switch: staying is the only choice it may return.
   if (continuation) return null
   const choice = switchChoice(session, lowestPool, view)
   if (!choice) return null
-  return { choice, counterSlot: designatedCounter.slot }
+  return { choice, counterSlot: designatedCounter.slot, counterFallback }
+}
+
+/** Trace text for a firing sacrifice: the purpose's choice description followed
+ * by the designated counter's party slot, and `fallback` when that counter came
+ * from `ownFailedCounters` (no good counter survives or outspeeds the move the
+ * AI would use on it). */
+export function sacrificeTraceChoice(
+  base: string,
+  counterSlot: number,
+  counterFallback: boolean,
+): string {
+  return `${base} counter ${counterSlot}${counterFallback ? ' fallback' : ''}`
 }

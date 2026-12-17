@@ -7,6 +7,7 @@ import { createRandomSource } from '../rng'
 import { applySwitchInAbilities } from '../switchInAbility'
 import { toBattleMon } from './battleFormat'
 import { loadSimData } from './loadSimData'
+import type { PolicyTraceEntry } from './policyBattle'
 import { buildFightSetup, type PolicyComparisonFight } from './policyComparison'
 import { readPredictions } from './rolePolicy'
 import { beginTurn, createSession, groundingFor, type BattleSession } from './session'
@@ -17,6 +18,7 @@ import {
   scoreBench,
 } from './teamLayer'
 import { predictedAgainstCandidate } from './teamBench'
+import { createTeamLayer } from './teamFactory'
 import { ruleSacrifice } from './teamFodder'
 
 const data = loadSimData()
@@ -274,5 +276,69 @@ describe('pl1217y: rank the sacrifice counter by the move aimed at that counter'
     const result = ruleSacrifice(s, view, genes, new Set(), false)
     expect(result).not.toBeNull()
     expect(result!.counterSlot).toBe(4)
+  })
+})
+
+describe('pl1217bd: sacrifice trace names its designated counter and flags the fallback branch', () => {
+  it('flags the fallback branch when the only good counter fails against its own predicted move', () => {
+    const s = counterRankPosition({ bHp: 0, foeSpatk: 740, foeSpe: 200 })
+    beginTurn(s)
+    const genes = { ...DEFAULT_TEAM_GENES, switchInSafety: 3 }
+    const view = readPredictions(s, 20)
+    expect(view.predictedMoveId).toBe('MOVE_FLAMETHROWER')
+
+    const ownA = scoreBench(s, 2, predictedAgainstCandidate(s, s.state, 2), genes.switchInSafety)!
+    expect(ownA.incomingFraction).toBeGreaterThanOrEqual(1)
+    expect(ownA.outspeeds).toBe(false)
+
+    const result = ruleSacrifice(s, view, genes, new Set(), false)
+    expect(result).not.toBeNull()
+    expect(result!.counterSlot).toBe(2)
+    expect(result!.counterFallback).toBe(true)
+  })
+
+  it('does not flag the fallback branch when a counter survives its own predicted move', () => {
+    const s = counterRankPosition()
+    beginTurn(s)
+    const genes = { ...DEFAULT_TEAM_GENES, switchInSafety: 3 }
+    const view = readPredictions(s, 20)
+
+    const ownB = scoreBench(s, 4, predictedAgainstCandidate(s, s.state, 4), genes.switchInSafety)!
+    expect(ownB.incomingFraction).toBeLessThan(1)
+
+    const result = ruleSacrifice(s, view, genes, new Set(), false)
+    expect(result).not.toBeNull()
+    expect(result!.counterSlot).toBe(4)
+    expect(result!.counterFallback).toBe(false)
+  })
+
+  it('names the counter in the team-layer trace and keeps the team:sacrifice prefix', () => {
+    const s = counterRankPosition()
+    // No KO move for the active, so the stay test lets the sacrifice purpose run.
+    patchMon(s.state, 0, 3, { moves: ['MOVE_CELEBRATE', null, null, null], pp: [15, 0, 0, 0] })
+    beginTurn(s)
+    const layer = createTeamLayer({
+      roles: ['attacker', 'attacker', 'attacker', 'attacker', 'attacker', 'attacker'],
+      genes: {
+        ...DEFAULT_TEAM_GENES,
+        purposeOrder: ['sacrifice', 'preserve', 'counter', 'doubleSwitch', 'entryAbility', 'support', 'ppLoop'],
+        purposeFlags: {
+          preserve: false,
+          sacrifice: true,
+          counter: false,
+          doubleSwitch: false,
+          entryAbility: false,
+          support: false,
+          ppLoop: false,
+        },
+        switchInSafety: 3,
+      },
+    })
+    const trace: PolicyTraceEntry[] = []
+    layer.policy(s, 1, trace)
+    const entry = trace.find((t) => t.tags[0] === 'team' && t.tags[1] === 'sacrifice')
+    expect(entry).toBeDefined()
+    expect(entry!.choice.startsWith('team:sacrifice')).toBe(true)
+    expect(entry!.choice).toContain('counter 4')
   })
 })

@@ -23,7 +23,7 @@ import {
 } from './teamBench'
 import { counterCommitHolds, type CounterCommit } from './counterCommit'
 import { ruleEntryAbility } from './teamEntry'
-import { ruleSacrifice } from './teamFodder'
+import { ruleSacrifice, sacrificeTraceChoice } from './teamFodder'
 import { DEFAULT_TEAM_GENES, TEAM_PURPOSES } from './teamGenes'
 import {
   PP_LOOP_STALL_LIMIT,
@@ -263,6 +263,7 @@ export function createTeamLayer(config: {
         if (stay.stay && purpose !== 'preserve') continue
         let choice: PlayerChoice | null = null
         let sacrificeCounterSlot: number | null = null
+        let sacrificeCounterFallback = false
         switch (purpose) {
           case 'preserve':
             choice = rulePreserve(session, view, genes)
@@ -272,6 +273,7 @@ export function createTeamLayer(config: {
             const fired = ruleSacrifice(session, view, genes, sacrificedFoeIndices, continuation)
             choice = fired?.choice ?? null
             sacrificeCounterSlot = fired?.counterSlot ?? null
+            sacrificeCounterFallback = fired?.counterFallback ?? false
             break
           }
           case 'counter': {
@@ -300,7 +302,11 @@ export function createTeamLayer(config: {
           memory.turn = session.state.turnCount + 1
           memory.lastMove = moveIdOf(choice)
           recordPendingSacrifice(session, turn, choice, sacrificeCounterSlot)
-          trace.push({ turn, choice: describePurpose(purpose, choice), tags: ['team', purpose] })
+          const described = describePurpose(purpose, choice)
+          const traceChoice = sacrificeCounterSlot !== null
+            ? sacrificeTraceChoice(described, sacrificeCounterSlot, sacrificeCounterFallback)
+            : described
+          trace.push({ turn, choice: traceChoice, tags: ['team', purpose] })
           return choice
         }
       }
