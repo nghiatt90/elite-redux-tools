@@ -158,6 +158,45 @@ describe('sashGuard - a full-HP Focus Sash foe is not a guaranteed KO', () => {
   })
 })
 
+describe('sashGuard - a full-HP Sturdy or Immovable Object foe is not a guaranteed KO', () => {
+  const foeAbilityPosition = (foeAbility: string, ourAbility?: string): BattleSession =>
+    session(
+      [
+        {
+          species: 'SPECIES_SNORLAX',
+          level: 16,
+          ...(ourAbility ? { ability: ourAbility } : {}),
+          moves: ['MOVE_FLAMETHROWER', 'MOVE_TACKLE'],
+        },
+      ],
+      [mon('SPECIES_CACTURNE', ['MOVE_NEEDLE_ARM', 'MOVE_SUCKER_PUNCH'], { ability: foeAbility })],
+    )
+
+  it('foeSashHolds is true for a full-HP Sturdy foe, false below full HP or under Mold Breaker', () => {
+    const sturdy = foeAbilityPosition('ABILITY_STURDY')
+    expect(foeSashHolds(sturdy, sturdy.state.battlers[1]!.mon.hp)).toBe(true)
+
+    // Negative case: the foe is not at full HP.
+    const hurt = foeAbilityPosition('ABILITY_STURDY')
+    const maxHp = hurt.state.battlers[1]!.mon.maxHp
+    patchMon(hurt.state, 1, 0, { hp: maxHp - 1 })
+    expect(foeSashHolds(hurt, maxHp - 1)).toBe(false)
+
+    // Negative case: our active Mold Breaker breaks Sturdy.
+    const mold = foeAbilityPosition('ABILITY_STURDY', 'ABILITY_MOLD_BREAKER')
+    expect(foeSashHolds(mold, mold.state.battlers[1]!.mon.hp)).toBe(false)
+  })
+
+  it('foeSashHolds is true for a full-HP Immovable Object foe even with our Mold Breaker', () => {
+    const s = foeAbilityPosition('ABILITY_IMMOVABLE_OBJECT', 'ABILITY_MOLD_BREAKER')
+    expect(foeSashHolds(s, s.state.battlers[1]!.mon.hp)).toBe(true)
+
+    // Negative case: without Sturdy / Immovable Object and no Sash item.
+    const bare = foeAbilityPosition('ABILITY_SAND_RUSH', 'ABILITY_MOLD_BREAKER')
+    expect(foeSashHolds(bare, bare.state.battlers[1]!.mon.hp)).toBe(false)
+  })
+})
+
 /** Level 5 Snorlax against a level 5 Cacturne whose Attack is raised so
  * Needle Arm's highest roll exceeds our HP. */
 function ourSashPosition(item: string): BattleSession {
@@ -218,6 +257,26 @@ describe('ourSashHolds - a full-HP Focus Sash holder on our side is not KO-threa
     const maxHp = hurt.state.battlers[0]!.mon.maxHp
     patchMon(hurt.state, 0, 0, { hp: maxHp - 1 })
     expect(threatOf(hurt)).toBe(true)
+  })
+
+  it('ourSashHolds is true for a full-HP battler 0 with Sturdy, false below full HP or under Mold Breaker', () => {
+    const sturdy = (ourAbility: string, foeAbility = 'ABILITY_SAND_RUSH'): BattleSession =>
+      session(
+        [{ species: 'SPECIES_SNORLAX', level: 5, ability: ourAbility, moves: ['MOVE_TACKLE'] }],
+        [mon('SPECIES_CACTURNE', ['MOVE_NEEDLE_ARM'], { ability: foeAbility })],
+      )
+
+    const s = sturdy('ABILITY_STURDY')
+    expect(ourSashHolds(s)).toBe(true)
+
+    // Negative case: not at full HP.
+    const hurt = sturdy('ABILITY_STURDY')
+    const maxHp = hurt.state.battlers[0]!.mon.maxHp
+    patchMon(hurt.state, 0, 0, { hp: maxHp - 1 })
+    expect(ourSashHolds(hurt)).toBe(false)
+
+    // Negative case: the foe's Mold Breaker breaks Sturdy.
+    expect(ourSashHolds(sturdy('ABILITY_STURDY', 'ABILITY_MOLD_BREAKER'))).toBe(false)
   })
 
   it('readPredictions sets koThreat when a predicted multi-hit move totals a KO through our full-HP Sash', () => {
