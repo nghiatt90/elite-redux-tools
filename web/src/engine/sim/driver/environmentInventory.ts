@@ -1,7 +1,11 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { memoString, tokenAppears } from './inventoryMemo'
 import { stripComments } from './moveInventory'
+
+export { tokenAppears } from './inventoryMemo'
+const stripCommentsCached = memoString(stripComments)
 
 /**
  * Static completeness inventory for environment and scripted battle conditions.
@@ -353,10 +357,6 @@ const OWN_TEST_FILE = 'web/src/engine/sim/driver/environmentInventory.test.ts'
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-export function tokenAppears(source: string, token: string): boolean {
-  return new RegExp(`\\b${escapeRegExp(token)}\\b`).test(source)
 }
 
 function cite(file: string, line: number): string {
@@ -1008,7 +1008,7 @@ export function classifyToken(
   const rawProductionFiles = asProductionFiles(production)
   const productionFiles = rawProductionFiles.map((file) => ({
     file: file.file,
-    source: stripComments(file.source),
+    source: stripCommentsCached(file.source),
   }))
   const productionSource = productionFiles.map((file) => file.source).join('\n')
   // Raw name presence, scoped by `alsoRequires`: the same token names different
@@ -1064,7 +1064,7 @@ export function classifyToken(
 
   const matchingFiles = testSources
     .filter((file) => {
-      const source = stripComments(file.source)
+      const source = stripCommentsCached(file.source)
       if (!tokenAppears(source, tokenToCheck)) return false
       if (
         evidence.productionExcludeFiles?.includes('web/src/engine/sim/ai/aiFlags.ts') &&
