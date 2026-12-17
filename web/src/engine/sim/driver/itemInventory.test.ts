@@ -57,7 +57,7 @@ const MEGA_STONE_UNITS = 270
 // ITEMEFFECT_KINGSROCK firing) are ported, and dropping the too-narrow
 // `functionName: 'applyKingsRock'` from the kingsrock map (the HOLD_EFFECT_FLINCH
 // guard lives in runMoveEnd, not applyKingsRock) ports King's Rock / Razor Fang.
-export const UNPORTED_UNIT_COUNT = 204
+export const UNPORTED_UNIT_COUNT = 203
 
 // Re-pinned after cycle 152c: stricter fling test requirements and natural-gift per-site units
 // Cycle 156: -1, Binding Band (`battle_util.c:2682`) gained a test.

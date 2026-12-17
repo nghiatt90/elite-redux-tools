@@ -399,8 +399,7 @@ export const C_SITE_SIM_MAP: Record<string, SitePortTarget> = {
   },
   BattleScript_TryAdrenalineOrb: { files: [] },
   BattleScript_HangedOnMsg: {
-    files: ['web/src/engine/sim/turn.ts'],
-    functionName: 'adjustDamage',
+    files: ['web/src/engine/sim/hangOnAbility.ts'],
   },
   // Power Herb: one unit per battle-script label that runs `twoturnmoveacceleratecheck`.
   // Most labels' charge-turn path funnels through executeAction's shared acceleration
@@ -605,7 +604,7 @@ export const C_SITE_SIM_MAP: Record<string, SitePortTarget> = {
     files: ['web/src/engine/sim/accuracy.ts', 'web/src/engine/sim/accuracyBridge.ts'],
   },
   Cmd_adjustdamage: {
-    files: ['web/src/engine/sim/turn.ts'],
+    files: ['web/src/engine/sim/turn.ts', 'web/src/engine/sim/hangOnAbility.ts'],
   },
   HandleTerrainMove: {
     files: ['web/src/engine/sim/moveEffects.ts'],

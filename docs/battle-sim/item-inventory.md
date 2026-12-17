@@ -56,13 +56,13 @@ unit kind for them.
 
 | Unit kind | Defined | Ported | Registered, untested | Unported | Unclassified | Allowlisted |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `hold-trigger` | 250 | 122 | 16 | 116 | 0 | 12 |
+| `hold-trigger` | 250 | 123 | 16 | 115 | 0 | 12 |
 | `ai-trigger` | 61 | 17 | 0 | 44 | 0 | 0 |
 | `item-data` | 40 | 0 | 0 | 35 | 0 | 5 |
 | `natural-gift` | 5 | 5 | 0 | 0 | 0 | 0 |
 | `fling` | 11 | 2 | 8 | 9 | 0 | 0 |
 | `mega-stone` | 270 | 266 | 0 | 0 | 0 | 4 |
-| **total** | **637** | **412** | **24** | **204** | **0** | **21** |
+| **total** | **637** | **413** | **24** | **203** | **0** | **21** |
 
 Items in `data/v2.65beta/items.json`: 929; distinct non-`HOLD_EFFECT_NONE` resolved hold effects: 133.
 
@@ -96,7 +96,6 @@ Test evidence is per effect token or item id, not per site.
 | `hold-trigger` | `CanBattlerGetOrLoseItem` | 1 |
 | `hold-trigger` | `CheckMoveLimitations` | 2 |
 | `hold-trigger` | `Cmd_accuracycheck` | 1 |
-| `hold-trigger` | `Cmd_adjustdamage` | 1 |
 | `hold-trigger` | `Cmd_getexp` | 3 |
 | `hold-trigger` | `Cmd_setmultihitcounter` | 1 |
 | `hold-trigger` | `Cmd_various` | 5 |
@@ -232,7 +231,7 @@ One line per unit, sorted by unit key. `Items` lists the first five item names s
 | `HOLD_EFFECT_FLAME_ORB@battle_util.c:ITEMEFFECT_ORBS` | Flame Orb | `pipeline/.upstream/eliteredux-source/src/battle_util.c:6262` | ported | `web/src/engine/sim/heldItems.test.ts` |
 | `HOLD_EFFECT_FLINCH@battle_util.c:ITEMEFFECT_KINGSROCK` | King's Rock, Razor Fang | `pipeline/.upstream/eliteredux-source/src/battle_util.c:6037` | ported | `web/src/engine/sim/moveEnd.test.ts` |
 | `HOLD_EFFECT_FLOAT_STONE@battle_util.c:GetBattlerWeight` | Float Stone | `pipeline/.upstream/eliteredux-source/src/battle_util.c:6720` | unported (registered, untested) | none |
-| `HOLD_EFFECT_FOCUS_BAND@battle_script_commands.c:Cmd_adjustdamage` | Focus Band | `pipeline/.upstream/eliteredux-source/src/battle_script_commands.c:1642` | unported | none |
+| `HOLD_EFFECT_FOCUS_BAND@battle_script_commands.c:Cmd_adjustdamage` | Focus Band | `pipeline/.upstream/eliteredux-source/src/battle_script_commands.c:1642` | ported | `web/src/engine/sim/hangOnExtra.test.ts` |
 | `HOLD_EFFECT_FOCUS_SASH@battle_script_commands.c:Cmd_adjustdamage` | Focus Sash | `pipeline/.upstream/eliteredux-source/src/battle_script_commands.c:1645` | ported | `web/src/engine/sim/cycle110HeldItems.test.ts` |
 | `HOLD_EFFECT_FOCUS_SASH@battle_scripts_1.s:BattleScript_HangedOnMsg` | Focus Sash | `pipeline/.upstream/eliteredux-source/data/battle_scripts_1.s:10962` | ported | `web/src/engine/sim/cycle110HeldItems.test.ts` |
 | `HOLD_EFFECT_FRIENDSHIP_UP@pokemon.c:AdjustFriendship` | Soothe Bell | `pipeline/.upstream/eliteredux-source/src/pokemon.c:3546` | unported | none |

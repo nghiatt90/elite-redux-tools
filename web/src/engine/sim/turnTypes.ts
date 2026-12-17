@@ -55,6 +55,10 @@ export interface DamageResolution {
   isCriticalHit?: boolean
   berryReduced?: boolean
   isSuperEffective?: boolean
+  /** `gMoveResultFlags & MOVE_RESULT_NOT_VERY_EFFECTIVE`: CalcTypeEffectivenessMultiplier's UQ_4_12
+   * result is nonzero and below 1.0 (`result.typeEffectiveness < 8192`), read by Cmd_adjustdamage's
+   * Survivor Bias clause (battle_script_commands.c:1654). */
+  isNotVeryEffective?: boolean
   /** GetMoveTypeInternal's answer for this hit (after -ate abilities, Electrify/Ion Deluge, Plasma Fists), bare name
    * (`'DRAGON'`). Cmd_adjustdamage's gem check (battle_script_commands.c:1687-1690) only knows gemBoost, which
    * SetTypeBeforeUsingMove/ApplyTypeOverrideInformation (battle_main.c:5222-5233, :5246-5257) set from this type. */

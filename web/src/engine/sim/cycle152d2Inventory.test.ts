@@ -309,8 +309,8 @@ describe('cycle 152d2 - negatives and pinned counts', { timeout: 180_000 }, () =
     // Cycle 150ibckc: Blunder Policy's two units and King's Rock / Razor Fang are ported
     // (ported 409 -> 412, unported 207 -> 204).
     expect(result.totalDefined).toBe(637)
-    expect(result.totalPorted).toBe(412)
-    expect(result.totalUnported).toBe(204)
+    expect(result.totalPorted).toBe(413)
+    expect(result.totalUnported).toBe(203)
     expect(result.totalRegisteredUntested).toBe(24)
     expect(result.totalAllowlisted).toBe(21)
     expect(result.totalUnclassified).toBe(0)

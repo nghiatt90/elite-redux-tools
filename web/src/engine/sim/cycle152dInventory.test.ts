@@ -221,7 +221,7 @@ describe('cycle 152d - per-site mutation checks', { timeout: 180_000 }, () => {
   it('Focus Sash: stub handler -> unported; remove its tests -> registeredUntested', () => {
     const stubbed = runInventory(items, { ...sharedSources,
       productionFiles: stubProductionFile(
-        'web/src/engine/sim/turn.ts',
+        'web/src/engine/sim/hangOnAbility.ts',
         'HOLD_EFFECT_FOCUS_SASH',
         'HOLD_EFFECT_STUBBED_FOCUS_SASH',
       ),
@@ -299,7 +299,7 @@ describe('cycle 152d - pinned counts', { timeout: 180_000 }, () => {
     // Cycle s20lb: -1, CheckQuickClaw_CustapBerryActivation ported (207 unported).
     // Cycle 150ibckc: Blunder Policy's two units and King's Rock / Razor Fang are ported
     // (204 unported).
-    expect(result.totalUnported).toBe(204)
+    expect(result.totalUnported).toBe(203)
     expect(result.totalRegisteredUntested).toBe(24)
   })
 })

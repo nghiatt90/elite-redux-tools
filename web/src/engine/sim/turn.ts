@@ -302,7 +302,7 @@ import { runBattleEvents } from './battleEvents'
 import { runLegacyPostHit, runLegacyPreHit } from './hitScripts'
 import { SOUNDPROOF_ABILITIES } from './ai/aiAbilityHelpers'
 import { getBattlerBattleMoveTargetFlags } from './moveTargetFlags'
-import { sturdyHangOn } from './hangOnAbility'
+import { resolveHangOn } from './hangOnAbility'
 
 /**
  * Cmd_setsemiinvulnerablebit, src/battle_script_commands.c:11541-11566.
@@ -2085,8 +2085,8 @@ export function fixedDamageFor(state: BattleState, battlerId: number, targetId: 
 }
 
 /**
- * Cmd_adjustdamage (battle_script_commands.c:1626-1676) -- Endure / falseSwipe / Focus Sash / Sturdy / Immovable Object
- * stops HP at 1 (:1645-1673). Focus Band, Survivor Bias and Lucky Halo remain unmodelled.
+ * Cmd_adjustdamage (battle_script_commands.c:1635-1686) -- Endure / falseSwipe / Focus Band / Focus Sash /
+ * Sturdy / Immovable Object / Survivor Bias / Lucky Halo stops HP at 1 (:1673).
  */
 function adjustDamage(
   state: BattleState,
@@ -2094,29 +2094,23 @@ function adjustDamage(
   attackerId: number,
   damage: number | null,
   deps: TurnLoopDeps,
-  options: { isFalseSwipe?: boolean } = {},
+  options: { isFalseSwipe?: boolean; isNotVeryEffective?: boolean } = {},
 ): number | null {
   if (damage === null) return null
   const targetBattler = state.battlers[targetId]
   if (!targetBattler || targetBattler.mon.hp <= 0 || damage < targetBattler.mon.hp) {
     return damage
   }
-  const isFalseSwipe = Boolean(options.isFalseSwipe)
-  const targetHoldEffect = deps.grounding.holdEffectOf(targetId)
-  const hasFocusSash =
-    targetHoldEffect === 'HOLD_EFFECT_FOCUS_SASH' &&
-    !isUnnerveAbilityOnOpposingSide(state, targetId, deps.dataContext) &&
-    targetBattler.mon.hp === targetBattler.mon.maxHp
   const attackerBattler = state.battlers[attackerId]
-  if (targetBattler.round.endured || isFalseSwipe || hasFocusSash ||
-      (attackerBattler !== null && sturdyHangOn(state, targetId, attackerId, attackerHasMoldBreakerActive(attackerBattler, deps), deps.dataContext))) {
-    const clipped = Math.max(0, targetBattler.mon.hp - 1)
-    if (hasFocusSash && !targetBattler.round.endured) {
-      targetBattler.mon.itemId = null
-    }
-    return clipped
+  const hangOn = resolveHangOn(
+    state, targetId, attackerId, attackerBattler !== null && attackerHasMoldBreakerActive(attackerBattler, deps), deps.dataContext,
+    { holdEffect: deps.grounding.holdEffectOf(targetId), isNotVeryEffective: Boolean(options.isNotVeryEffective), isFalseSwipe: Boolean(options.isFalseSwipe) },
+  )
+  if (hangOn.source === null) return damage
+  if (hangOn.consumeFocusSash) {
+    targetBattler.mon.itemId = null
   }
-  return damage
+  return Math.max(0, targetBattler.mon.hp - 1)
 }
 export const TWO_TURN_EFFECTS: ReadonlySet<string> = new Set([
   'EFFECT_SEMI_INVULNERABLE',
@@ -2244,7 +2238,9 @@ function runPursuitPreSwitchHit(
     defenderIsSwitching: true,
   })
   unmodelled.push(...resolution.unmodelled)
-  const targetDamage = adjustDamage(state, switcherId, attackerId, resolution.targetDamage, deps)
+  const targetDamage = adjustDamage(state, switcherId, attackerId, resolution.targetDamage, deps, {
+    isNotVeryEffective: resolution.isNotVeryEffective,
+  })
 
   // tryfaintmon BS_TARGET, FALSE, NULL (:7249). Defer FaintClearSetData until
   // after Destiny Bond reads switcher.mon.status2 (Cmd_tryfaintmon :3244-3248).
@@ -4684,7 +4680,7 @@ export function executeAction(
     const defenderIsSwitching =
       targetTurnOrderNum >= 0 && order.actionsByTurnOrder[targetTurnOrderNum] === 'SWITCH'
     const laserFocusCritRoll = hasFlag(attackerBattler.statuses3, STATUS3_LASER_FOCUS) ? 0 : undefined
-    let { targetDamage, attackerDamage, unmodelled: damageUnmodelled, absorbingAbility, isCriticalHit, berryReduced, isSuperEffective, resolvedMoveType: damageMoveType } = deps.damage.resolve(
+    let { targetDamage, attackerDamage, unmodelled: damageUnmodelled, absorbingAbility, isCriticalHit, berryReduced, isSuperEffective, isNotVeryEffective, resolvedMoveType: damageMoveType } = deps.damage.resolve(
       state,
       battlerId,
       currentTargetId,
@@ -4787,6 +4783,7 @@ export function executeAction(
       // scales the fixed amount, and the move-end item pass (Weakness Policy, battle_util.c:6172)
       // sees neutral effectiveness. MOVE_RESULT_DOESNT_AFFECT_FOE is NOT cleared, so immunity stays.
       isSuperEffective = false
+      isNotVeryEffective = false
     }
     if (isFixedDamage) {
       // The engine's own "not modelled" notes (basePower.ts UNMODELLED_BASE_POWER_EFFECTS /
@@ -4798,19 +4795,20 @@ export function executeAction(
       damageUnmodelled = damageUnmodelled.filter((note) => !isUnmodelledBasePowerNote(note, currentMove.id, moveEffect))
     }
 
-    // Cmd_adjustdamage (battle_script_commands.c:1626-1676) -- Endure / falseSwipe / Focus Sash stops HP at 1 (:1645-1673)
+    // Cmd_adjustdamage (battle_script_commands.c:1635-1686) -- Endure / falseSwipe / Focus Band / Focus Sash / Sturdy /
+    // Immovable Object / Survivor Bias / Lucky Halo stop HP at 1 (:1673).
     const targetBattler = state.battlers[currentTargetId]
-    // battle_script_commands.c:1689-1697: both the berry and the gem check below read
+    // battle_script_commands.c:1693-1700: both the berry and the gem check below read
     // `!(gMoveResultFlags & MOVE_RESULT_NO_EFFECT)`, i.e. "the move connected", not the clipped damage.
     // A 1 HP target saved by Endure/Focus Sash (damage clipped to 0) still eats its berry and still
     // burns the attacker's gem, so record the pre-clip answer here.
     const damageHadEffect = targetDamage !== null && targetDamage > 0
-    // battle_script_commands.c:1668-1674: the damage is clipped to hp-1 when the move is False Swipe (its own effect,
+    // battle_script_commands.c:1666-1673: the damage is clipped to hp-1 when the move is False Swipe (its own effect,
     // or gBattleScripting.forceFalseSwipeEffect, which this sim does not model), the queued extra attack is a false
-    // swipe, the target endured, or Focus Band/Sash, Sturdy/Immovable Object or Lucky Halo fired. Focus Band, Survivor
-    // Bias and Lucky Halo remain unmodelled; the rest are handled by adjustDamage.
+    // swipe, the target endured, or Focus Band/Sash, Sturdy/Immovable Object, Survivor Bias (NVE only) or Lucky Halo
+    // fired.
     const isFalseSwipe = moveEffect === 'EFFECT_FALSE_SWIPE' || Boolean(state.processingExtraAttacks && state.currentExtraAttack?.falseSwipe)
-    targetDamage = adjustDamage(state, currentTargetId, battlerId, targetDamage, deps, { isFalseSwipe })
+    targetDamage = adjustDamage(state, currentTargetId, battlerId, targetDamage, deps, { isFalseSwipe, isNotVeryEffective })
 
     // Check damage reducing berries (battle_script_commands.c:1693-1697)
     if (berryReduced && targetBattler) {
