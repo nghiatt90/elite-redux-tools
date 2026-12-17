@@ -7,6 +7,9 @@ import {
   distillFight,
   distillFixture,
   formatDistillLines,
+  formatFightResultLine,
+  sampleAgreement,
+  type DistillFightResult,
   type DistillGame,
   type DistillSample,
 } from './distillPlaybook'
@@ -234,6 +237,98 @@ describe('distillFight', () => {
   })
 })
 
+describe('sampleAgreement', () => {
+  const fight = {
+    trainer: 'TRAINER_TEST',
+    replace: [] as string[],
+    rules: {
+      SPECIES_A: [
+        { if: { foe: ['SPECIES_X'], ourHpPctBelow: 50 }, do: mv('MOVE_LOW') },
+        { if: { foe: ['SPECIES_X'] }, do: mv('MOVE_HIGH') },
+      ],
+    },
+  }
+
+  it('counts samples whose matched rule action equals the sample action', () => {
+    const samples: DistillSample[] = [
+      sample('SPECIES_A', 'SPECIES_X', 20, mv('MOVE_LOW')),
+      sample('SPECIES_A', 'SPECIES_X', 30, mv('MOVE_HIGH')),
+      sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_HIGH')),
+      sample('SPECIES_B', 'SPECIES_X', 80, mv('MOVE_LOW')),
+    ]
+    expect(sampleAgreement(fight, samples)).toEqual({ agree: 2, total: 4 })
+  })
+
+  it('treats a rule with turnAtMost as not matching any sample', () => {
+    const turnFight = {
+      trainer: 'TRAINER_TEST',
+      replace: [] as string[],
+      rules: {
+        SPECIES_A: [
+          { if: { foe: ['SPECIES_X'], turnAtMost: 5 }, do: mv('MOVE_EARLY') },
+          { if: { foe: ['SPECIES_X'] }, do: mv('MOVE_LATE') },
+        ],
+      },
+    }
+    const samples: DistillSample[] = [
+      sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_EARLY')),
+      sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_LATE')),
+    ]
+    // The turnAtMost rule is skipped, so both samples fall to the foe-only rule.
+    expect(sampleAgreement(turnFight, samples)).toEqual({ agree: 1, total: 2 })
+
+    const onlyTurnFight = {
+      trainer: 'TRAINER_TEST',
+      replace: [] as string[],
+      rules: {
+        SPECIES_A: [{ if: { turnAtMost: 5 }, do: mv('MOVE_LATE') }],
+      },
+    }
+    expect(sampleAgreement(onlyTurnFight, samples)).toEqual({ agree: 0, total: 2 })
+  })
+
+  it('matches onEntry and ourHpPctAtLeast against the sample', () => {
+    const condFight = {
+      trainer: 'TRAINER_TEST',
+      replace: [] as string[],
+      rules: {
+        SPECIES_A: [
+          { if: { onEntry: true }, do: mv('MOVE_ENTRY') },
+          { if: { ourHpPctAtLeast: 50 }, do: mv('MOVE_HIGH') },
+          { do: mv('MOVE_LOW') },
+        ],
+      },
+    }
+    const samples: DistillSample[] = [
+      { ourSpecies: 'SPECIES_A', foeSpecies: 'SPECIES_X', ourHpPct: 10, action: mv('MOVE_ENTRY'), onEntry: true },
+      sample('SPECIES_A', 'SPECIES_X', 50, mv('MOVE_HIGH')),
+      sample('SPECIES_A', 'SPECIES_X', 49, mv('MOVE_LOW')),
+      sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_ENTRY')),
+    ]
+    expect(sampleAgreement(condFight, samples)).toEqual({ agree: 3, total: 4 })
+  })
+})
+
+describe('formatFightResultLine', () => {
+  it('appends agree at the end and keeps the leading fields unchanged', () => {
+    const result: DistillFightResult = {
+      fight: 3,
+      trainer: 'TRAINER_TEST',
+      playbook: { trainer: 'TRAINER_TEST', rules: {}, replace: [] },
+      ruleCount: 7,
+      roleWins: 5,
+      roleGames: 6,
+      playbookWins: 4,
+      playbookGames: 6,
+      agree: 2,
+      agreeTotal: 4,
+    }
+    const line = formatFightResultLine(result)
+    expect(line.startsWith('f3 TRAINER_TEST role 5/6 playbook 4/6 rules 7')).toBe(true)
+    expect(line.endsWith('agree 2/4')).toBe(true)
+  })
+})
+
 describe('parseDistillPlaybookArgs', () => {
   it('parses the documented flags and defaults', () => {
     expect(parseDistillPlaybookArgs(['--fixture', 'fix.json', '--out', 'out.json'])).toEqual({
@@ -348,9 +443,9 @@ describe('distillFixture', () => {
       const lines = formatDistillLines(result)
       expect(lines).toHaveLength(2)
       expect(lines[0]).toMatch(
-        /^f0 TRAINER_SIDNEY role \d+\/\d+ playbook \d+\/\d+ rules \d+$/,
+        /^f0 TRAINER_SIDNEY role \d+\/\d+ playbook \d+\/\d+ rules \d+ agree \d+\/\d+$/,
       )
-      expect(lines[1]).toMatch(/^total role \d+\/\d+ playbook \d+\/\d+ rules \d+$/)
+      expect(lines[1]).toMatch(/^total role \d+\/\d+ playbook \d+\/\d+ rules \d+ agree \d+\/\d+$/)
     },
   )
 })
@@ -393,7 +488,7 @@ describe('distillFixture DAgger rounds', () => {
       const fightResult = result.fights[0]!
       expect(fightResult.daggerSamples).toBeGreaterThan(0)
       const lines = formatDistillLines(result)
-      expect(lines[0]).toMatch(/ dagger \d+$/)
+      expect(lines[0]).toMatch(/ dagger \d+ agree \d+\/\d+$/)
       expect(lines[0]).toContain(` dagger ${fightResult.daggerSamples}`)
       expect(lines[1]).not.toContain('dagger')
     },

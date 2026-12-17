@@ -14,6 +14,7 @@ import {
   validatePlaybook,
   type Playbook,
   type PlaybookAction,
+  type PlaybookCondition,
   type PlaybookFight,
   type PlaybookRule,
 } from './playbook'
@@ -33,6 +34,39 @@ export interface DistillSample {
 /** One completed game's record for a fight. `replacements` lists, in order,
  * the species my side sent in as faint replacements and the foe species on
  * the field at that moment. */
+const SAMPLE_CHECKABLE_CONDITIONS = new Set<string>([
+  'foe',
+  'ourHpPctBelow',
+  'ourHpPctAtLeast',
+  'onEntry',
+])
+
+function conditionMatchesSample(cond: PlaybookCondition, sample: DistillSample): boolean {
+  for (const key of Object.keys(cond)) {
+    if (!SAMPLE_CHECKABLE_CONDITIONS.has(key)) return false
+  }
+  if (cond.foe !== undefined && !cond.foe.includes(sample.foeSpecies)) return false
+  if (cond.ourHpPctBelow !== undefined && !(sample.ourHpPct < cond.ourHpPctBelow)) return false
+  if (cond.ourHpPctAtLeast !== undefined && !(sample.ourHpPct >= cond.ourHpPctAtLeast)) return false
+  if (cond.onEntry !== undefined && cond.onEntry !== sample.onEntry) return false
+  return true
+}
+
+/** How many of the samples the playbook reproduces when walked from the same
+ * sample features; a sample with no matching rule counts as disagreeing. */
+export function sampleAgreement(
+  fight: PlaybookFight,
+  samples: readonly DistillSample[],
+): { agree: number; total: number } {
+  let agree = 0
+  for (const sample of samples) {
+    const rules = fight.rules[sample.ourSpecies] ?? []
+    const matched = rules.find((rule) => !rule.if || conditionMatchesSample(rule.if, sample))
+    if (matched && actionsEqual(matched.do, sample.action)) agree++
+  }
+  return { agree, total: samples.length }
+}
+
 export interface DistillGame {
   won: boolean
   samples: DistillSample[]
@@ -192,6 +226,8 @@ export interface DistillFightResult {
   roleGames: number
   playbookWins: number
   playbookGames: number
+  agree: number
+  agreeTotal: number
   /** Labelled samples added by DAgger rounds; present only when daggerRounds > 0. */
   daggerSamples?: number
 }
@@ -273,6 +309,9 @@ export function distillFixture(
       }
     }
 
+    const trainingSamples = sampledGames.flatMap((game) => game.samples)
+    const { agree, total: agreeTotal } = sampleAgreement(fightPlaybook, trainingSamples)
+
     results.push({
       fight: index,
       trainer: fight.trainer,
@@ -282,6 +321,8 @@ export function distillFixture(
       roleGames,
       playbookWins,
       playbookGames,
+      agree,
+      agreeTotal,
       ...(daggerRounds > 0 ? { daggerSamples } : {}),
     })
   }
@@ -300,7 +341,7 @@ export function distillFixture(
 
 export function formatFightResultLine(result: DistillFightResult): string {
   const dagger = result.daggerSamples !== undefined ? ` dagger ${result.daggerSamples}` : ''
-  return `f${result.fight} ${result.trainer} role ${result.roleWins}/${result.roleGames} playbook ${result.playbookWins}/${result.playbookGames} rules ${result.ruleCount}${dagger}`
+  return `f${result.fight} ${result.trainer} role ${result.roleWins}/${result.roleGames} playbook ${result.playbookWins}/${result.playbookGames} rules ${result.ruleCount}${dagger} agree ${result.agree}/${result.agreeTotal}`
 }
 
 export function formatTotalLine(results: readonly DistillFightResult[]): string {
@@ -309,14 +350,18 @@ export function formatTotalLine(results: readonly DistillFightResult[]): string 
   let playbookWins = 0
   let playbookGames = 0
   let rules = 0
+  let agree = 0
+  let agreeTotal = 0
   for (const result of results) {
     roleWins += result.roleWins
     roleGames += result.roleGames
     playbookWins += result.playbookWins
     playbookGames += result.playbookGames
     rules += result.ruleCount
+    agree += result.agree
+    agreeTotal += result.agreeTotal
   }
-  return `total role ${roleWins}/${roleGames} playbook ${playbookWins}/${playbookGames} rules ${rules}`
+  return `total role ${roleWins}/${roleGames} playbook ${playbookWins}/${playbookGames} rules ${rules} agree ${agree}/${agreeTotal}`
 }
 
 export function formatDistillLines(result: DistillFixtureResult): string[] {
