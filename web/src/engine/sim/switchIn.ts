@@ -227,14 +227,14 @@ export function switchIn(
   deps: HazardDeps,
   unmodelled: string[],
   beforeEffects?: (newBattler: BattlerState) => void,
-  batonPass = false,
+  batonPass = false, allowSamePartyIndex = false,
 ): void {
   const battler = state.battlers[battlerId]
   if (!battler) throw new Error(`switchIn: no battler at id ${battlerId}`)
   const side = battlerId & 1
   const party = state.sides[side].party
   const incoming = party[partyIndex]
-  if (!incoming || incoming.speciesId === null || incoming.hp <= 0 || partyIndex === battler.partyIndex) {
+  if (!incoming || incoming.speciesId === null || incoming.hp <= 0 || (!allowSamePartyIndex && partyIndex === battler.partyIndex)) {
     throw new Error(`switchIn: invalid replacement party slot ${partyIndex} for battler ${battlerId}`)
   }
 

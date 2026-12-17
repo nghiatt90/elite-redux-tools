@@ -22,6 +22,7 @@ import { applyAbsorbEffect } from './absorb'
 import { armBlunderPolicy, tryAnticipationMiss } from './accuracyBridge'
 import { gapsToUnmodelled } from './bridge'
 import { hasLiveReserve } from './switchIn'
+import { revivalBlessingSlots, sendOutRevivedPartner } from './revivalBlessingRange'
 import {
   BATTLER_NONE,
   BATTLE_TYPE_ARENA,
@@ -11162,17 +11163,12 @@ export function chooseRandomSwitchReplacement(state: BattleState, battlerId: num
  * EFFECT_REVIVAL_BLESSING (Revival Blessing).
  * BattleScript_EffectRevivalBlessing (data/battle_scripts_1.s:11835-11856),
  * Cmd_openpartyscreen (src/battle_script_commands.c:5359-5374),
- * VARIOUS_TRY_REVIVAL_BLESSING (src/battle_script_commands.c:8434-8461),
- * GetFirstFaintedPartyIndex (src/battle_script_commands.c:9133-9159),
- * battle_controller_opponent.c:1648-1651.
- *
- * C details and quirks preserved:
- * 1. ppreduce (:11838) runs before fog check and party checks; PP is spent on both success and failure.
- * 2. jumpifweatheraffected BS_ATTACKER, WEATHER_FOG_ANY (:11839): fails in fog via BattleScript_ButItFailed.
- * 3. openpartyscreen BS_CHOOSE_FAINTED_MON (:11840, :5371-5374) / VARIOUS_TRY_REVIVAL_BLESSING (:8437-8440):
- *    fails if no party mon is fainted (GetFirstFaintedPartyIndex returns PARTY_SIZE).
- * 4. Revives the first fainted mon in party order to Math.trunc(maxHp / 2) (:8445).
- * 5. In singles, the revived mon remains in the party (not sent out).
+ * VARIOUS_TRY_REVIVAL_BLESSING (:8434-8461, :8449-8452),
+ * GetFirstFaintedPartyIndex (:9133-9159), battle_controller_opponent.c:1648-1651.
+ * 1. ppreduce (:11838) before fog/party checks; 2. jumpifweatheraffected (:11839) fails in fog.
+ * 3. openpartyscreen :11840 / VARIOUS :8437-8440 fails if no fainted slot in
+ *    revivalBlessingSlots' range; 4. revives first fainted slot to trunc(maxHp/2)
+ *    (:8445); 5. a double sends a revived on-field partner back out (:11850-11854).
  */
 export function handleRevivalBlessing(ctx: MoveEffectContext): ActionOutcome {
   const { state, battlerId, action, deps, unmodelled, deductPp } = ctx
@@ -11190,10 +11186,11 @@ export function handleRevivalBlessing(ctx: MoveEffectContext): ActionOutcome {
     return outcome(ctx, { missed: true })
   }
 
-  // 3. Find first fainted mon in party (GetFirstFaintedPartyIndex, :9133-9159)
+  // 3. Find first fainted mon in the battler's search range (GetFirstFaintedPartyIndex, :9133-9159)
   const party = state.sides[battlerId & 1].party
+  const [firstSlot, lastSlot] = revivalBlessingSlots(state.battleTypeFlags, battlerId)
   const faintedIndex = party.findIndex(
-    (slot, idx) => idx < PARTY_SIZE && slot.speciesId !== null && slot.hp === 0,
+    (slot, idx) => idx >= firstSlot && idx < lastSlot && slot.speciesId !== null && slot.hp === 0,
   )
 
   if (faintedIndex === -1) {
@@ -11203,6 +11200,9 @@ export function handleRevivalBlessing(ctx: MoveEffectContext): ActionOutcome {
   // 4. Revive to half max HP (VARIOUS_TRY_REVIVAL_BLESSING, :8445)
   const revivedMon = party[faintedIndex]!
   revivedMon.hp = Math.trunc(revivedMon.maxHp / 2)
+
+  // 5. Double: send a revived on-field partner back out (:8449-8452, :11850-11854)
+  sendOutRevivedPartner(state, battlerId, faintedIndex, deps, unmodelled)
 
   return outcome(ctx, { missed: false })
 }
