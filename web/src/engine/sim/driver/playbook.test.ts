@@ -727,6 +727,7 @@ describe('renderPlaybookMarkdown', () => {
       2. otherwise: switch to Politoed
 
       Replacement order: Politoed > Swampert
+      If the foe can KO your next pick this turn, skip it unless it is faster and can KO the foe first.
       Skip any rule whose move cannot affect the foe (immune). If no rule applies: use your strongest damaging move against the foe.
       "
     `)
@@ -870,7 +871,7 @@ describe('renderPlaybookMarkdown', () => {
     }
     const md = renderPlaybookMarkdown(pb)
     expect(md).toContain(
-      'Replacement order: Jumpluff\nReplacement vs Crobat: Sudowoodo\nSkip any rule whose move cannot affect the foe (immune). If no rule applies: use your strongest damaging move against the foe.',
+      'Replacement order: Jumpluff\nReplacement vs Crobat: Sudowoodo\nIf the foe can KO your next pick this turn, skip it unless it is faster and can KO the foe first.\nSkip any rule whose move cannot affect the foe (immune). If no rule applies: use your strongest damaging move against the foe.',
     )
   })
 })

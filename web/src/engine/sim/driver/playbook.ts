@@ -11,6 +11,7 @@ import type { BattleState } from '../state'
 import { legalChoices, switchableBenchSlots, type PlayerChoice } from './expectimax'
 import type { PolicyBattleOptions, PolicyTraceEntry } from './policyBattle'
 import { ourCanKoNow } from './playbookKo'
+import { guardedReplacement } from './playbookReplace'
 import { ourDamageRange, possibleKo } from './policyInputs'
 import { highestRoll, moveIdOf } from './rolePolicy'
 import type { BattleSession } from './session'
@@ -294,6 +295,7 @@ function moveIsUselessNow(session: BattleSession, moveId: string): boolean {
 export function createPlaybookPolicy(
   playbook: Playbook,
   trainer: string,
+  options: { replaceGuard?: boolean } = {},
 ): {
   policy: PolicyBattleOptions['policy']
   replacement: NonNullable<PolicyBattleOptions['playerReplacement']>
@@ -305,7 +307,10 @@ export function createPlaybookPolicy(
 
   let lastSpecies: string | null = null
   let lastTurn = -Infinity
+  let lastSession: BattleSession | null = null
+  const replaceGuard = options.replaceGuard ?? true
   const policy = (session: BattleSession, turn: number, trace: PolicyTraceEntry[]): PlayerChoice | null => {
+    lastSession = session
     const our = session.state.battlers[0]
     if (!our) return null
 
@@ -365,18 +370,22 @@ export function createPlaybookPolicy(
   const replacement = (state: BattleState, battlerId: number): number => {
     const slots = switchableBenchSlots(state, battlerId)
     const party = state.sides[battlerId & 1].party
-    const firstSlot = (speciesList: readonly string[]): number | undefined => {
-      for (const species of speciesList) {
-        const match = slots.find((slot) => party[slot]?.speciesId === species)
-        if (match !== undefined) return match
-      }
-      return undefined
-    }
     const foeBattler = state.battlers[1]
     const foe = foeBattler && foeBattler.mon.hp > 0 ? foeBattler.mon.speciesId : null
     const vs = foe ? fight.replaceVs?.[foe] : undefined
-    const match = (vs ? firstSlot(vs) : undefined) ?? firstSlot(fight.replace)
-    return match ?? slots[0] ?? PARTY_SIZE
+    const order: number[] = []
+    for (const list of [vs ?? [], fight.replace]) {
+      for (const species of list) {
+        const slot = slots.find((s) => party[s]?.speciesId === species && !order.includes(s))
+        if (slot !== undefined) order.push(slot)
+      }
+    }
+    for (const slot of slots) if (!order.includes(slot)) order.push(slot)
+    if (order.length === 0) return PARTY_SIZE
+    if (replaceGuard && lastSession) {
+      return guardedReplacement({ ...lastSession, state }, order) ?? PARTY_SIZE
+    }
+    return order[0]!
   }
 
   return { policy, replacement }

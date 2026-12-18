@@ -112,6 +112,7 @@ export function renderPlaybookMarkdown(playbook: Playbook): string {
     for (const [foe, order] of Object.entries(fight.replaceVs ?? {})) {
       lines.push(`Replacement vs ${formatSpecies(foe)}: ${order.map(formatSpecies).join(' > ')}`)
     }
+    lines.push('If the foe can KO your next pick this turn, skip it unless it is faster and can KO the foe first.')
     lines.push('Skip any rule whose move cannot affect the foe (immune). If no rule applies: use your strongest damaging move against the foe.')
   }
 
