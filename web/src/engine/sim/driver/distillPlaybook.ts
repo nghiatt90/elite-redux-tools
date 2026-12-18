@@ -153,6 +153,7 @@ function orderReplacements(
 export function distillFight(
   spec: DistillFightSpec,
   games: readonly DistillGame[],
+  maxSplitDepth: 1 | 2 = 2,
 ): PlaybookFight {
   const wonGames = games.filter((game) => game.won)
   const selected = wonGames.length > 0 ? wonGames : games
@@ -186,7 +187,7 @@ export function distillFight(
       const entry = entrySplit(cell)
       if (entry) generated.push({ if: { foe: [foeSpecies], onEntry: true }, do: entry.entry })
       const remaining = entry ? entry.rest : cell
-      generated.push(...cellSplitRules(foeSpecies, remaining))
+      generated.push(...cellSplitRules(foeSpecies, remaining, maxSplitDepth))
     }
     const merged = mergeConsecutiveFoeRules(generated)
     const nonEntry = bucket.samples.filter((s) => !s.onEntry)
@@ -214,6 +215,7 @@ export interface DistillFixtureOptions {
   trainGames?: number
   trainSeedOffset?: number
   daggerRounds?: number
+  maxSplitDepth?: 1 | 2
 }
 
 export interface DistillFightResult {
@@ -258,6 +260,7 @@ export function distillFixture(
   const indices = selectedFightIndices(fixture, options.fights)
   const maxTurnsOption = options.maxTurns !== undefined ? { maxTurns: options.maxTurns } : {}
   const daggerRounds = options.daggerRounds ?? 0
+  const maxSplitDepth = options.maxSplitDepth ?? 2
   const trainSeeds = Array.from({ length: trainGames }, (_, g) => gameSeed(trainSeedOffset, g + 1))
   const evalSeeds = Array.from({ length: games }, (_, g) => gameSeed(seedOffset, g + 1))
   const results: DistillFightResult[] = []
@@ -277,13 +280,13 @@ export function distillFixture(
       trainer: fight.trainer,
       team: fight.team.map((member) => member.species),
     }
-    let fightPlaybook = distillFight(spec, sampledGames)
+    let fightPlaybook = distillFight(spec, sampledGames, maxSplitDepth)
     let daggerSamples = 0
     for (let round = 0; round < daggerRounds; round++) {
       const labelled = playDaggerGames(setup, trainSeeds, fightPlaybook, maxTurnsOption)
       sampledGames.push(...labelled.games)
       daggerSamples += labelled.samples
-      fightPlaybook = distillFight(spec, sampledGames)
+      fightPlaybook = distillFight(spec, sampledGames, maxSplitDepth)
     }
 
     // Evaluate on a single-fight playbook: fixture trainers can repeat (Glacia

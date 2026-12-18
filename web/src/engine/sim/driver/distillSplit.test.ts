@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/rules-of-hooks -- useMove is the sim's action builder, not a React hook */
 import { describe, expect, it } from 'vitest'
-import { distillFight, type DistillSample } from './distillPlaybook'
+import { bestCellSplit } from './distillCellSplit'
+import { distillFight, sampleAgreement, type DistillSample } from './distillPlaybook'
 import { bestFoeHpSplit, bestHpSplit, bestKoSplit, bestOurKoSplit } from './distillSplit'
 import type { PlaybookAction } from './playbook'
 
@@ -292,5 +293,82 @@ describe('bestOurKoSplit', () => {
       { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_LOW' } },
       { do: { move: 'MOVE_HIGH' } },
     ])
+  })
+})
+
+describe('cellSplitRules depth 2', () => {
+  const SPEC = { trainer: 'TRAINER_TEST', team: ['SPECIES_A'] }
+  const fightOf = (cell: DistillSample[], maxSplitDepth: 1 | 2) =>
+    distillFight(SPEC, [{ won: true, samples: cell, replacements: [] }], maxSplitDepth)
+
+  it('splits a low-HP side again by foeCanKo to reproduce all 20 samples', () => {
+    // action = switch B iff (ourHpPct < 50 AND foeCanKo), else move X.
+    // 6/4/5/5 rather than 5/5/5/5: an even low side ties on its HP split,
+    // scoring 15 against the 15 move X majority (gain 0), so no first split.
+    const cell = [
+      ...repeat(6, 20, sw('SPECIES_B'), true),
+      ...repeat(4, 20, mv('MOVE_X'), false),
+      ...repeat(5, 80, mv('MOVE_X'), true),
+      ...repeat(5, 80, mv('MOVE_X'), false),
+    ]
+    const depth2 = fightOf(cell, 2)
+    expect(sampleAgreement(depth2, cell)).toEqual({ agree: 20, total: 20 })
+    expect(depth2.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'], ourHpPctBelow: 50, foeCanKo: true }, do: sw('SPECIES_B') },
+      { if: { foe: ['SPECIES_X'], ourHpPctBelow: 50 }, do: mv('MOVE_X') },
+      { if: { foe: ['SPECIES_X'] }, do: mv('MOVE_X') },
+      { do: mv('MOVE_X') },
+    ])
+
+    const depth1 = fightOf(cell, 1)
+    expect(sampleAgreement(depth1, cell)).toEqual({ agree: 16, total: 20 })
+    expect(depth1.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'], ourHpPctBelow: 50 }, do: sw('SPECIES_B') },
+      { if: { foe: ['SPECIES_X'] }, do: mv('MOVE_X') },
+      { do: mv('MOVE_X') },
+    ])
+  })
+
+  it('adds no second split when both sides are pure after the first split', () => {
+    const cell = [...repeat(8, 20, sw('SPECIES_B')), ...repeat(8, 80, mv('MOVE_X'))]
+    const depth2 = fightOf(cell, 2)
+    expect(depth2.rules).toEqual(fightOf(cell, 1).rules)
+    expect(sampleAgreement(depth2, cell)).toEqual({ agree: 16, total: 16 })
+  })
+
+  it('rejects a second split whose condition key repeats the first split key', () => {
+    // First split: ourHpPctBelow 50 (low 5 move X vs high 6 switch B + 4 move X).
+    // The high side's own best split is ourHpPctBelow 60, the same key.
+    const cell = [
+      ...repeat(5, 20, mv('MOVE_X')),
+      ...repeat(6, 50, sw('SPECIES_B')),
+      ...repeat(4, 70, mv('MOVE_X')),
+    ]
+    const high = cell.filter((s) => s.ourHpPct >= 50)
+    expect(bestCellSplit(high)?.cond).toEqual({ ourHpPctBelow: 60 })
+    const depth2 = fightOf(cell, 2)
+    expect(depth2.rules).toEqual(fightOf(cell, 1).rules)
+    expect(depth2.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'], ourHpPctBelow: 50 }, do: mv('MOVE_X') },
+      { if: { foe: ['SPECIES_X'] }, do: sw('SPECIES_B') },
+      { do: mv('MOVE_X') },
+    ])
+  })
+
+  it('splits the no side by foeCanKo after the first split and keeps first-match order', () => {
+    const cell = [
+      ...repeat(6, 20, sw('SPECIES_B'), false),
+      ...repeat(4, 80, sw('SPECIES_B'), true),
+      ...repeat(6, 80, mv('MOVE_X'), false),
+    ]
+    const depth2 = fightOf(cell, 2)
+    expect(sampleAgreement(depth2, cell)).toEqual({ agree: 16, total: 16 })
+    expect(depth2.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'], ourHpPctBelow: 50 }, do: sw('SPECIES_B') },
+      { if: { foe: ['SPECIES_X'], foeCanKo: true }, do: sw('SPECIES_B') },
+      { if: { foe: ['SPECIES_X'] }, do: mv('MOVE_X') },
+      { do: sw('SPECIES_B') },
+    ])
+    expect(sampleAgreement(fightOf(cell, 1), cell)).toEqual({ agree: 12, total: 16 })
   })
 })
