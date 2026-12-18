@@ -53,6 +53,9 @@ function formatCondition(cond: PlaybookCondition | undefined): string {
   if (cond.foeCanKo !== undefined) {
     parts.push(cond.foeCanKo ? 'the foe can KO you this turn' : 'the foe cannot KO you this turn')
   }
+  if (cond.ourCanKo !== undefined) {
+    parts.push(cond.ourCanKo ? 'you can KO the foe this turn' : 'you cannot KO the foe this turn')
+  }
   return parts.length > 0 ? parts.join(' and ') : 'otherwise'
 }
 

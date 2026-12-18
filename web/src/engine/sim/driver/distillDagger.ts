@@ -6,6 +6,7 @@ import type { BattleState } from '../state'
 import { actionOfChoice } from './distillRoleGames'
 import type { DistillGame, DistillSample } from './distillPlaybook'
 import { createPlaybookPolicy, foeCanKoNow, type Playbook, type PlaybookFight } from './playbook'
+import { ourCanKoNow } from './playbookKo'
 import {
   playSetupBattle,
   type PolicyFightSetup,
@@ -56,6 +57,7 @@ export function playDaggerGame(
           action,
           onEntry,
           foeCanKo: foeCanKoNow(session),
+          ourCanKo: ourCanKoNow(session),
         })
         lastSpecies = ourSpecies
         lastTurn = turn

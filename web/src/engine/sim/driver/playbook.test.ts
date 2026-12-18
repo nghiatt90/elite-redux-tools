@@ -190,6 +190,23 @@ describe('validatePlaybook', () => {
       }),
     ).toThrow(/foeCanKo must be a boolean/i)
   })
+
+  it('rejects a non-boolean ourCanKo condition', () => {
+    expect(() =>
+      validatePlaybook({
+        version: 1,
+        fights: [
+          {
+            trainer: 'T1',
+            rules: {
+              SPECIES_TYRANITAR: [{ if: { ourCanKo: 1 }, do: { move: 'MOVE_CRUNCH' } }],
+            },
+            replace: [],
+          },
+        ],
+      }),
+    ).toThrow(/ourCanKo must be a boolean/i)
+  })
 })
 
 describe('createPlaybookPolicy', () => {
@@ -581,6 +598,40 @@ describe('createPlaybookPolicy', () => {
     ])
   })
 
+  it('matches ourCanKo true and false from the live foe HP', () => {
+    const session = makeSession()
+    const foe = session.state.battlers[1]!
+
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_TYRANITAR: [
+              { if: { ourCanKo: true }, do: { move: 'MOVE_CRUNCH' } },
+              { do: { move: 'MOVE_STONE_EDGE' } },
+            ],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+
+    foe.mon.hp = 1
+    const trace1: PolicyTraceEntry[] = []
+    const c1 = policy(session, 1, trace1)
+    expect(moveIdOf(c1!)).toBe('MOVE_CRUNCH')
+    expect(trace1).toEqual([{ turn: 1, choice: 'playbook:0 MOVE_CRUNCH', tags: ['playbook'] }])
+
+    foe.mon.hp = foe.mon.maxHp
+    const trace2: PolicyTraceEntry[] = []
+    const c2 = policy(session, 1, trace2)
+    expect(moveIdOf(c2!)).toBe('MOVE_STONE_EDGE')
+    expect(trace2).toEqual([{ turn: 1, choice: 'playbook:1 MOVE_STONE_EDGE', tags: ['playbook'] }])
+  })
+
   it('picks replacement by priority order and falls back to first alive non-active slot', () => {
     const session = makeSession()
     const pb: Playbook = {
@@ -723,6 +774,29 @@ describe('renderPlaybookMarkdown', () => {
       '1. vs Crobat and the foe can KO you this turn: switch to Politoed',
     )
     expect(md).toContain('2. the foe cannot KO you this turn: use Earthquake')
+  })
+
+  it('renders ourCanKo true and false conditions', () => {
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_BRAWLY_1',
+          rules: {
+            SPECIES_TAILLOW: [
+              { if: { foe: ['SPECIES_CROBAT'], ourCanKo: true }, do: { move: 'MOVE_CRUNCH' } },
+              { if: { ourCanKo: false }, do: { move: 'MOVE_EARTHQUAKE' } },
+            ],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const md = renderPlaybookMarkdown(pb)
+    expect(md).toContain(
+      '1. vs Crobat and you can KO the foe this turn: use Crunch',
+    )
+    expect(md).toContain('2. you cannot KO the foe this turn: use Earthquake')
   })
 
   const renderRules = (rules: PlaybookRule[]) =>

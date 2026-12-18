@@ -10,6 +10,7 @@ import {
 import type { BattleState } from '../state'
 import { legalChoices, switchableBenchSlots, type PlayerChoice } from './expectimax'
 import type { PolicyBattleOptions, PolicyTraceEntry } from './policyBattle'
+import { ourCanKoNow } from './playbookKo'
 import { ourDamageRange, possibleKo } from './policyInputs'
 import { highestRoll, moveIdOf } from './rolePolicy'
 import type { BattleSession } from './session'
@@ -25,6 +26,7 @@ export interface PlaybookCondition {
   turnAtMost?: number
   onEntry?: boolean
   foeCanKo?: boolean
+  ourCanKo?: boolean
 }
 
 export type PlaybookAction = { move: string } | { switch: string }
@@ -66,6 +68,7 @@ const VALID_CONDITION_KEYS = new Set<string>([
   'turnAtMost',
   'onEntry',
   'foeCanKo',
+  'ourCanKo',
 ])
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -105,6 +108,9 @@ function validateCondition(cond: unknown, path: string): void {
   }
   if (cond.foeCanKo !== undefined && typeof cond.foeCanKo !== 'boolean') {
     throw new Error(`${path}.foeCanKo must be a boolean`)
+  }
+  if (cond.ourCanKo !== undefined && typeof cond.ourCanKo !== 'boolean') {
+    throw new Error(`${path}.ourCanKo must be a boolean`)
   }
   if (cond.ourStageAtLeast !== undefined) {
     if (!isPlainObject(cond.ourStageAtLeast)) {
@@ -250,6 +256,7 @@ function matchesCondition(
   if (cond.foeCanKo !== undefined) {
     if (cond.foeCanKo !== foeCanKoNow(session)) return false
   }
+  if (cond.ourCanKo !== undefined && cond.ourCanKo !== ourCanKoNow(session)) return false
   return true
 }
 

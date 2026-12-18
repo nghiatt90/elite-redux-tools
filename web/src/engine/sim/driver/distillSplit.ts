@@ -102,3 +102,20 @@ export function bestKoSplit(cell: readonly DistillSample[]): KoSplit | null {
   if (score - baseline < 2) return null
   return { ko, safe, score }
 }
+
+/** Splits `cell` by `ourCanKo`: each side needs >= 4 samples, the majorities
+ * must differ, and the split must beat the cell majority by at least 2. */
+export function bestOurKoSplit(cell: readonly DistillSample[]): KoSplit | null {
+  const cellMajority = majorityAction(cell)
+  if (!cellMajority) return null
+  const baseline = matches(cell, cellMajority)
+  const koSamples = cell.filter((sample) => sample.ourCanKo)
+  const safeSamples = cell.filter((sample) => !sample.ourCanKo)
+  if (koSamples.length < 4 || safeSamples.length < 4) return null
+  const ko = majorityAction(koSamples)
+  const safe = majorityAction(safeSamples)
+  if (!ko || !safe || actionsEqual(ko, safe)) return null
+  const score = matches(koSamples, ko) + matches(safeSamples, safe)
+  if (score - baseline < 2) return null
+  return { ko, safe, score }
+}
