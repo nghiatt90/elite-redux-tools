@@ -66,6 +66,25 @@ function formatRuleLine(index: number, rule: PlaybookRule): string {
   return rule.note ? `${base} (${rule.note})` : base
 }
 
+function isOtherwise(rule: PlaybookRule): boolean {
+  return rule.if === undefined || formatCondition(rule.if) === 'otherwise'
+}
+
+function sameAction(a: PlaybookAction, b: PlaybookAction): boolean {
+  if ('move' in a && 'move' in b) return a.move === b.move
+  if ('switch' in a && 'switch' in b) return a.switch === b.switch
+  return false
+}
+
+function pruneRules(rules: PlaybookRule[]): PlaybookRule[] {
+  if (rules.length === 0) return []
+  const last = rules[rules.length - 1]!
+  if (!isOtherwise(last)) return rules.slice()
+  let cut = rules.length - 1
+  while (cut > 0 && sameAction(rules[cut - 1]!.do, last.do)) cut--
+  return [...rules.slice(0, cut), last]
+}
+
 export function renderPlaybookMarkdown(playbook: Playbook): string {
   const lines: string[] = [
     '_Species matching uses the battler\'s current species (Mega/form changes use their new id and do not inherit base-species rules)._',
@@ -78,8 +97,9 @@ export function renderPlaybookMarkdown(playbook: Playbook): string {
     for (const [species, rules] of Object.entries(fight.rules)) {
       lines.push('')
       lines.push(`### ${formatSpecies(species)}`)
-      for (let i = 0; i < rules.length; i++) {
-        lines.push(formatRuleLine(i, rules[i]!))
+      const pruned = pruneRules(rules)
+      for (let i = 0; i < pruned.length; i++) {
+        lines.push(formatRuleLine(i, pruned[i]!))
       }
     }
 

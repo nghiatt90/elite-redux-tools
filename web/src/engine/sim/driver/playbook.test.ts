@@ -6,7 +6,7 @@ import { DEFAULT_STAT_STAGE, STAT_ATK, STAT_SPEED } from '../constants'
 import { createRandomSource } from '../rng'
 import { buildPlayerParty } from './buildParty'
 import { loadSimData } from './loadSimData'
-import { createPlaybookPolicy, validatePlaybook, type Playbook } from './playbook'
+import { createPlaybookPolicy, validatePlaybook, type Playbook, type PlaybookRule } from './playbook'
 import { renderPlaybookMarkdown } from './playbookMarkdown'
 import { playPolicyBattle, type PolicyTraceEntry } from './policyBattle'
 import { buildFightSetup, type PolicyComparisonFixture } from './policyComparison'
@@ -723,6 +723,63 @@ describe('renderPlaybookMarkdown', () => {
       '1. vs Crobat and the foe can KO you this turn: switch to Politoed',
     )
     expect(md).toContain('2. the foe cannot KO you this turn: use Earthquake')
+  })
+
+  const renderRules = (rules: PlaybookRule[]) =>
+    renderPlaybookMarkdown({
+      version: 1,
+      fights: [{ trainer: 'TRAINER_BRAWLY_1', rules: { SPECIES_TAILLOW: rules }, replace: [] }],
+    })
+
+  it('prunes only trailing redundant rules with the otherwise action', () => {
+    const md = renderRules([
+      { if: { foe: ['SPECIES_A'] }, do: { move: 'MOVE_X' } },
+      { if: { foe: ['SPECIES_B'] }, do: { move: 'MOVE_Y' } },
+      { if: { foe: ['SPECIES_C'] }, do: { move: 'MOVE_X' } },
+      { do: { move: 'MOVE_X' } },
+    ])
+    expect(md).toContain('1. vs A: use X\n2. vs B: use Y\n3. otherwise: use X')
+    expect(md).not.toContain('vs C')
+  })
+
+  it('collapses a redundant list to the single otherwise line', () => {
+    const md = renderRules([
+      { if: { foe: ['SPECIES_A'] }, do: { move: 'MOVE_X' } },
+      { do: { move: 'MOVE_X' } },
+    ])
+    expect(md).toContain('### Taillow\n1. otherwise: use X\n')
+    expect(md).not.toContain('vs A')
+  })
+
+  it('leaves a list whose last rule has a condition unchanged', () => {
+    const md = renderRules([
+      { if: { foe: ['SPECIES_A'] }, do: { move: 'MOVE_X' } },
+      { if: { foe: ['SPECIES_B'] }, do: { move: 'MOVE_X' } },
+    ])
+    expect(md).toContain('1. vs A: use X\n2. vs B: use X')
+  })
+
+  it('prunes a trailing same-species switch but keeps a different move action', () => {
+    const md = renderRules([
+      { if: { foe: ['SPECIES_A'] }, do: { move: 'MOVE_Y' } },
+      { if: { foe: ['SPECIES_B'] }, do: { switch: 'SPECIES_POLITOED' } },
+      { do: { switch: 'SPECIES_POLITOED' } },
+    ])
+    expect(md).toContain('1. vs A: use Y\n2. otherwise: switch to Politoed')
+    expect(md).not.toContain('vs B')
+  })
+
+  it('does not mutate the input playbook', () => {
+    const rules: PlaybookRule[] = [
+      { if: { foe: ['SPECIES_A'] }, do: { move: 'MOVE_X' }, note: 'dropped note' },
+      { do: { move: 'MOVE_X' }, note: 'kept note' },
+    ]
+    const pb: Playbook = { version: 1, fights: [{ trainer: 'TRAINER_BRAWLY_1', rules: { SPECIES_TAILLOW: rules }, replace: [] }] }
+    const before = structuredClone(pb)
+    const md = renderPlaybookMarkdown(pb)
+    expect(md).toContain('1. otherwise: use X (kept note)')
+    expect(md).not.toContain('dropped note')
+    expect(pb).toEqual(before)
   })
 
   it('renders per-foe replacement orders after the replacement order line', () => {
