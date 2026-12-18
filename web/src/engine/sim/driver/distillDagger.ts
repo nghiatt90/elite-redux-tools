@@ -5,7 +5,7 @@
 import type { BattleState } from '../state'
 import { actionOfChoice } from './distillRoleGames'
 import type { DistillGame, DistillSample } from './distillPlaybook'
-import { createPlaybookPolicy, type Playbook, type PlaybookFight } from './playbook'
+import { createPlaybookPolicy, foeCanKoNow, type Playbook, type PlaybookFight } from './playbook'
 import {
   playSetupBattle,
   type PolicyFightSetup,
@@ -49,7 +49,14 @@ export function playDaggerGame(
       if (action) {
         const ourHpPct = our.mon.maxHp > 0 ? Math.floor((our.mon.hp * 100) / our.mon.maxHp) : 0
         const onEntry = lastSpecies === null || turn <= lastTurn || ourSpecies !== lastSpecies
-        samples.push({ ourSpecies, foeSpecies, ourHpPct, action, onEntry })
+        samples.push({
+          ourSpecies,
+          foeSpecies,
+          ourHpPct,
+          action,
+          onEntry,
+          foeCanKo: foeCanKoNow(session),
+        })
         lastSpecies = ourSpecies
         lastTurn = turn
       }

@@ -10,7 +10,7 @@ import {
 import type { BattleState } from '../state'
 import { legalChoices, switchableBenchSlots, type PlayerChoice } from './expectimax'
 import type { PolicyBattleOptions, PolicyTraceEntry } from './policyBattle'
-import { ourDamageRange } from './policyInputs'
+import { ourDamageRange, possibleKo } from './policyInputs'
 import { highestRoll, moveIdOf } from './rolePolicy'
 import type { BattleSession } from './session'
 
@@ -24,6 +24,7 @@ export interface PlaybookCondition {
   ourStageAtLeast?: { stat: PlaybookStat; n: number }
   turnAtMost?: number
   onEntry?: boolean
+  foeCanKo?: boolean
 }
 
 export type PlaybookAction = { move: string } | { switch: string }
@@ -64,6 +65,7 @@ const VALID_CONDITION_KEYS = new Set<string>([
   'ourStageAtLeast',
   'turnAtMost',
   'onEntry',
+  'foeCanKo',
 ])
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -100,6 +102,9 @@ function validateCondition(cond: unknown, path: string): void {
   if (cond.turnAtMost !== undefined) assertFiniteNumber(cond.turnAtMost, `${path}.turnAtMost`)
   if (cond.onEntry !== undefined && typeof cond.onEntry !== 'boolean') {
     throw new Error(`${path}.onEntry must be a boolean`)
+  }
+  if (cond.foeCanKo !== undefined && typeof cond.foeCanKo !== 'boolean') {
+    throw new Error(`${path}.foeCanKo must be a boolean`)
   }
   if (cond.ourStageAtLeast !== undefined) {
     if (!isPlainObject(cond.ourStageAtLeast)) {
@@ -195,6 +200,20 @@ function hpPct(hp: number, maxHp: number): number {
   return maxHp > 0 ? (hp * 100) / maxHp : 0
 }
 
+/** True when the foe's active mon is alive and any of its moves can KO our
+ * active mon with its best damage roll this turn. */
+export function foeCanKoNow(session: BattleSession): boolean {
+  const foe = session.state.battlers[1]
+  const our = session.state.battlers[0]
+  if (!foe || foe.mon.hp <= 0 || !our) return false
+  for (const moveId of foe.mon.moves) {
+    if (!moveId || moveId === 'MOVE_NONE') continue
+    const range = ourDamageRange(session, moveId, 1, 0)
+    if (range && possibleKo(range, our.mon.hp)) return true
+  }
+  return false
+}
+
 function matchesCondition(
   session: BattleSession,
   turn: number,
@@ -227,6 +246,9 @@ function matchesCondition(
   }
   if (cond.onEntry !== undefined) {
     if (cond.onEntry !== onEntry) return false
+  }
+  if (cond.foeCanKo !== undefined) {
+    if (cond.foeCanKo !== foeCanKoNow(session)) return false
   }
   return true
 }

@@ -4,7 +4,7 @@
 import { playRoleFixtureGame } from './evalFixture'
 import type { PlayerChoice } from './expectimax'
 import type { ComparisonGameRecord, PolicyFightSetup } from './policyComparison'
-import type { PlaybookAction } from './playbook'
+import { foeCanKoNow, type PlaybookAction } from './playbook'
 import { moveIdOf } from './rolePolicy'
 import type { BattleSession } from './session'
 import type { DistillGame, DistillSample } from './distillPlaybook'
@@ -68,7 +68,14 @@ export function playRoleGames(
           const ourHpPct =
             our.mon.maxHp > 0 ? Math.floor((our.mon.hp * 100) / our.mon.maxHp) : 0
           const onEntry = lastSpecies === null || turn <= lastTurn || ourSpecies !== lastSpecies
-          samples.push({ ourSpecies, foeSpecies, ourHpPct, action, onEntry })
+          samples.push({
+            ourSpecies,
+            foeSpecies,
+            ourHpPct,
+            action,
+            onEntry,
+            foeCanKo: foeCanKoNow(session),
+          })
           lastSpecies = ourSpecies
           lastTurn = turn
         },

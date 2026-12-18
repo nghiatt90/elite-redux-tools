@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/rules-of-hooks -- useMove is the sim's action builder, not a React hook */
 import { describe, expect, it } from 'vitest'
 import { distillFight, type DistillSample } from './distillPlaybook'
-import { bestHpSplit } from './distillSplit'
+import { bestHpSplit, bestKoSplit } from './distillSplit'
 import type { PlaybookAction } from './playbook'
 
 const mv = (id: string): PlaybookAction => ({ move: id })
@@ -11,12 +11,18 @@ function sample(
   ourHpPct: number,
   action: PlaybookAction,
   foeSpecies = 'SPECIES_X',
+  foeCanKo = false,
 ): DistillSample {
-  return { ourSpecies: 'SPECIES_A', foeSpecies, ourHpPct, action, onEntry: false }
+  return { ourSpecies: 'SPECIES_A', foeSpecies, ourHpPct, action, onEntry: false, foeCanKo }
 }
 
-function repeat(count: number, ourHpPct: number, action: PlaybookAction): DistillSample[] {
-  return Array.from({ length: count }, () => sample(ourHpPct, action))
+function repeat(
+  count: number,
+  ourHpPct: number,
+  action: PlaybookAction,
+  foeCanKo = false,
+): DistillSample[] {
+  return Array.from({ length: count }, () => sample(ourHpPct, action, 'SPECIES_X', foeCanKo))
 }
 
 describe('bestHpSplit', () => {
@@ -29,6 +35,7 @@ describe('bestHpSplit', () => {
       threshold: 80,
       low: { switch: 'SPECIES_AZUMARILL' },
       high: { move: 'MOVE_KARATE_CHOP' },
+      score: 10,
     })
 
     const fight = distillFight(
@@ -82,5 +89,75 @@ describe('bestHpSplit', () => {
       ...repeat(4, 65, mv('MOVE_LOW')),
     ]
     expect(bestHpSplit(cell)?.threshold).toBe(70)
+  })
+})
+
+describe('bestKoSplit', () => {
+  it('splits a cell by foeCanKo with identical HP values', () => {
+    const cell = [
+      ...repeat(6, 100, sw('SPECIES_B'), true),
+      ...repeat(6, 100, mv('MOVE_M'), false),
+    ]
+    expect(bestKoSplit(cell)).toEqual({
+      ko: { switch: 'SPECIES_B' },
+      safe: { move: 'MOVE_M' },
+      score: 12,
+    })
+
+    const fight = distillFight(
+      { trainer: 'TRAINER_TEST', team: ['SPECIES_A'] },
+      [{ won: true, samples: cell, replacements: [] }],
+    )
+    expect(fight.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'], foeCanKo: true }, do: { switch: 'SPECIES_B' } },
+      { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_M' } },
+      { do: { switch: 'SPECIES_B' } },
+    ])
+  })
+
+  it('returns null when foeCanKo does not separate the actions', () => {
+    expect(
+      bestKoSplit([
+        ...repeat(6, 100, sw('SPECIES_B'), true),
+        ...repeat(6, 100, sw('SPECIES_B'), false),
+      ]),
+    ).toBeNull()
+  })
+
+  it('returns null when a side has fewer than 4 samples or the gain is under 2', () => {
+    expect(
+      bestKoSplit([
+        ...repeat(4, 100, sw('SPECIES_B'), true),
+        ...repeat(3, 100, mv('MOVE_M'), false),
+      ]),
+    ).toBeNull()
+
+    // ko majority MOVE_A (5 of 6), safe majority MOVE_C (3 of 6, listed first);
+    // overall majority MOVE_A (8 of 12), so the split gains 5 + 3 - 8 = 0.
+    const lowGain = [
+      ...repeat(5, 100, mv('MOVE_A'), true),
+      ...repeat(1, 100, mv('MOVE_B'), true),
+      ...repeat(3, 100, mv('MOVE_C'), false),
+      ...repeat(3, 100, mv('MOVE_A'), false),
+    ]
+    expect(bestKoSplit(lowGain)).toBeNull()
+  })
+
+  it('prefers the HP split when both splits score the same', () => {
+    const cell = [
+      ...repeat(4, 90, mv('MOVE_HIGH'), true),
+      ...repeat(4, 10, mv('MOVE_LOW'), false),
+    ]
+    expect(bestKoSplit(cell)?.score).toBe(8)
+    expect(bestHpSplit(cell)?.score).toBe(8)
+    const fight = distillFight(
+      { trainer: 'TRAINER_TEST', team: ['SPECIES_A'] },
+      [{ won: true, samples: cell, replacements: [] }],
+    )
+    expect(fight.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'], ourHpPctBelow: 50 }, do: { move: 'MOVE_LOW' } },
+      { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_HIGH' } },
+      { do: { move: 'MOVE_HIGH' } },
+    ])
   })
 })

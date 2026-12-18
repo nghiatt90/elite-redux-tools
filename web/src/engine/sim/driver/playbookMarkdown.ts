@@ -50,6 +50,9 @@ function formatCondition(cond: PlaybookCondition | undefined): string {
   if (cond.onEntry !== undefined) {
     parts.push(cond.onEntry ? 'on its first turn in' : 'after its first turn')
   }
+  if (cond.foeCanKo !== undefined) {
+    parts.push(cond.foeCanKo ? 'the foe can KO you this turn' : 'the foe cannot KO you this turn')
+  }
   return parts.length > 0 ? parts.join(' and ') : 'otherwise'
 }
 

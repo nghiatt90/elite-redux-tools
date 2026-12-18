@@ -47,6 +47,13 @@ export interface HpSplit {
   threshold: number
   low: PlaybookAction
   high: PlaybookAction
+  score: number
+}
+
+export interface KoSplit {
+  ko: PlaybookAction
+  safe: PlaybookAction
+  score: number
 }
 
 /** Searches candidate thresholds T = 10..100 for a split of `cell` by
@@ -56,7 +63,7 @@ export function bestHpSplit(cell: readonly DistillSample[]): HpSplit | null {
   const cellMajority = majorityAction(cell)
   if (!cellMajority) return null
   const baseline = matches(cell, cellMajority)
-  let best: (HpSplit & { score: number }) | null = null
+  let best: HpSplit | null = null
   for (let threshold = 10; threshold <= 100; threshold += 10) {
     const lowSamples = cell.filter((sample) => sample.ourHpPct < threshold)
     const highSamples = cell.filter((sample) => sample.ourHpPct >= threshold)
@@ -76,5 +83,22 @@ export function bestHpSplit(cell: readonly DistillSample[]): HpSplit | null {
       }
     }
   }
-  return best ? { threshold: best.threshold, low: best.low, high: best.high } : null
+  return best
+}
+
+/** Splits `cell` by `foeCanKo`: each side needs >= 4 samples, the majorities
+ * must differ, and the split must beat the cell majority by at least 2. */
+export function bestKoSplit(cell: readonly DistillSample[]): KoSplit | null {
+  const cellMajority = majorityAction(cell)
+  if (!cellMajority) return null
+  const baseline = matches(cell, cellMajority)
+  const koSamples = cell.filter((sample) => sample.foeCanKo)
+  const safeSamples = cell.filter((sample) => !sample.foeCanKo)
+  if (koSamples.length < 4 || safeSamples.length < 4) return null
+  const ko = majorityAction(koSamples)
+  const safe = majorityAction(safeSamples)
+  if (!ko || !safe || actionsEqual(ko, safe)) return null
+  const score = matches(koSamples, ko) + matches(safeSamples, safe)
+  if (score - baseline < 2) return null
+  return { ko, safe, score }
 }

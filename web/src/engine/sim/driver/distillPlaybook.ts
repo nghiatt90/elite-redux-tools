@@ -6,7 +6,7 @@ import { playDaggerGames } from './distillDagger'
 import { entrySplit } from './distillEntrySplit'
 import { replaceVsOf } from './distillReplaceVs'
 import { playRoleGames } from './distillRoleGames'
-import { actionsEqual, bestHpSplit, majorityAction } from './distillSplit'
+import { actionsEqual, bestHpSplit, bestKoSplit, majorityAction } from './distillSplit'
 import { selectedFightIndices } from './evalFixture'
 import type { SimDataBundle } from './loadSimData'
 import {
@@ -29,6 +29,7 @@ export interface DistillSample {
   ourHpPct: number
   action: PlaybookAction
   onEntry: boolean
+  foeCanKo: boolean
 }
 
 /** One completed game's record for a fight. `replacements` lists, in order,
@@ -39,6 +40,7 @@ const SAMPLE_CHECKABLE_CONDITIONS = new Set<string>([
   'ourHpPctBelow',
   'ourHpPctAtLeast',
   'onEntry',
+  'foeCanKo',
 ])
 
 function conditionMatchesSample(cond: PlaybookCondition, sample: DistillSample): boolean {
@@ -49,6 +51,7 @@ function conditionMatchesSample(cond: PlaybookCondition, sample: DistillSample):
   if (cond.ourHpPctBelow !== undefined && !(sample.ourHpPct < cond.ourHpPctBelow)) return false
   if (cond.ourHpPctAtLeast !== undefined && !(sample.ourHpPct >= cond.ourHpPctAtLeast)) return false
   if (cond.onEntry !== undefined && cond.onEntry !== sample.onEntry) return false
+  if (cond.foeCanKo !== undefined && cond.foeCanKo !== sample.foeCanKo) return false
   return true
 }
 
@@ -176,13 +179,20 @@ export function distillFight(
       const entry = entrySplit(cell)
       if (entry) generated.push({ if: { foe: [foeSpecies], onEntry: true }, do: entry.entry })
       const remaining = entry ? entry.rest : cell
-      const split = bestHpSplit(remaining)
-      if (split) {
+      const hpSplit = bestHpSplit(remaining)
+      const koSplit = bestKoSplit(remaining)
+      if (koSplit && (!hpSplit || koSplit.score > hpSplit.score)) {
         generated.push({
-          if: { foe: [foeSpecies], ourHpPctBelow: split.threshold },
-          do: split.low,
+          if: { foe: [foeSpecies], foeCanKo: true },
+          do: koSplit.ko,
         })
-        generated.push({ if: { foe: [foeSpecies] }, do: split.high })
+        generated.push({ if: { foe: [foeSpecies] }, do: koSplit.safe })
+      } else if (hpSplit) {
+        generated.push({
+          if: { foe: [foeSpecies], ourHpPctBelow: hpSplit.threshold },
+          do: hpSplit.low,
+        })
+        generated.push({ if: { foe: [foeSpecies] }, do: hpSplit.high })
       } else {
         const cellMajority = majorityAction(remaining)
         if (!cellMajority) continue

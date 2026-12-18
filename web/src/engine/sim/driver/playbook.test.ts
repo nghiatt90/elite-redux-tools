@@ -173,6 +173,23 @@ describe('validatePlaybook', () => {
       }),
     ).toThrow(/onEntry must be a boolean/i)
   })
+
+  it('rejects a non-boolean foeCanKo condition', () => {
+    expect(() =>
+      validatePlaybook({
+        version: 1,
+        fights: [
+          {
+            trainer: 'T1',
+            rules: {
+              SPECIES_TYRANITAR: [{ if: { foeCanKo: 1 }, do: { move: 'MOVE_CRUNCH' } }],
+            },
+            replace: [],
+          },
+        ],
+      }),
+    ).toThrow(/foeCanKo must be a boolean/i)
+  })
 })
 
 describe('createPlaybookPolicy', () => {
@@ -524,6 +541,46 @@ describe('createPlaybookPolicy', () => {
     expect(moveIdOf(policy(second, 1, [])!)).toBe('MOVE_ICE_PUNCH')
   })
 
+  it('matches foeCanKo true and false from the live foe moves', () => {
+    const session = makeSession()
+    const our = session.state.battlers[0]!
+    const foe = session.state.battlers[1]!
+    foe.mon.moves = ['MOVE_TACKLE', null, null, null]
+
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_TYRANITAR: [
+              { if: { foeCanKo: true }, do: { switch: 'SPECIES_POLITOED' } },
+              { if: { foeCanKo: false }, do: { move: 'MOVE_EARTHQUAKE' } },
+            ],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+
+    our.mon.hp = 1
+    const trace1: PolicyTraceEntry[] = []
+    const c1 = policy(session, 1, trace1)
+    expect(c1?.action.action).toBe('SWITCH')
+    expect(trace1).toEqual([
+      { turn: 1, choice: 'playbook:0 SWITCH SPECIES_POLITOED', tags: ['playbook'] },
+    ])
+
+    our.mon.hp = our.mon.maxHp
+    const trace2: PolicyTraceEntry[] = []
+    const c2 = policy(session, 1, trace2)
+    expect(moveIdOf(c2!)).toBe('MOVE_EARTHQUAKE')
+    expect(trace2).toEqual([
+      { turn: 1, choice: 'playbook:1 MOVE_EARTHQUAKE', tags: ['playbook'] },
+    ])
+  })
+
   it('picks replacement by priority order and falls back to first alive non-active slot', () => {
     const session = makeSession()
     const pb: Playbook = {
@@ -643,6 +700,29 @@ describe('renderPlaybookMarkdown', () => {
     const md = renderPlaybookMarkdown(pb)
     expect(md).toContain('1. vs Crobat and on its first turn in: switch to Politoed')
     expect(md).toContain('2. after its first turn: use Earthquake')
+  })
+
+  it('renders foeCanKo true and false conditions', () => {
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_BRAWLY_1',
+          rules: {
+            SPECIES_TAILLOW: [
+              { if: { foe: ['SPECIES_CROBAT'], foeCanKo: true }, do: { switch: 'SPECIES_POLITOED' } },
+              { if: { foeCanKo: false }, do: { move: 'MOVE_EARTHQUAKE' } },
+            ],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const md = renderPlaybookMarkdown(pb)
+    expect(md).toContain(
+      '1. vs Crobat and the foe can KO you this turn: switch to Politoed',
+    )
+    expect(md).toContain('2. the foe cannot KO you this turn: use Earthquake')
   })
 
   it('renders per-foe replacement orders after the replacement order line', () => {

@@ -13,7 +13,7 @@ function sample(
   onEntry: boolean,
   foeSpecies = 'SPECIES_CROBAT',
 ): DistillSample {
-  return { ourSpecies: 'SPECIES_SUNFLORA', foeSpecies, ourHpPct, action, onEntry }
+  return { ourSpecies: 'SPECIES_SUNFLORA', foeSpecies, ourHpPct, action, onEntry, foeCanKo: false }
 }
 
 const SPEC = { trainer: 'TRAINER_TEST', team: ['SPECIES_SUNFLORA', 'SPECIES_JUMPLUFF'] }
