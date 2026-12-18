@@ -4,6 +4,7 @@
         [--dist web/dist-solver] [--chunks 5] [--games 10] [--seed-offset 1000]
         [--procs 5] [--stages fixture,leads,sets,roles,pick,playbook] [--node node]
         [--include-doubles] [--distill-train-games N] [--distill-train-seed-offset K]
+        [--distill-dagger-rounds N]
 
 Each stage writes into DIR; a stage whose output file already exists is
 skipped. Stages 2-4 split the input fixture's fights across chunks and run the
@@ -343,6 +344,8 @@ def _run_playbook(args, workdir):
         cmd.extend(["--train-games", str(args.distill_train_games)])
     if args.distill_train_seed_offset is not None:
         cmd.extend(["--train-seed-offset", str(args.distill_train_seed_offset)])
+    if args.distill_dagger_rounds is not None:
+        cmd.extend(["--dagger-rounds", str(args.distill_dagger_rounds)])
     rc = _wait(run(cmd, distill_log))
     if rc != 0:
         _fail_log(distill_log)
@@ -491,9 +494,13 @@ def parse_args(argv=None):
                     help="forward --train-games to distillPlaybookCli")
     ap.add_argument("--distill-train-seed-offset", type=int, default=None,
                     help="forward --train-seed-offset to distillPlaybookCli")
+    ap.add_argument("--distill-dagger-rounds", type=int, default=None,
+                    help="forward --dagger-rounds to distillPlaybookCli")
     args = ap.parse_args(argv)
     if args.chunks < 1:
         ap.error("--chunks must be >= 1")
+    if args.distill_dagger_rounds is not None and args.distill_dagger_rounds < 0:
+        ap.error("--distill-dagger-rounds must be >= 0")
     return args
 
 

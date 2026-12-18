@@ -578,6 +578,31 @@ def test_playbook_stage_forwards_distill_train_seeds(tmp_path, monkeypatch):
     assert "--train-seed-offset" not in plain
 
 
+def test_playbook_stage_forwards_distill_dagger_rounds(tmp_path, monkeypatch):
+    dist = tmp_path / "dist"
+    _dummy(dist, ["distillPlaybookCli.mjs"])
+
+    def run_stage(work, extra):
+        work.mkdir()
+        _fixture(work / "fixture-picked.json", [_fight(0)], source="picked")
+        runner = FakeRunner()
+        _use_runner(monkeypatch, runner)
+        solve_run.main(["--species", "S1,S2,S3,S4,S5,S6", "--workdir", str(work),
+                        "--dist", str(dist), "--games", "4", "--seed-offset", "55",
+                        "--stages", "playbook"] + extra)
+        return next(c for c in runner.calls if c["script"] == "distillPlaybookCli.mjs")
+
+    with_flag = run_stage(tmp_path / "with", ["--distill-dagger-rounds", "2"])
+    assert "--dagger-rounds 2" in " ".join(with_flag["cmd"])
+    assert "--dagger-rounds" not in " ".join(run_stage(tmp_path / "without", [])["cmd"])
+
+
+def test_distill_dagger_rounds_negative_rejected():
+    with pytest.raises(SystemExit):
+        solve_run.parse_args(["--species", "S1,S2,S3,S4,S5,S6",
+                              "--workdir", "W", "--distill-dagger-rounds", "-1"])
+
+
 def test_playbook_stage_skipped_when_score_exists(tmp_path, monkeypatch, capsys):
     work = tmp_path / "work"
     work.mkdir()
