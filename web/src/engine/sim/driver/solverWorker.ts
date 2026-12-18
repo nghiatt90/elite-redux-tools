@@ -8,10 +8,10 @@ import { fightSpecFor } from './fightSpec'
 import { loadSimData } from './loadSimData'
 import { scoreChain, scoreTeam, type StageEvents, type Team } from './solver'
 
-const { trainerId, tier, battleEvents, chain, stageEvents, levelCap, ignoreCap } = workerData as {
+const { trainerId, tier, defeated, chain, stageEvents, levelCap, ignoreCap } = workerData as {
   trainerId?: string
   tier: 'ace' | 'elite' | 'hell'
-  battleEvents?: Array<{ event: string; data0: number | null; data1: number | null }>
+  defeated?: string[]
   chain?: ChainSpec
   stageEvents?: StageEvents
   levelCap?: number
@@ -20,12 +20,14 @@ const { trainerId, tier, battleEvents, chain, stageEvents, levelCap, ignoreCap }
 const data = loadSimData({ dataDir: process.env.ER_DATA_DIR ?? resolve(process.cwd(), 'data/v2.65beta') })
 const trainer = chain ? undefined : data.trainersById.get(trainerId!)
 if (!chain && !trainer) throw new Error(`unknown trainer ${trainerId}`)
-const fightSpec = chain ? undefined : fightSpecFor(data, trainerId!)
+const fightSpec = chain
+  ? undefined
+  : fightSpecFor(data, trainerId!, { defeated: new Set(defeated ?? []) })
 
 parentPort!.on('message', (msg: { id: number; team: Team; games: number; seedOffset?: number }) => {
   const fitness = chain
     ? scoreChain(data, chain, tier, msg.team, msg.games, undefined, msg.seedOffset ?? 0, stageEvents)
-    : scoreTeam(data, trainer!, tier, msg.team, msg.games, undefined, msg.seedOffset ?? 0, battleEvents, {
+    : scoreTeam(data, trainer!, tier, msg.team, msg.games, undefined, msg.seedOffset ?? 0, undefined, {
         levelCap,
         ignoreCap,
         fightSpec,

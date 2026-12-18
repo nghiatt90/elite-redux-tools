@@ -15,6 +15,7 @@ import { carryParty, firstLiveSlot } from './carryParty'
 import { buildChains, type ChainSpec, type TagBattle, type TrainerChain } from './chains'
 import { playExpectimaxBattle, type ExpectimaxBattleResult } from './expectimax'
 import { FIGHTS } from './fights'
+import { fightSpecFor } from './fightSpec'
 import { GENERIC_PLAYER_SPECS } from './genericTeam'
 import { loadSimData, type EncounterBattleEvent } from './loadSimData'
 import {
@@ -171,23 +172,26 @@ describe('cycle d3-4: scoreChain', () => {
     const start = startParty(team)
     const t = 'elite' as const
 
+    const brawlySpec = fightSpecFor(data, BRAWLY)
+    const strongSpec = fightSpecFor(data, STRONG_FIGHT)
     const first = playExpectimaxBattle({
       data,
       playerParty: start,
       opponentTrainer: trainer(BRAWLY),
       tier: t,
-      seed: 3001,
+      seed: 6001,
+      battleEvents: brawlySpec.battleEvents,
     })
     expect(first.outcome).toBe('WON')
     // Cycle ce11b: CanTargetFaintAi now reproduces the C's out-of-bounds cache
     // read (battle_ai_util.c:955-968), which changes this fight's AI choices and
-    // the carried damage.
-    expect(first.finalParty.slice(0, 4).map((mon) => mon.hp)).toEqual([0, 166, 177, 0])
+    // the carried damage. env1218a: Brawly now fights with his Dewford gym events.
+    expect(first.finalParty.slice(0, 4).map((mon) => mon.hp)).toEqual([0, 0, 0, 109])
     const carried = carryParty(start, first.finalParty, first.finalActive)
     expect(firstLiveSlot(carried)).not.toBe(0)
-    expect(firstLiveSlot(carried)).toBe(1)
+    expect(firstLiveSlot(carried)).toBe(3)
     // The next lead enters stage 2 below full HP, which a heal-between chain would not.
-    expect(carried[1]!.hp).toBeLessThan(carried[1]!.maxHp)
+    expect(carried[3]!.hp).toBeLessThan(carried[3]!.maxHp)
 
     // Same stage-2 seed, same lead: only the carried HP differs.
     const fromCarried = playExpectimaxBattle({
@@ -195,23 +199,25 @@ describe('cycle d3-4: scoreChain', () => {
       playerParty: carried,
       opponentTrainer: trainer(STRONG_FIGHT),
       tier: t,
-      seed: 3002,
+      seed: 6002,
       leadIndex: firstLiveSlot(carried),
+      battleEvents: strongSpec.battleEvents,
     })
     const fromHealed = playExpectimaxBattle({
       data,
       playerParty: start,
       opponentTrainer: trainer(STRONG_FIGHT),
       tier: t,
-      seed: 3002,
+      seed: 6002,
       leadIndex: firstLiveSlot(carried),
+      battleEvents: strongSpec.battleEvents,
     })
     expect(
       fromCarried.finalScore !== fromHealed.finalScore || fromCarried.outcome !== fromHealed.outcome,
     ).toBe(true)
 
     // And the loop really does carry: stage 2's party starts with slot 0 at 0 HP.
-    const once = playChainOnce(data, twoStage, t, team, 3)
+    const once = playChainOnce(data, twoStage, t, team, 6)
     expect(once).toHaveLength(2)
     expect(once[1]!.partyHp[0]).toBe(0)
   })

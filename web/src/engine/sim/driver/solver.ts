@@ -449,6 +449,16 @@ export function scoreTeam(
   let wins = 0
   let scoreSum = 0
   const isDouble = Boolean(options?.fightSpec && isDoubleFight(options.fightSpec.format))
+  const specEvents = options?.fightSpec?.battleEvents ?? []
+  const mergedEvents =
+    battleEvents !== undefined || specEvents.length > 0
+      ? [
+          ...(battleEvents ?? []),
+          ...specEvents.filter(
+            (e) => !(battleEvents ?? []).some((b) => b.event === e.event && b.data0 === e.data0 && b.data1 === e.data1),
+          ),
+        ]
+      : undefined
   for (let g = 1; g <= games; g++) {
     const result = isDouble
       ? playExpectimaxBattle({
@@ -458,7 +468,7 @@ export function scoreTeam(
           tier,
           seed: seedOffset + g * 1000,
           expectimax,
-          battleEvents: [...(battleEvents ?? []), ...options!.fightSpec!.battleEvents.filter((e) => !(battleEvents ?? []).some((b) => b.event === e.event && b.data0 === e.data0 && b.data1 === e.data1))],
+          battleEvents: mergedEvents,
           format: options!.fightSpec!.format,
           inverseBattle: options!.fightSpec!.inverseBattle,
           startFieldEffects: options!.fightSpec!.startFieldEffects,
@@ -470,7 +480,7 @@ export function scoreTeam(
           tier,
           seed: seedOffset + g * 1000,
           expectimax,
-          battleEvents,
+          battleEvents: mergedEvents,
           inverseBattle: options?.fightSpec?.inverseBattle,
           startFieldEffects: options?.fightSpec?.startFieldEffects,
         })
@@ -533,7 +543,7 @@ export function scoreChain(
   games: number,
   expectimax?: import('./expectimax').ExpectimaxOptions,
   seedOffset = 0,
-  stageEvents?: StageEvents,
+  _stageEvents?: StageEvents,
 ): Fitness {
   const specs = chainStageSpecs(data, chain)
   const level = Math.max(...team.map((m) => m.level ?? 50))
@@ -566,7 +576,7 @@ export function scoreChain(
             tier,
             seed: seedOffset + g * 1000 + k,
             expectimax,
-            battleEvents: stageEvents?.[k - 1],
+            battleEvents: spec.battleEvents,
             leadIndex,
             inverseBattle: spec.inverseBattle,
             startFieldEffects: spec.startFieldEffects,
@@ -595,7 +605,7 @@ export function playChainOnce(
   tier: 'ace' | 'elite' | 'hell',
   team: Team,
   seed: number,
-  stageEvents?: StageEvents,
+  _stageEvents?: StageEvents,
 ): Array<{ trainerId: string; outcome: string; turns: number; partyHp: number[] }> {
   const specs = chainStageSpecs(data, chain)
   const level = Math.max(...team.map((m) => m.level ?? 50))
@@ -623,7 +633,7 @@ export function playChainOnce(
           opponentTrainer: spec.opponentTrainer,
           tier,
           seed: seed * 1000 + k,
-          battleEvents: stageEvents?.[k - 1],
+          battleEvents: spec.battleEvents,
           leadIndex,
           inverseBattle: spec.inverseBattle,
           startFieldEffects: spec.startFieldEffects,

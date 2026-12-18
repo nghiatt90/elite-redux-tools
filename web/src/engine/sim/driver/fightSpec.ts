@@ -3,7 +3,7 @@
 // by createSession and runBattle.
 
 import type { BattleFormat } from './battleFormat'
-import { eventsForFight } from './battleEventSetup'
+import { battleEventGuard, eventsForFight } from './battleEventSetup'
 import { isInverseBattleTrainer, type EncounterTagBattle, type SimDataBundle, type TrainerData } from './loadSimData'
 
 export interface FightSpec {
@@ -25,6 +25,8 @@ const GYM_LEADER_MAPS: Record<string, string> = {
   TRAINER_FLANNERY_1: 'LavaridgeTown_Gym_1F',
   TRAINER_NORMAN_1: 'PetalburgCity_Gym',
   TRAINER_WINONA_1: 'FortreeCity_Gym',
+  TRAINER_TATE_AND_LIZA_1: 'MossdeepCity_Gym',
+  TRAINER_JUAN_1: 'SootopolisCity_Gym_1F',
 }
 
 interface MultiFightConfig {
@@ -65,11 +67,12 @@ const MULTI_FIGHTS: Record<string, MultiFightConfig> = {
  *   tagBattles for Juan stage 1/2; defaults to single-opponent.
  * - Inverse battle: resolved via isInverseBattleTrainer (FLAG_SYS_INVERSE_BATTLE).
  * - Start field effects: unguarded fieldEffects rows (e.g. Tate & Liza Trick Room).
- * - Battle events: when `options.defeated` is provided for a gym leader in
- *   GYM_LEADER_MAPS, resolves map battle events via eventsForFight; otherwise
- *   skips guarded events for those gyms. Also includes script-matched Tense
- *   Battle events for Tate & Liza 1 and Juan stage 1, and records Mossdeep's
- *   count-guarded events in skipped.
+ * - Battle events: every gym leader in GYM_LEADER_MAPS gets its map's events
+ *   from eventsForFight with `options.defeated` (default empty: zero optional
+ *   trainers beaten, so every guarded event is on). Count guards
+ *   (`var(VAR_RESULT) < N`) are on at zero and `!(flag(FLAG_BADGE08_GET))` is
+ *   true on Juan's first fight. Juan's stage 2 starts from Juan_Battle_2,
+ *   which registers no events (SootopolisCity_Gym_1F/scripts.pory:286-290).
  * - Skipped: records any matching row that was not applied ("<kind>:<script>:<guard>"
  *   or "battleEvent:<script>:<event>").
  */
@@ -164,50 +167,27 @@ export function fightSpecFor(
   // (d) Battle events
   const battleEvents: Array<{ event: string; data0: number | null; data1: number | null }> = []
   const battleEventRows = data.battleEvents ?? []
+  const defeated = options?.defeated ?? new Set<string>()
   const gymMap = GYM_LEADER_MAPS[trainerId]
 
   if (gymMap) {
-    if (options?.defeated !== undefined) {
-      for (const row of eventsForFight(battleEventRows, gymMap, options.defeated)) {
+    // Sootopolis' only row belongs to Juan's stage-1 script. Stage 2 starts
+    // from SootopolisCity_Gym_1F_EventScript_Juan_Battle_2, which calls no
+    // registerbattleevent (scripts.pory:286-290).
+    const belongsToStage = gymMap !== 'SootopolisCity_Gym_1F' || chosenTagBattle?.script === JUAN_STAGE_1_SCRIPT
+    if (belongsToStage) {
+      for (const row of eventsForFight(battleEventRows, gymMap, defeated)) {
         battleEvents.push({
           event: row.event,
           data0: row.data0,
           data1: row.data1,
         })
       }
-    } else {
       for (const row of battleEventRows) {
-        if (row.map === gymMap && row.guard !== null) {
+        if (row.map !== gymMap) continue
+        if (battleEventGuard(row.guard, defeated) === 'unsupported') {
           skipped.push(`battleEvent:${row.script}:${row.event}`)
         }
-      }
-    }
-  } else if (trainerId === 'TRAINER_TATE_AND_LIZA_1') {
-    for (const row of battleEventRows) {
-      if (row.map !== 'MossdeepCity_Gym') continue
-      if (row.script === 'MossdeepCity_Gym_EventScript_TateAndLiza' && row.event === 'BATTLE_EVENT_TENSE_BATTLE') {
-        battleEvents.push({
-          event: row.event,
-          data0: row.data0,
-          data1: row.data1,
-        })
-      } else if (row.guard !== null) {
-        // Mossdeep's gym events depend on a count of beaten pairs (var(VAR_RESULT) < N).
-        skipped.push(`battleEvent:${row.script}:${row.event}`)
-      }
-    }
-  } else if (trainerId === 'TRAINER_JUAN_1' && chosenTagBattle?.script === JUAN_STAGE_1_SCRIPT) {
-    for (const row of battleEventRows) {
-      if (
-        row.map === 'SootopolisCity_Gym_1F' &&
-        row.script === JUAN_STAGE_1_SCRIPT &&
-        row.event === 'BATTLE_EVENT_TENSE_BATTLE'
-      ) {
-        battleEvents.push({
-          event: row.event,
-          data0: row.data0,
-          data1: row.data1,
-        })
       }
     }
   }

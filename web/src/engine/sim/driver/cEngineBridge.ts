@@ -187,6 +187,8 @@ export interface CBridgeGame {
   replace(snap: CSnapshot): number
   /** The last session built (for fidelity dumps). */
   lastSession(): BattleSession | null
+  /** The resolved fight environment (battle events, field effects, inverse, format). */
+  fightSpec: PolicyFightSetup['fightSpec']
 }
 
 /** Parse `CBRIDGE_LEAD`, `CBRIDGE_EXPECTIMAX` and `CBRIDGE_GENES` overrides
@@ -392,5 +394,5 @@ export function createCBridgeGame(options: {
   // 'ga' and 'role' ignore the expectimax options, so echo null rather than
   // options that were never played.
   const echoedExpectimax = config === 'expectimax' ? overrides.expectimax : null
-  return { config, expectimax: echoedExpectimax, lead, cOrder, turn, replace, lastSession: () => live }
+  return { config, expectimax: echoedExpectimax, lead, cOrder, turn, replace, lastSession: () => live, fightSpec: setup.fightSpec }
 }

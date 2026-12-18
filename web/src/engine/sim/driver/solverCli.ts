@@ -120,14 +120,20 @@ async function main(): Promise<void> {
     console.log('player bag items are not modelled: a chain loss is not proof the chain is unbeatable')
   }
 
-  let battleEvents: Array<{ event: string; data0: number | null; data1: number | null }> | undefined
+  let defeated = new Set<string>()
   let caveats: string[] = []
   if (chain) {
     caveats = chainCaveats(data0, chain)
     for (const c of caveats) console.log('caveat: ' + c)
   }
   if (!chain) {
-    const spec = fightSpecFor(data0, trainerId)
+    const defeatable = new Set<string>()
+    for (const row of data0.battleEvents) {
+      const m = /^!defeated\(([^)]+)\)$/.exec(row.guard ?? '')
+      if (row.map === mapName && m) defeatable.add(m[1])
+    }
+    defeated = defeatedArg === 'all' ? defeatable : defeatedArg === 'none' ? new Set<string>() : new Set(defeatedArg.split(','))
+    const spec = fightSpecFor(data0, trainerId, { defeated })
     caveats = fightCaveats(spec)
     if (isDoubleFight(spec.format)) {
       console.log(
@@ -135,16 +141,9 @@ async function main(): Promise<void> {
       )
     }
     const allEvents = eventsForFight(data0.battleEvents, mapName, new Set<string>()).events
-    const defeatable = new Set<string>()
-    for (const row of data0.battleEvents) {
-      const m = /^!defeated\(([^)]+)\)$/.exec(row.guard ?? '')
-      if (row.map === mapName && m) defeatable.add(m[1])
-    }
-    const defeated = defeatedArg === 'all' ? defeatable : defeatedArg === 'none' ? new Set<string>() : new Set(defeatedArg.split(','))
-    const fight = eventsForFight(data0.battleEvents, mapName, defeated)
-    battleEvents = fight.events.map((e) => ({ event: e.event, data0: e.data0, data1: e.data1 }))
-    console.log(`map ${mapName || '(none)'}: ${battleEvents.length}/${allEvents.length} gym events active (defeated: ${[...defeated].join(',') || 'none'})`)
-    if (fight.skippedGuards.length) console.log('skipped guards:', fight.skippedGuards.join('; '))
+    console.log(`map ${mapName || '(none)'}: ${spec.battleEvents.length}/${allEvents.length} gym events active (defeated: ${[...defeated].join(',') || 'none'})`)
+    const battleSkipped = spec.skipped.filter((s) => s.startsWith('battleEvent:'))
+    if (battleSkipped.length) console.log('skipped guards:', battleSkipped.join('; '))
   }
   if (gym > 0 && resolved?.kind === 'capped' && gym - 1 !== resolved.badges) {
     console.log(
@@ -181,7 +180,7 @@ async function main(): Promise<void> {
     { length: workerCount },
     () =>
       new Worker(workerPath, {
-        workerData: { trainerId, tier, battleEvents, chain, stageEvents, levelCap, ignoreCap },
+        workerData: { trainerId, tier, defeated: [...defeated], chain, stageEvents, levelCap, ignoreCap },
       }),
   )
   const idle = [...workers]

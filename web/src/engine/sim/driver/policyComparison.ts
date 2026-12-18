@@ -81,6 +81,12 @@ export interface PolicyComparisonFight {
   team: PolicyComparisonMember[]
   format?: 'double' | 'multi'
   levelCap?: number
+  /** Per-fight buffs-off list: trainer ids treated as defeated for this fight's
+   * battle-event guards. Omitted or empty means zero optional trainers beaten,
+   * so every guarded battle event is on. */
+  defeated?: string[]
+  /** Fixture-JSON alias for `defeated`. */
+  buffsOff?: string[]
 }
 
 export interface PolicyComparisonFixture {
@@ -130,6 +136,8 @@ export interface PolicyFightSetup {
   roleParams: RoleParams[]
   leadIndex: number
   fightSpec: FightSpec
+  /** Trainer ids treated as defeated for this fight's battle-event guards. */
+  defeated: readonly string[]
 }
 
 /** Loads one fixture fight against the pinned data. Roles and fallback roles
@@ -140,6 +148,7 @@ export function buildFightSetup(data: SimDataBundle, fight: PolicyComparisonFigh
   if (!trainer) throw new Error(`buildFightSetup: unknown trainer ${fight.trainer}`)
 
   const levelCap = fightLevelCap(fight.trainer, fight.levelCap)
+  const defeated = [...(fight.defeated ?? []), ...(fight.buffsOff ?? [])]
 
   const specs: PlayerMonSpec[] = fight.team.map((member) => ({
     species: member.species,
@@ -163,7 +172,8 @@ export function buildFightSetup(data: SimDataBundle, fight: PolicyComparisonFigh
       member.fallbackRole ? { fallbackRole: fallbackRoleFor(member.fallbackRole) } : {},
     ),
     leadIndex: fight.lead,
-    fightSpec: fightSpecFor(data, fight.trainer),
+    fightSpec: fightSpecFor(data, fight.trainer, { defeated: new Set(defeated) }),
+    defeated,
   }
 }
 

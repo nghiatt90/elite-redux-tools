@@ -782,10 +782,25 @@ describe('eventsForFight data loader & guard evaluation', () => {
     expect(res.events.some((e) => e.event === 'BATTLE_EVENT_POSTURE_SPEED')).toBe(false)
   })
 
-  it('unsupported guards (e.g. Mossdeep City Gym) are skipped and reported in skippedGuards', () => {
+  it('Mossdeep City Gym count guards var(VAR_RESULT) < N are on at zero defeated', () => {
     const res = eventsForFight(enc, 'MossdeepCity_Gym', new Set())
-    expect(res.skippedGuards.length).toBeGreaterThan(0)
-    expect(res.skippedGuards.some((g) => g.includes('var(VAR_RESULT)'))).toBe(true)
+    expect(res.skippedGuards).toEqual([])
+    expect(res.events.map((e) => e.event)).toEqual([
+      'BATTLE_EVENT_LIGHTSCREEN',
+      'BATTLE_EVENT_REFLECT',
+      'BATTLE_EVENT_LUCKY_CHANT',
+      'BATTLE_EVENT_PERMA_WIDE_GUARD',
+      'BATTLE_EVENT_LAST_SLEEP',
+      'BATTLE_EVENT_NO_PROTECT',
+      'BATTLE_EVENT_TENSE_BATTLE',
+    ])
+    // Negative: unsupported expressions are still skipped and reported.
+    const synthetic = [
+      { event: 'X', data0: null, data1: null, guard: 'var(VAR_TEMP_0) == 1', map: 'M', script: 'S' },
+    ]
+    const skipped = eventsForFight(synthetic, 'M', new Set())
+    expect(skipped.events).toEqual([])
+    expect(skipped.skippedGuards).toEqual(['var(VAR_TEMP_0) == 1'])
   })
 })
 

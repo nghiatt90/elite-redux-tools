@@ -55,6 +55,7 @@ import {
 } from './policyComparison'
 import type { Genome } from './roleGa'
 import { createSession } from './session'
+import { isDoubleFight } from './solver'
 import { createRandomSource } from '../rng'
 
 export interface BridgeServerDeps {
@@ -122,6 +123,10 @@ export function createBridgeHandler(deps: BridgeServerDeps): (q: Record<string, 
           expectimax: game.expectimax,
           trainer,
           stages: trainers.length,
+          battleEvents: game.fightSpec.battleEvents,
+          startFieldEffects: game.fightSpec.startFieldEffects,
+          inverseBattle: game.fightSpec.inverseBattle,
+          double: isDoubleFight(game.fightSpec.format),
         }
       }
       case 'turn': {

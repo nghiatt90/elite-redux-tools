@@ -171,17 +171,46 @@ def reset_script(e):
     e.cmd("wblob %x %s" % (HSCRIPT, "00" * 16))
 
 
+MAX_BATTLE_EVENTS = 16
+
+
+def pack_events(events):
+    """Pack battle events into struct BattleEvent[16]: id u8, data0/data1 packed into byte 1, 2 pad bytes."""
+    assert len(events) <= MAX_BATTLE_EVENTS, "at most %d battle events (got %d)" % (MAX_BATTLE_EVENTS, len(events))
+    from snap import BEV
+    ids = {name: i for i, name in BEV.items()}
+    out = bytearray()
+    for ev in events:
+        name = ev["event"]
+        if name not in ids:
+            raise ValueError("unknown battle event %r" % name)
+        data0 = int(ev.get("data0") or 0) & 0xF
+        data1 = int(ev.get("data1") or 0) & 0xF
+        out += struct.pack("<BBxx", ids[name], data0 | (data1 << 4))
+    return bytes(out)
+
+
+def write_events(e, events):
+    """Write gBattleEvents and gNbBattleEvents directly into game memory."""
+    blob = pack_events(events)
+    if blob:
+        e.cmd("wblob %x %s" % (A("gBattleEvents"), blob.hex()))
+    e.cmd("w8 %x %x" % (A("gNbBattleEvents"), len(events)))
+
+
 import os
 LEVEL = int(os.environ.get("ER_LEVEL", "100"))
 
 
-def start_fight(e, fight, seed, level=None, difficulty=2):
+def start_fight(e, fight, seed, level=None, difficulty=2, events=None):
     level = LEVEL if level is None else level
     tm = ordered_team(fight)
     e.cmd("loadfile " + S + "/built_patched/boot.state")
     e.init_pick()
     blob = pack_team(tm, level, TRAINER_ID[fight["trainer"]], difficulty, seed)
     e.cmd("wblob %x %s" % (HARN, blob.hex()))
+    if events is not None:
+        write_events(e, events)
     e.cmd("w32 %x 1" % HARN)
     code, f = e.advance(6000)
     return code, f, tm

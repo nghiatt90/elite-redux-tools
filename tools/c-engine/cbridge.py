@@ -25,7 +25,7 @@ _FIXTURE = os.environ.get("CBRIDGE_FIXTURE")
 FIGHTS = (json.load(open(_FIXTURE if os.path.isabs(_FIXTURE) else os.path.join(REPO, _FIXTURE)))["fights"]
           if _FIXTURE else SNAP_FIGHTS)
 from policy import pick_slot, decode_party
-from eng import BPI, MOVECUR, ENEMY, OUTCOME, write_carry
+from eng import BPI, MOVECUR, ENEMY, OUTCOME, write_carry, write_events
 
 ACTCUR = A("gActionSelectionCursor")
 CHOOSE = A("HarnessChooseMon")
@@ -51,6 +51,20 @@ def stage_seed(g, fi, stage):
     z = ((z ^ (z >> 16)) * 0x85ebca6b) & m
     z = ((z ^ (z >> 13)) * 0xc2b2ae35) & m
     return ((z ^ (z >> 16)) | 1) & m
+
+
+def unsupported_env(start):
+    """Fight-environment features the live ROM harness cannot set."""
+    problems = []
+    effects = start.get("startFieldEffects") or []
+    if effects:
+        names = ", ".join("%s %s" % (e.get("effectType"), e.get("fieldId")) for e in effects)
+        problems.append("start field effects (%s)" % names)
+    if start.get("inverseBattle"):
+        problems.append("inverse battle")
+    if start.get("double") or start.get("format") in ("double", "tag", "multi"):
+        problems.append("double/tag/multi battle")
+    return problems
 
 
 class Bridge:
@@ -210,9 +224,19 @@ class Game:
         e.tap(KA, 3, 4)
         e.cmd("frames 6")
 
+    def check_env(self, start):
+        """Refuse a fight whose environment the live ROM cannot apply."""
+        problems = unsupported_env(start)
+        if problems:
+            raise RuntimeError(
+                "C runner cannot play fight %d (%s): the live ROM cannot set %s"
+                % (self.fi, start.get("trainer", FIGHTS[self.fi].get("trainer")), ", ".join(problems))
+            )
+
     def begin(self):
         """Send the start request for this stage and remember how many stages the fight has."""
         start = self.ask(dict(type="start", fight=self.fi, config=self.config, seed=self.seed, stage=self.stage))
+        self.check_env(start)
         self.start_reply = start
         self.stages = start.get("stages", 1)
         return start
@@ -227,15 +251,18 @@ class Game:
     def play_stage(self, start):
         e = self.e
         t0 = time.perf_counter()
+        self.check_env(start)
         level = start["level"]
         trainer = start.get("trainer", FIGHTS[self.fi]["trainer"])
         fight = dict(FIGHTS[self.fi], lead=start["lead"])
         team = ordered_team(fight)
         assert [m["species"] for m in team] == start["team"], (team, start)
+        written_events = start.get("battleEvents") or []
         e.cmd("loadfile " + S + "/built_patched/boot.state")
         e.init_pick()
         e.set_pref([])
         e.cmd("wblob %x %s" % (HARN, pack_team(team, level, TRAINER_ID[trainer], 2, self.seed).hex()))
+        write_events(e, written_events)
         if self.carry is not None:
             write_carry(e, self.carry["hp"], self.carry["status"])
         e.cmd("w32 %x 1" % HARN)
@@ -303,7 +330,7 @@ class Game:
         mine, foe = decode_party(e), decode_party(e, ENEMY)
         e.close()
         out = dict(fight=self.fi, trainer=trainer, kind=FIGHTS[self.fi]["kind"], config=self.config, game=self.g, stage=self.stage,
-                   seed=self.seed, lead=start["lead"], level=level, expectimax=start.get("expectimax"), result=res, turns=turn, wall=round(time.perf_counter() - t0, 2),
+                   seed=self.seed, lead=start["lead"], level=level, expectimax=start.get("expectimax"), env=written_events, result=res, turns=turn, wall=round(time.perf_counter() - t0, 2),
                    bridge_s=round(self.bridge_ms / 1000, 2), counters=self.c,
                    clean=res in ("win", "loss") and not any(v for k, v in self.c.items() if k not in ("noPrompt", "struggle")),
                    ours=[[REV_S.get(p["species"]), p["hp"], p["mhp"]] for p in mine if p["species"]],
@@ -384,6 +411,7 @@ def play_chain(fi, config, g, dump_turns=(), bridge=None, first_game=None, first
     combined["unmapped"] = unmapped
     combined["seed"] = records[0].get("seed", combined.get("seed"))
     combined["trainer"] = records[0].get("trainer", combined.get("trainer"))
+    combined["env"] = [ev for r in records for ev in (r.get("env") or [])]
     os.makedirs(OUTDIR, exist_ok=True)
     name = "%s/f%d_%s_g%03d" % (OUTDIR, fi, config, g)
     json.dump(combined, open(name + ".json", "w"))

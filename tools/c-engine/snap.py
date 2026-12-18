@@ -8,7 +8,7 @@ import json, os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("ER_HARNESS", "harness3")   # harness2.c + `runto`, see DIFF-HARNESS.md
 from paths import ER_HOME, REPO, HERE
-from eng import Eng, A, SYM, ROM, S, KA, KB, KDOWN, KUP, MOVECUR, HARN, pack_team, LEVEL, REV_S, REV_M
+from eng import Eng, A, SYM, ROM, S, KA, KB, KDOWN, KUP, MOVECUR, HARN, pack_team, write_events, LEVEL, REV_S, REV_M
 import team as T
 from build2 import FIGHTS, ordered_team, TRAINER_ID, ABIL
 import clayout as CL
@@ -58,7 +58,7 @@ def _battle_event_names():
             continue
         for m in re.finditer(r"#define\s+(BATTLE_EVENT_\w+)\s+(\d+)", text):
             i = int(m.group(2))
-            if i:                       # 0 is BATTLE_EVENT_NONE, which the helpers map to None
+            if i and m.group(1) != "BATTLE_EVENT_MAX_NUMBER":   # 0 is NONE; MAX_NUMBER aliases 255 (TENSE_BATTLE)
                 names[i] = m.group(1)
         break
     return names
@@ -386,7 +386,7 @@ def polled_advance(e, maxf=6000, stop_between_turns=True, log=None):
     return code, f
 
 
-def start_to_turn1(e, fight, seed, level=None, difficulty=2):
+def start_to_turn1(e, fight, seed, level=None, difficulty=2, events=None):
     """start_fight, but stop at the first between-turns point (before turn 1's AI) instead of the action prompt."""
     level = LEVEL if level is None else level
     tm = ordered_team(fight)
@@ -395,6 +395,8 @@ def start_to_turn1(e, fight, seed, level=None, difficulty=2):
     e.set_pref([])
     blob = pack_team(tm, level, TRAINER_ID[fight["trainer"]], difficulty, seed)
     e.cmd("wblob %x %s" % (HARN, blob.hex()))
+    if events is not None:
+        write_events(e, events)
     e.cmd("w32 %x 1" % HARN)
     code, f = polled_advance(e, 8000)
     return code, f, tm

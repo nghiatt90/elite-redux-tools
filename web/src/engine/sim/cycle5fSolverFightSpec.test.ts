@@ -121,10 +121,13 @@ describe('cycle 5f: solver fight spec passthrough and top-K caveat', () => {
 
   it('4. doubles: caller events come first, followed by the fight spec events', () => {
     const tateSpec = fightSpecFor(data, 'TRAINER_TATE_AND_LIZA_1')
-    expect(tateSpec.battleEvents).toEqual([
-      { event: 'BATTLE_EVENT_TENSE_BATTLE', data0: null, data1: null },
-    ])
-    const callerEvents = [{ event: 'BATTLE_EVENT_NO_PROTECT', data0: null, data1: null }]
+    expect(tateSpec.battleEvents).toHaveLength(7)
+    expect(tateSpec.battleEvents[6]).toEqual({
+      event: 'BATTLE_EVENT_TENSE_BATTLE',
+      data0: null,
+      data1: null,
+    })
+    const callerEvents = [{ event: 'BATTLE_EVENT_SPIKES', data0: null, data1: null }]
     const spy = vi.spyOn(expectimaxModule, 'playExpectimaxBattle')
     try {
       scoreTeam(data, tateAndLiza, 'elite', team, 1, fastExpectimax, 0, callerEvents, {
@@ -151,7 +154,7 @@ describe('cycle 5f: solver fight spec passthrough and top-K caveat', () => {
       })
       expect(spy).toHaveBeenCalledTimes(1)
       expect(spy.mock.calls[0]![0].battleEvents).toEqual(tateSpec.battleEvents)
-      expect(spy.mock.calls[0]![0].battleEvents).toHaveLength(1)
+      expect(spy.mock.calls[0]![0].battleEvents).toHaveLength(7)
     } finally {
       spy.mockRestore()
     }

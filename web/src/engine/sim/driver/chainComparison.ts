@@ -157,7 +157,10 @@ export function playChainComparisonGame(
       const stageSetup: PolicyFightSetup = {
         ...setup,
         trainer,
-        fightSpec: stage === 1 ? setup.fightSpec : fightSpecFor(setup.data, trainerId),
+        fightSpec:
+          stage === 1
+            ? setup.fightSpec
+            : fightSpecFor(setup.data, trainerId, { defeated: new Set(setup.defeated) }),
         party,
         leadIndex: leadIndex ?? setup.leadIndex,
       }
