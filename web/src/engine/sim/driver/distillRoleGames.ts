@@ -68,11 +68,14 @@ export function playRoleGames(
           if (!action) return
           const ourHpPct =
             our.mon.maxHp > 0 ? Math.floor((our.mon.hp * 100) / our.mon.maxHp) : 0
+          const foeHpPct =
+            foe.mon.maxHp > 0 ? Math.floor((foe.mon.hp * 100) / foe.mon.maxHp) : 0
           const onEntry = lastSpecies === null || turn <= lastTurn || ourSpecies !== lastSpecies
           samples.push({
             ourSpecies,
             foeSpecies,
             ourHpPct,
+            foeHpPct,
             action,
             onEntry,
             foeCanKo: foeCanKoNow(session),

@@ -57,16 +57,19 @@ export interface KoSplit {
 }
 
 /** Searches candidate thresholds T = 10..100 for a split of `cell` by
- * `ourHpPct < T` that beats the cell majority by at least 2 samples. Ties go
- * to the T closest to 50, then the larger T. */
-export function bestHpSplit(cell: readonly DistillSample[]): HpSplit | null {
+ * `getValue(sample) < T` that beats the cell majority by at least 2 samples.
+ * Ties go to the T closest to 50, then the larger T. */
+function bestThresholdSplit(
+  cell: readonly DistillSample[],
+  getValue: (sample: DistillSample) => number,
+): HpSplit | null {
   const cellMajority = majorityAction(cell)
   if (!cellMajority) return null
   const baseline = matches(cell, cellMajority)
   let best: HpSplit | null = null
   for (let threshold = 10; threshold <= 100; threshold += 10) {
-    const lowSamples = cell.filter((sample) => sample.ourHpPct < threshold)
-    const highSamples = cell.filter((sample) => sample.ourHpPct >= threshold)
+    const lowSamples = cell.filter((sample) => getValue(sample) < threshold)
+    const highSamples = cell.filter((sample) => getValue(sample) >= threshold)
     if (lowSamples.length < 4 || highSamples.length < 4) continue
     const low = majorityAction(lowSamples)
     const high = majorityAction(highSamples)
@@ -84,6 +87,18 @@ export function bestHpSplit(cell: readonly DistillSample[]): HpSplit | null {
     }
   }
   return best
+}
+
+/** Splits `cell` by `ourHpPct`; same thresholds and tie rules as
+ * `bestThresholdSplit`. */
+export function bestHpSplit(cell: readonly DistillSample[]): HpSplit | null {
+  return bestThresholdSplit(cell, (sample) => sample.ourHpPct)
+}
+
+/** Splits `cell` by `foeHpPct`; same thresholds and tie rules as
+ * `bestThresholdSplit`. */
+export function bestFoeHpSplit(cell: readonly DistillSample[]): HpSplit | null {
+  return bestThresholdSplit(cell, (sample) => sample.foeHpPct)
 }
 
 /** Splits `cell` by `foeCanKo`: each side needs >= 4 samples, the majorities

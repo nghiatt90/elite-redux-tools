@@ -28,6 +28,7 @@ export interface DistillSample {
   ourSpecies: string
   foeSpecies: string
   ourHpPct: number
+  foeHpPct: number
   action: PlaybookAction
   onEntry: boolean
   foeCanKo: boolean
@@ -40,6 +41,7 @@ export interface DistillSample {
 const SAMPLE_CHECKABLE_CONDITIONS = new Set<string>([
   'foe',
   'ourHpPctBelow',
+  'foeHpPctBelow',
   'ourHpPctAtLeast',
   'onEntry',
   'foeCanKo',
@@ -52,6 +54,7 @@ function conditionMatchesSample(cond: PlaybookCondition, sample: DistillSample):
   }
   if (cond.foe !== undefined && !cond.foe.includes(sample.foeSpecies)) return false
   if (cond.ourHpPctBelow !== undefined && !(sample.ourHpPct < cond.ourHpPctBelow)) return false
+  if (cond.foeHpPctBelow !== undefined && !(sample.foeHpPct < cond.foeHpPctBelow)) return false
   if (cond.ourHpPctAtLeast !== undefined && !(sample.ourHpPct >= cond.ourHpPctAtLeast)) return false
   if (cond.onEntry !== undefined && cond.onEntry !== sample.onEntry) return false
   if (cond.foeCanKo !== undefined && cond.foeCanKo !== sample.foeCanKo) return false

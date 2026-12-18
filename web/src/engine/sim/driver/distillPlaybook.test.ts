@@ -38,8 +38,18 @@ function sample(
   foeSpecies: string,
   ourHpPct: number,
   action: PlaybookAction,
+  foeHpPct = 100,
 ): DistillSample {
-  return { ourSpecies, foeSpecies, ourHpPct, action, onEntry: false, foeCanKo: false, ourCanKo: false }
+  return {
+    ourSpecies,
+    foeSpecies,
+    ourHpPct,
+    foeHpPct,
+    action,
+    onEntry: false,
+    foeCanKo: false,
+    ourCanKo: false,
+  }
 }
 
 function game(
@@ -300,12 +310,31 @@ describe('sampleAgreement', () => {
       },
     }
     const samples: DistillSample[] = [
-      { ourSpecies: 'SPECIES_A', foeSpecies: 'SPECIES_X', ourHpPct: 10, action: mv('MOVE_ENTRY'), onEntry: true, foeCanKo: false, ourCanKo: false },
+      { ourSpecies: 'SPECIES_A', foeSpecies: 'SPECIES_X', ourHpPct: 10, foeHpPct: 100, action: mv('MOVE_ENTRY'), onEntry: true, foeCanKo: false, ourCanKo: false },
       sample('SPECIES_A', 'SPECIES_X', 50, mv('MOVE_HIGH')),
       sample('SPECIES_A', 'SPECIES_X', 49, mv('MOVE_LOW')),
       sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_ENTRY')),
     ]
     expect(sampleAgreement(condFight, samples)).toEqual({ agree: 3, total: 4 })
+  })
+
+  it('matches foeHpPctBelow against the sample', () => {
+    const foeFight = {
+      trainer: 'TRAINER_TEST',
+      replace: [] as string[],
+      rules: {
+        SPECIES_A: [
+          { if: { foe: ['SPECIES_X'], foeHpPctBelow: 50 }, do: mv('MOVE_LOW') },
+          { if: { foe: ['SPECIES_X'] }, do: mv('MOVE_HIGH') },
+        ],
+      },
+    }
+    const samples: DistillSample[] = [
+      sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_LOW'), 20),
+      sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_HIGH'), 50),
+      sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_LOW'), 50),
+    ]
+    expect(sampleAgreement(foeFight, samples)).toEqual({ agree: 2, total: 3 })
   })
 })
 
