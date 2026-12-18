@@ -2,7 +2,13 @@
 import { describe, expect, it } from 'vitest'
 import { bestCellSplit } from './distillCellSplit'
 import { distillFight, sampleAgreement, type DistillSample } from './distillPlaybook'
-import { bestFoeHpSplit, bestHpSplit, bestKoSplit, bestOurKoSplit } from './distillSplit'
+import {
+  bestFoeHpSplit,
+  bestHpSplit,
+  bestKoSplit,
+  bestOurKoSplit,
+  splitByFoeFaster,
+} from './distillSplit'
 import type { PlaybookAction } from './playbook'
 
 const mv = (id: string): PlaybookAction => ({ move: id })
@@ -15,6 +21,7 @@ function sample(
   foeCanKo = false,
   ourCanKo = false,
   foeHpPct = 100,
+  foeFaster = false,
 ): DistillSample {
   return {
     ourSpecies: 'SPECIES_A',
@@ -25,6 +32,7 @@ function sample(
     onEntry: false,
     foeCanKo,
     ourCanKo,
+    foeFaster,
   }
 }
 
@@ -35,9 +43,10 @@ function repeat(
   foeCanKo = false,
   ourCanKo = false,
   foeHpPct = 100,
+  foeFaster = false,
 ): DistillSample[] {
   return Array.from({ length: count }, () =>
-    sample(ourHpPct, action, 'SPECIES_X', foeCanKo, ourCanKo, foeHpPct),
+    sample(ourHpPct, action, 'SPECIES_X', foeCanKo, ourCanKo, foeHpPct, foeFaster),
   )
 }
 
@@ -293,6 +302,131 @@ describe('bestOurKoSplit', () => {
       { if: { foe: ['SPECIES_X'] }, do: { move: 'MOVE_LOW' } },
       { do: { move: 'MOVE_HIGH' } },
     ])
+  })
+})
+
+describe('splitByFoeFaster', () => {
+  it('splits a cell by foeFaster with identical HP values and KO flags false', () => {
+    const cell = [
+      ...repeat(5, 100, sw('SPECIES_B'), false, false, 100, true),
+      ...repeat(5, 100, mv('MOVE_M'), false, false, 100, false),
+    ]
+    expect(splitByFoeFaster(cell)).toEqual({
+      fast: { switch: 'SPECIES_B' },
+      slow: { move: 'MOVE_M' },
+      score: 10,
+    })
+
+    const fight = distillFight(
+      { trainer: 'TRAINER_TEST', team: ['SPECIES_A'] },
+      [{ won: true, samples: cell, replacements: [] }],
+    )
+    expect(fight.rules.SPECIES_A).toEqual([
+      { if: { foe: ['SPECIES_X'], foeFaster: true }, do: sw('SPECIES_B') },
+      { if: { foe: ['SPECIES_X'] }, do: mv('MOVE_M') },
+      { do: sw('SPECIES_B') },
+    ])
+  })
+
+  it('returns null when one side has fewer than 4 samples', () => {
+    expect(
+      splitByFoeFaster([
+        ...repeat(4, 100, sw('SPECIES_B'), false, false, 100, true),
+        ...repeat(3, 100, mv('MOVE_M'), false, false, 100, false),
+      ]),
+    ).toBeNull()
+    expect(
+      splitByFoeFaster([
+        ...repeat(3, 100, sw('SPECIES_B'), false, false, 100, true),
+        ...repeat(4, 100, mv('MOVE_M'), false, false, 100, false),
+      ]),
+    ).toBeNull()
+  })
+
+  it('returns null when foeFaster does not separate the actions', () => {
+    expect(
+      splitByFoeFaster([
+        ...repeat(6, 100, sw('SPECIES_B'), false, false, 100, true),
+        ...repeat(6, 100, sw('SPECIES_B'), false, false, 100, false),
+      ]),
+    ).toBeNull()
+  })
+})
+
+describe('bestCellSplit foeFaster tie order', () => {
+  const FAST_HP = 10
+  const SLOW_HP = 90
+  const fast = (overrides: {
+    foeCanKo?: boolean
+    ourCanKo?: boolean
+    ourHpPct?: number
+    foeHpPct?: number
+  }) =>
+    sample(
+      overrides.ourHpPct ?? FAST_HP,
+      sw('SPECIES_B'),
+      'SPECIES_X',
+      overrides.foeCanKo ?? false,
+      overrides.ourCanKo ?? false,
+      overrides.foeHpPct ?? FAST_HP,
+      true,
+    )
+  const slow = (overrides: {
+    foeCanKo?: boolean
+    ourCanKo?: boolean
+    ourHpPct?: number
+    foeHpPct?: number
+  }) =>
+    sample(
+      overrides.ourHpPct ?? SLOW_HP,
+      mv('MOVE_M'),
+      'SPECIES_X',
+      overrides.foeCanKo ?? false,
+      overrides.ourCanKo ?? false,
+      overrides.foeHpPct ?? SLOW_HP,
+      false,
+    )
+  const both = (
+    count: number,
+    ctor: typeof fast,
+    overrides: Parameters<typeof fast>[0],
+  ) => Array.from({ length: count }, () => ctor(overrides))
+
+  it('ranks foeFaster after foeCanKo when all five splits tie', () => {
+    const cell = [
+      ...both(4, fast, { foeCanKo: true, ourCanKo: true }),
+      ...both(4, slow, { foeCanKo: false, ourCanKo: false }),
+    ]
+    expect(bestCellSplit(cell)?.cond).toEqual({ foeCanKo: true })
+  })
+
+  it('ranks foeFaster after ourCanKo when foeCanKo does not split', () => {
+    const cell = [
+      ...both(4, fast, { ourCanKo: true }),
+      ...both(4, slow, { ourCanKo: false }),
+    ]
+    expect(bestCellSplit(cell)?.cond).toEqual({ ourCanKo: true })
+  })
+
+  it('ranks foeFaster after the HP split when KO flags do not split', () => {
+    const cell = [...both(4, fast, {}), ...both(4, slow, {})]
+    expect(bestCellSplit(cell)?.cond).toEqual({ ourHpPctBelow: 50 })
+  })
+
+  it('ranks foeFaster after the foe-HP split when our HP does not split', () => {
+    const cell = [
+      ...both(4, fast, { ourHpPct: 50, foeHpPct: FAST_HP }),
+      ...both(4, slow, { ourHpPct: 50, foeHpPct: SLOW_HP }),
+    ]
+    expect(bestCellSplit(cell)?.cond).toEqual({ foeHpPctBelow: 50 })
+  })
+
+  it('picks foeFaster when no other condition splits the cell', () => {
+    const cell = [
+      ...both(4, fast, { ourHpPct: 50, foeHpPct: 50 }),
+      ...both(4, slow, { ourHpPct: 50, foeHpPct: 50 }),
+    ]
+    expect(bestCellSplit(cell)?.cond).toEqual({ foeFaster: true })
   })
 })
 

@@ -7,6 +7,7 @@ import { createRandomSource } from '../rng'
 import { buildPlayerParty } from './buildParty'
 import { loadSimData } from './loadSimData'
 import { createPlaybookPolicy, validatePlaybook, type Playbook, type PlaybookRule } from './playbook'
+import { foeFasterNow } from './playbookKo'
 import { renderPlaybookMarkdown } from './playbookMarkdown'
 import { playPolicyBattle, type PolicyTraceEntry } from './policyBattle'
 import { buildFightSetup, type PolicyComparisonFixture } from './policyComparison'
@@ -206,6 +207,56 @@ describe('validatePlaybook', () => {
         ],
       }),
     ).toThrow(/ourCanKo must be a boolean/i)
+  })
+
+  it('rejects a non-boolean foeFaster condition', () => {
+    expect(() =>
+      validatePlaybook({
+        version: 1,
+        fights: [
+          {
+            trainer: 'T1',
+            rules: {
+              SPECIES_TYRANITAR: [{ if: { foeFaster: 'yes' }, do: { move: 'MOVE_CRUNCH' } }],
+            },
+            replace: [],
+          },
+        ],
+      }),
+    ).toThrow(/foeFaster must be a boolean/i)
+  })
+})
+
+describe('foeFasterNow', () => {
+  function setSpeed(session: ReturnType<typeof makeSession>, ourSpe: number, foeSpe: number): void {
+    const our = session.state.battlers[0]!
+    const foe = session.state.battlers[1]!
+    our.mon.rawStats = { ...our.mon.rawStats, spe: ourSpe }
+    foe.mon.rawStats = { ...foe.mon.rawStats, spe: foeSpe }
+  }
+
+  it('is true when the foe is faster and false when slower or tied', () => {
+    const session = makeSession()
+    setSpeed(session, 100, 150)
+    expect(foeFasterNow(session)).toBe(true)
+    setSpeed(session, 150, 100)
+    expect(foeFasterNow(session)).toBe(false)
+    setSpeed(session, 120, 120)
+    expect(foeFasterNow(session)).toBe(false)
+  })
+
+  it('is false when either active is fainted or missing', () => {
+    const session = makeSession()
+    setSpeed(session, 100, 150)
+    session.state.battlers[0]!.mon.hp = 0
+    expect(foeFasterNow(session)).toBe(false)
+    session.state.battlers[0]!.mon.hp = session.state.battlers[0]!.mon.maxHp
+    const foe = session.state.battlers[1]
+    session.state.battlers[1] = null
+    expect(foeFasterNow(session)).toBe(false)
+    session.state.battlers[1] = foe
+    session.state.battlers[1]!.mon.hp = 0
+    expect(foeFasterNow(session)).toBe(false)
   })
 })
 
@@ -632,6 +683,41 @@ describe('createPlaybookPolicy', () => {
     expect(trace2).toEqual([{ turn: 1, choice: 'playbook:1 MOVE_STONE_EDGE', tags: ['playbook'] }])
   })
 
+  it('matches foeFaster true and false from the live speeds', () => {
+    const session = makeSession()
+    const our = session.state.battlers[0]!
+    const foe = session.state.battlers[1]!
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_SAWYER_1',
+          rules: {
+            SPECIES_TYRANITAR: [
+              { if: { foeFaster: true }, do: { move: 'MOVE_STONE_EDGE' } },
+              { if: { foeFaster: false }, do: { move: 'MOVE_EARTHQUAKE' } },
+            ],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const { policy } = createPlaybookPolicy(pb, 'TRAINER_SAWYER_1')
+
+    our.mon.rawStats = { ...our.mon.rawStats, spe: 100 }
+    foe.mon.rawStats = { ...foe.mon.rawStats, spe: 200 }
+    const trace1: PolicyTraceEntry[] = []
+    const c1 = policy(session, 1, trace1)
+    expect(moveIdOf(c1!)).toBe('MOVE_STONE_EDGE')
+    expect(trace1).toEqual([{ turn: 1, choice: 'playbook:0 MOVE_STONE_EDGE', tags: ['playbook'] }])
+
+    foe.mon.rawStats = { ...foe.mon.rawStats, spe: 50 }
+    const trace2: PolicyTraceEntry[] = []
+    const c2 = policy(session, 1, trace2)
+    expect(moveIdOf(c2!)).toBe('MOVE_EARTHQUAKE')
+    expect(trace2).toEqual([{ turn: 1, choice: 'playbook:1 MOVE_EARTHQUAKE', tags: ['playbook'] }])
+  })
+
   it('picks replacement by priority order and falls back to first alive non-active slot', () => {
     const session = makeSession()
     const pb: Playbook = {
@@ -798,6 +884,27 @@ describe('renderPlaybookMarkdown', () => {
       '1. vs Crobat and you can KO the foe this turn: use Crunch',
     )
     expect(md).toContain('2. you cannot KO the foe this turn: use Earthquake')
+  })
+
+  it('renders foeFaster true and false conditions', () => {
+    const pb: Playbook = {
+      version: 1,
+      fights: [
+        {
+          trainer: 'TRAINER_BRAWLY_1',
+          rules: {
+            SPECIES_TAILLOW: [
+              { if: { foe: ['SPECIES_CROBAT'], foeFaster: true }, do: { move: 'MOVE_CRUNCH' } },
+              { if: { foeFaster: false }, do: { move: 'MOVE_EARTHQUAKE' } },
+            ],
+          },
+          replace: [],
+        },
+      ],
+    }
+    const md = renderPlaybookMarkdown(pb)
+    expect(md).toContain('1. vs Crobat and the foe is faster: use Crunch')
+    expect(md).toContain('2. you are faster or tied: use Earthquake')
   })
 
   const renderRules = (rules: PlaybookRule[]) =>

@@ -5,7 +5,7 @@ import { playRoleFixtureGame } from './evalFixture'
 import type { PlayerChoice } from './expectimax'
 import type { ComparisonGameRecord, PolicyFightSetup } from './policyComparison'
 import { foeCanKoNow, type PlaybookAction } from './playbook'
-import { ourCanKoNow } from './playbookKo'
+import { foeFasterNow, ourCanKoNow } from './playbookKo'
 import { moveIdOf } from './rolePolicy'
 import type { BattleSession } from './session'
 import type { DistillGame, DistillSample } from './distillPlaybook'
@@ -80,6 +80,7 @@ export function playRoleGames(
             onEntry,
             foeCanKo: foeCanKoNow(session),
             ourCanKo: ourCanKoNow(session),
+            foeFaster: foeFasterNow(session),
           })
           lastSpecies = ourSpecies
           lastTurn = turn

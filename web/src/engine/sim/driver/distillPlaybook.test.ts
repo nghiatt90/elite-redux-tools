@@ -39,6 +39,7 @@ function sample(
   ourHpPct: number,
   action: PlaybookAction,
   foeHpPct = 100,
+  foeFaster = false,
 ): DistillSample {
   return {
     ourSpecies,
@@ -49,6 +50,7 @@ function sample(
     onEntry: false,
     foeCanKo: false,
     ourCanKo: false,
+    foeFaster,
   }
 }
 
@@ -310,12 +312,30 @@ describe('sampleAgreement', () => {
       },
     }
     const samples: DistillSample[] = [
-      { ourSpecies: 'SPECIES_A', foeSpecies: 'SPECIES_X', ourHpPct: 10, foeHpPct: 100, action: mv('MOVE_ENTRY'), onEntry: true, foeCanKo: false, ourCanKo: false },
+      { ourSpecies: 'SPECIES_A', foeSpecies: 'SPECIES_X', ourHpPct: 10, foeHpPct: 100, action: mv('MOVE_ENTRY'), onEntry: true, foeCanKo: false, ourCanKo: false, foeFaster: false },
       sample('SPECIES_A', 'SPECIES_X', 50, mv('MOVE_HIGH')),
       sample('SPECIES_A', 'SPECIES_X', 49, mv('MOVE_LOW')),
       sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_ENTRY')),
     ]
     expect(sampleAgreement(condFight, samples)).toEqual({ agree: 3, total: 4 })
+  })
+
+  it('matches foeFaster true and false against the sample', () => {
+    const fasterFight = {
+      trainer: 'TRAINER_TEST',
+      replace: [] as string[],
+      rules: {
+        SPECIES_A: [
+          { if: { foe: ['SPECIES_X'], foeFaster: true }, do: mv('MOVE_FAST') },
+          { if: { foe: ['SPECIES_X'] }, do: mv('MOVE_SLOW') },
+        ],
+      },
+    }
+    const samples: DistillSample[] = [
+      sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_FAST'), 100, true),
+      sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_SLOW'), 100, false),
+    ]
+    expect(sampleAgreement(fasterFight, samples)).toEqual({ agree: 2, total: 2 })
   })
 
   it('matches foeHpPctBelow against the sample', () => {

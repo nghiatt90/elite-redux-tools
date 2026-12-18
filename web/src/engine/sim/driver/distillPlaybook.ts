@@ -33,6 +33,7 @@ export interface DistillSample {
   onEntry: boolean
   foeCanKo: boolean
   ourCanKo: boolean
+  foeFaster: boolean
 }
 
 /** One completed game's record for a fight. `replacements` lists, in order,
@@ -46,6 +47,7 @@ const SAMPLE_CHECKABLE_CONDITIONS = new Set<string>([
   'onEntry',
   'foeCanKo',
   'ourCanKo',
+  'foeFaster',
 ])
 
 function conditionMatchesSample(cond: PlaybookCondition, sample: DistillSample): boolean {
@@ -59,6 +61,7 @@ function conditionMatchesSample(cond: PlaybookCondition, sample: DistillSample):
   if (cond.onEntry !== undefined && cond.onEntry !== sample.onEntry) return false
   if (cond.foeCanKo !== undefined && cond.foeCanKo !== sample.foeCanKo) return false
   if (cond.ourCanKo !== undefined && cond.ourCanKo !== sample.ourCanKo) return false
+  if (cond.foeFaster !== undefined && cond.foeFaster !== sample.foeFaster) return false
   return true
 }
 

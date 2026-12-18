@@ -56,6 +56,9 @@ function formatCondition(cond: PlaybookCondition | undefined): string {
   if (cond.ourCanKo !== undefined) {
     parts.push(cond.ourCanKo ? 'you can KO the foe this turn' : 'you cannot KO the foe this turn')
   }
+  if (cond.foeFaster !== undefined) {
+    parts.push(cond.foeFaster ? 'the foe is faster' : 'you are faster or tied')
+  }
   return parts.length > 0 ? parts.join(' and ') : 'otherwise'
 }
 

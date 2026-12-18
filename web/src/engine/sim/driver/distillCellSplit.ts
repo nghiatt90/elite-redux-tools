@@ -6,6 +6,7 @@ import {
   bestKoSplit,
   bestOurKoSplit,
   majorityAction,
+  splitByFoeFaster,
 } from './distillSplit'
 
 export interface CellSplit {
@@ -18,14 +19,15 @@ export interface CellSplit {
 }
 
 /** Best first-level split of `samples`: highest score wins (ties: foeCanKo,
- * ourCanKo, HP, foe HP), else null. `cond` never includes `foe`. */
+ * ourCanKo, HP, foe HP, foeFaster), else null. `cond` never includes `foe`. */
 export function bestCellSplit(samples: readonly DistillSample[]): CellSplit | null {
   const hpSplit = bestHpSplit(samples)
   const foeKo = bestKoSplit(samples)
   const ourKo = bestOurKoSplit(samples)
   const foeHpSplit = bestFoeHpSplit(samples)
+  const foeFasterSplit = splitByFoeFaster(samples)
 
-  let pick: 'foeKo' | 'ourKo' | 'hp' | 'foeHp' | null = null
+  let pick: 'foeKo' | 'ourKo' | 'hp' | 'foeHp' | 'foeFaster' | null = null
   let bestScore = -Infinity
   if (foeKo && foeKo.score > bestScore) {
     pick = 'foeKo'
@@ -42,6 +44,10 @@ export function bestCellSplit(samples: readonly DistillSample[]): CellSplit | nu
   if (foeHpSplit && foeHpSplit.score > bestScore) {
     pick = 'foeHp'
     bestScore = foeHpSplit.score
+  }
+  if (foeFasterSplit && foeFasterSplit.score > bestScore) {
+    pick = 'foeFaster'
+    bestScore = foeFasterSplit.score
   }
 
   if (pick === 'foeKo' && foeKo) {
@@ -82,6 +88,16 @@ export function bestCellSplit(samples: readonly DistillSample[]): CellSplit | nu
       score: foeHpSplit.score,
       yesSamples: samples.filter((sample) => sample.foeHpPct < foeHpSplit.threshold),
       noSamples: samples.filter((sample) => sample.foeHpPct >= foeHpSplit.threshold),
+    }
+  }
+  if (pick === 'foeFaster' && foeFasterSplit) {
+    return {
+      cond: { foeFaster: true },
+      yes: foeFasterSplit.fast,
+      no: foeFasterSplit.slow,
+      score: foeFasterSplit.score,
+      yesSamples: samples.filter((sample) => sample.foeFaster),
+      noSamples: samples.filter((sample) => !sample.foeFaster),
     }
   }
   return null

@@ -56,6 +56,12 @@ export interface KoSplit {
   score: number
 }
 
+export interface FoeFasterSplit {
+  fast: PlaybookAction
+  slow: PlaybookAction
+  score: number
+}
+
 /** Searches candidate thresholds T = 10..100 for a split of `cell` by
  * `getValue(sample) < T` that beats the cell majority by at least 2 samples.
  * Ties go to the T closest to 50, then the larger T. */
@@ -133,4 +139,21 @@ export function bestOurKoSplit(cell: readonly DistillSample[]): KoSplit | null {
   const score = matches(koSamples, ko) + matches(safeSamples, safe)
   if (score - baseline < 2) return null
   return { ko, safe, score }
+}
+
+/** Splits `cell` by `foeFaster`: each side needs >= 4 samples, the majorities
+ * must differ, and the split must beat the cell majority by at least 2. */
+export function splitByFoeFaster(cell: readonly DistillSample[]): FoeFasterSplit | null {
+  const cellMajority = majorityAction(cell)
+  if (!cellMajority) return null
+  const baseline = matches(cell, cellMajority)
+  const fastSamples = cell.filter((sample) => sample.foeFaster)
+  const slowSamples = cell.filter((sample) => !sample.foeFaster)
+  if (fastSamples.length < 4 || slowSamples.length < 4) return null
+  const fast = majorityAction(fastSamples)
+  const slow = majorityAction(slowSamples)
+  if (!fast || !slow || actionsEqual(fast, slow)) return null
+  const score = matches(fastSamples, fast) + matches(slowSamples, slow)
+  if (score - baseline < 2) return null
+  return { fast, slow, score }
 }
