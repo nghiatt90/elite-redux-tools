@@ -29,6 +29,8 @@ import type { PlayerChoice } from './expectimax'
 import { DEFAULT_EXPECTIMAX, chooseExpectimaxAction, legalChoices } from './expectimax'
 import { fightSpecFor, type FightSpec } from './fightSpec'
 import { fightLevelCap } from './fightLevelCap'
+import { fallbackRoleFor, roleNameFor } from './policyRoleNames'
+export { roleNameFor } from './policyRoleNames'
 import type { SimDataBundle, TrainerData } from './loadSimData'
 import { PIVOT_EFFECTS } from './policyInputs'
 import { playPolicyBattle, type PolicyBattleOptions, type PolicyBattleResult, type PolicyTraceEntry } from './policyBattle'
@@ -99,30 +101,6 @@ export interface PolicyComparisonFixture {
  * maps, file names and report rows. */
 export function fightKey(fight: Pick<PolicyComparisonFight, 'trainer' | 'kind'>): string {
   return `${fight.trainer}-${fight.kind}`
-}
-
-const ROLE_ALIASES: Record<string, RoleName> = {
-  attacker: 'attacker',
-  pivot: 'pivot',
-  leadHazard: 'leadHazard',
-  setupSweeper: 'setupSweeper',
-  staller: 'staller',
-  support: 'support',
-  sweeper: 'setupSweeper',
-  lead: 'leadHazard',
-}
-
-/** The fixture's role labels use two shorthand names; every other label is a
- * `RoleName` verbatim. An unknown label is a fixture error, so it throws. */
-export function roleNameFor(raw: string): RoleName {
-  const role = ROLE_ALIASES[raw]
-  if (!role) throw new Error(`roleNameFor: unknown role '${raw}'`)
-  return role
-}
-
-function fallbackRoleFor(raw: string): 'attacker' | 'staller' {
-  if (raw === 'attacker' || raw === 'staller') return raw
-  throw new Error(`fallbackRoleFor: unknown fallback role '${raw}'`)
 }
 
 export interface PolicyFightSetup {

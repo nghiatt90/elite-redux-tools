@@ -12,7 +12,7 @@ import { battleTypeFlagsFor, type BattleFormat } from './battleFormat'
 import { BATTLE_TYPE_DOUBLE } from '../constants'
 import { playExpectimaxBattle } from './expectimax'
 import { buildPlayerParty, type PlayerMonSpec } from './buildParty'
-import { eventsForFight } from './battleEventSetup'
+import { eventsForFight, mergeBattleEvents } from './battleEventSetup'
 import type { ChainSpec } from './chains'
 import { runChainStages } from './chainRun'
 import { fightSpecFor, type FightSpec } from './fightSpec'
@@ -449,16 +449,6 @@ export function scoreTeam(
   let wins = 0
   let scoreSum = 0
   const isDouble = Boolean(options?.fightSpec && isDoubleFight(options.fightSpec.format))
-  const specEvents = options?.fightSpec?.battleEvents ?? []
-  const mergedEvents =
-    battleEvents !== undefined || specEvents.length > 0
-      ? [
-          ...(battleEvents ?? []),
-          ...specEvents.filter(
-            (e) => !(battleEvents ?? []).some((b) => b.event === e.event && b.data0 === e.data0 && b.data1 === e.data1),
-          ),
-        ]
-      : undefined
   for (let g = 1; g <= games; g++) {
     const result = isDouble
       ? playExpectimaxBattle({
@@ -468,7 +458,7 @@ export function scoreTeam(
           tier,
           seed: seedOffset + g * 1000,
           expectimax,
-          battleEvents: mergedEvents,
+          battleEvents: mergeBattleEvents(battleEvents, options?.fightSpec?.battleEvents),
           format: options!.fightSpec!.format,
           inverseBattle: options!.fightSpec!.inverseBattle,
           startFieldEffects: options!.fightSpec!.startFieldEffects,
@@ -480,7 +470,7 @@ export function scoreTeam(
           tier,
           seed: seedOffset + g * 1000,
           expectimax,
-          battleEvents: mergedEvents,
+          battleEvents: mergeBattleEvents(battleEvents, options?.fightSpec?.battleEvents),
           inverseBattle: options?.fightSpec?.inverseBattle,
           startFieldEffects: options?.fightSpec?.startFieldEffects,
         })

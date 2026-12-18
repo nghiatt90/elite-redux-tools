@@ -84,3 +84,16 @@ export function eventsForFight(
   result.skippedGuards = skippedGuards
   return result
 }
+
+/** Extra events followed by the fight spec's events not already present. */
+export function mergeBattleEvents(
+  battleEvents: Array<{ event: string; data0: number | null; data1: number | null }> | undefined,
+  specEvents: Array<{ event: string; data0: number | null; data1: number | null }> | undefined,
+): Array<{ event: string; data0: number | null; data1: number | null }> | undefined {
+  if (!battleEvents && (!specEvents || specEvents.length === 0)) return undefined
+  const base = battleEvents ?? []
+  const extra = (specEvents ?? []).filter(
+    (e) => !base.some((b) => b.event === e.event && b.data0 === e.data0 && b.data1 === e.data1),
+  )
+  return [...base, ...extra]
+}
