@@ -5,6 +5,7 @@ import {
   bestHpSplit,
   bestKoSplit,
   bestOurKoSplit,
+  bestStageDropSplit,
   majorityAction,
   splitByFoeFaster,
 } from './distillSplit'
@@ -19,15 +20,17 @@ export interface CellSplit {
 }
 
 /** Best first-level split of `samples`: highest score wins (ties: foeCanKo,
- * ourCanKo, HP, foe HP, foeFaster), else null. `cond` never includes `foe`. */
+ * ourCanKo, HP, foe HP, foeFaster, our stage drop), else null. `cond` never
+ * includes `foe`. */
 export function bestCellSplit(samples: readonly DistillSample[]): CellSplit | null {
   const hpSplit = bestHpSplit(samples)
   const foeKo = bestKoSplit(samples)
   const ourKo = bestOurKoSplit(samples)
   const foeHpSplit = bestFoeHpSplit(samples)
   const foeFasterSplit = splitByFoeFaster(samples)
+  const stageDropSplit = bestStageDropSplit(samples)
 
-  let pick: 'foeKo' | 'ourKo' | 'hp' | 'foeHp' | 'foeFaster' | null = null
+  let pick: 'foeKo' | 'ourKo' | 'hp' | 'foeHp' | 'foeFaster' | 'stageDrop' | null = null
   let bestScore = -Infinity
   if (foeKo && foeKo.score > bestScore) {
     pick = 'foeKo'
@@ -48,6 +51,10 @@ export function bestCellSplit(samples: readonly DistillSample[]): CellSplit | nu
   if (foeFasterSplit && foeFasterSplit.score > bestScore) {
     pick = 'foeFaster'
     bestScore = foeFasterSplit.score
+  }
+  if (stageDropSplit && stageDropSplit.score > bestScore) {
+    pick = 'stageDrop'
+    bestScore = stageDropSplit.score
   }
 
   if (pick === 'foeKo' && foeKo) {
@@ -98,6 +105,18 @@ export function bestCellSplit(samples: readonly DistillSample[]): CellSplit | nu
       score: foeFasterSplit.score,
       yesSamples: samples.filter((sample) => sample.foeFaster),
       noSamples: samples.filter((sample) => !sample.foeFaster),
+    }
+  }
+  if (pick === 'stageDrop' && stageDropSplit) {
+    const stageOf = (sample: DistillSample): number =>
+      stageDropSplit.stat === 'atk' ? sample.ourAtkStage : sample.ourSpaStage
+    return {
+      cond: { ourStageAtLeast: { stat: stageDropSplit.stat, n: 0 } },
+      yes: stageDropSplit.ok,
+      no: stageDropSplit.dropped,
+      score: stageDropSplit.score,
+      yesSamples: samples.filter((sample) => stageOf(sample) >= 0),
+      noSamples: samples.filter((sample) => stageOf(sample) < 0),
     }
   }
   return null

@@ -36,6 +36,8 @@ export interface DistillSample {
   foeCanKo: boolean
   ourCanKo: boolean
   foeFaster: boolean
+  ourAtkStage: number
+  ourSpaStage: number
 }
 
 /** One completed game's record for a fight. `replacements` lists, in order,

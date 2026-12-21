@@ -33,6 +33,8 @@ function sample(
     foeCanKo,
     ourCanKo,
     foeFaster,
+    ourAtkStage: 0,
+    ourSpaStage: 0,
   }
 }
 

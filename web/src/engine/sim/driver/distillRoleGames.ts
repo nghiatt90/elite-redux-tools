@@ -1,6 +1,7 @@
 // Plays role-policy games for a fight on explicit seeds, capturing each
 // decision and faint replacement into DistillGame records.
 
+import { DEFAULT_STAT_STAGE, STAT_ATK, STAT_SPATK } from '../constants'
 import { playRoleFixtureGame } from './evalFixture'
 import type { PlayerChoice } from './expectimax'
 import type { ComparisonGameRecord, PolicyFightSetup } from './policyComparison'
@@ -81,6 +82,10 @@ export function playRoleGames(
             foeCanKo: foeCanKoNow(session),
             ourCanKo: ourCanKoNow(session),
             foeFaster: foeFasterNow(session),
+            ourAtkStage:
+              (our.mon.statStages[STAT_ATK] ?? DEFAULT_STAT_STAGE) - DEFAULT_STAT_STAGE,
+            ourSpaStage:
+              (our.mon.statStages[STAT_SPATK] ?? DEFAULT_STAT_STAGE) - DEFAULT_STAT_STAGE,
           })
           lastSpecies = ourSpecies
           lastTurn = turn

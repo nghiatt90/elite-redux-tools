@@ -13,6 +13,7 @@ const SAMPLE_CHECKABLE_CONDITIONS = new Set<string>([
   'foeCanKo',
   'ourCanKo',
   'foeFaster',
+  'ourStageAtLeast',
 ])
 
 function conditionMatchesSample(cond: PlaybookCondition, sample: DistillSample): boolean {
@@ -27,6 +28,16 @@ function conditionMatchesSample(cond: PlaybookCondition, sample: DistillSample):
   if (cond.foeCanKo !== undefined && cond.foeCanKo !== sample.foeCanKo) return false
   if (cond.ourCanKo !== undefined && cond.ourCanKo !== sample.ourCanKo) return false
   if (cond.foeFaster !== undefined && cond.foeFaster !== sample.foeFaster) return false
+  if (cond.ourStageAtLeast !== undefined) {
+    const { stat, n } = cond.ourStageAtLeast
+    if (stat === 'atk') {
+      if (!(sample.ourAtkStage >= n)) return false
+    } else if (stat === 'spa') {
+      if (!(sample.ourSpaStage >= n)) return false
+    } else {
+      return false
+    }
+  }
   return true
 }
 

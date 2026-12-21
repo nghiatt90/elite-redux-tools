@@ -51,6 +51,8 @@ function sample(
     foeCanKo: false,
     ourCanKo: false,
     foeFaster,
+    ourAtkStage: 0,
+    ourSpaStage: 0,
   }
 }
 
@@ -312,7 +314,7 @@ describe('sampleAgreement', () => {
       },
     }
     const samples: DistillSample[] = [
-      { ourSpecies: 'SPECIES_A', foeSpecies: 'SPECIES_X', ourHpPct: 10, foeHpPct: 100, action: mv('MOVE_ENTRY'), onEntry: true, foeCanKo: false, ourCanKo: false, foeFaster: false },
+      { ourSpecies: 'SPECIES_A', foeSpecies: 'SPECIES_X', ourHpPct: 10, foeHpPct: 100, action: mv('MOVE_ENTRY'), onEntry: true, foeCanKo: false, ourCanKo: false, foeFaster: false, ourAtkStage: 0, ourSpaStage: 0 },
       sample('SPECIES_A', 'SPECIES_X', 50, mv('MOVE_HIGH')),
       sample('SPECIES_A', 'SPECIES_X', 49, mv('MOVE_LOW')),
       sample('SPECIES_A', 'SPECIES_X', 80, mv('MOVE_ENTRY')),

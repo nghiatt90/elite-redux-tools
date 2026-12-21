@@ -2,6 +2,7 @@
 // tree and labels every tree-visited state with the role policy, evaluated on
 // a clone of the session so the tree game itself is untouched.
 
+import { DEFAULT_STAT_STAGE, STAT_ATK, STAT_SPATK } from '../constants'
 import type { BattleState } from '../state'
 import { actionOfChoice } from './distillRoleGames'
 import type { DistillGame, DistillSample } from './distillPlaybook'
@@ -61,6 +62,10 @@ export function playDaggerGame(
           foeCanKo: foeCanKoNow(session),
           ourCanKo: ourCanKoNow(session),
           foeFaster: foeFasterNow(session),
+          ourAtkStage:
+            (our.mon.statStages[STAT_ATK] ?? DEFAULT_STAT_STAGE) - DEFAULT_STAT_STAGE,
+          ourSpaStage:
+            (our.mon.statStages[STAT_SPATK] ?? DEFAULT_STAT_STAGE) - DEFAULT_STAT_STAGE,
         })
         lastSpecies = ourSpecies
         lastTurn = turn

@@ -62,6 +62,13 @@ export interface FoeFasterSplit {
   score: number
 }
 
+export interface StageSplit {
+  stat: 'atk' | 'spa'
+  dropped: PlaybookAction
+  ok: PlaybookAction
+  score: number
+}
+
 /** Searches candidate thresholds T = 10..100 for a split of `cell` by
  * `getValue(sample) < T` that beats the cell majority by at least 2 samples.
  * Ties go to the T closest to 50, then the larger T. */
@@ -139,6 +146,31 @@ export function bestOurKoSplit(cell: readonly DistillSample[]): KoSplit | null {
   const score = matches(koSamples, ko) + matches(safeSamples, safe)
   if (score - baseline < 2) return null
   return { ko, safe, score }
+}
+
+/** Splits `cell` by whether our Attack or Sp. Atk stage is below 0 (dropped)
+ * or >= 0 (ok): each side needs >= 4 samples, the majorities must differ, and
+ * the split must beat the cell majority by at least 2. Returns the
+ * higher-scoring stat, ties to `atk`. */
+export function bestStageDropSplit(cell: readonly DistillSample[]): StageSplit | null {
+  const cellMajority = majorityAction(cell)
+  if (!cellMajority) return null
+  const baseline = matches(cell, cellMajority)
+  let best: StageSplit | null = null
+  for (const stat of ['atk', 'spa'] as const) {
+    const stageOf = (sample: DistillSample): number =>
+      stat === 'atk' ? sample.ourAtkStage : sample.ourSpaStage
+    const droppedSamples = cell.filter((sample) => stageOf(sample) < 0)
+    const okSamples = cell.filter((sample) => stageOf(sample) >= 0)
+    if (droppedSamples.length < 4 || okSamples.length < 4) continue
+    const dropped = majorityAction(droppedSamples)
+    const ok = majorityAction(okSamples)
+    if (!dropped || !ok || actionsEqual(dropped, ok)) continue
+    const score = matches(droppedSamples, dropped) + matches(okSamples, ok)
+    if (score - baseline < 2) continue
+    if (best === null || score > best.score) best = { stat, dropped, ok, score }
+  }
+  return best
 }
 
 /** Splits `cell` by `foeFaster`: each side needs >= 4 samples, the majorities
