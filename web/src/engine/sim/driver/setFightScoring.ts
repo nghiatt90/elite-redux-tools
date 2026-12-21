@@ -13,6 +13,7 @@ import { battlerHasSimAbility } from '../statBuffs'
 import { TWO_TURN_EFFECTS, skipsChargeTurn } from '../turn'
 import { TOTAL_SPEED_FULL, getBattlerTotalSpeedStat } from '../turnOrder'
 import { buildPlayerParty, type PlayerMonSpec } from './buildParty'
+import { applyEntryHazardHp } from './entryHazardHp'
 import { fightSpecFor, type FightSpec } from './fightSpec'
 import { withFoeLeadBoosts } from './foeEventState'
 import { entryWeatherTempFlag } from './foeEntryWeather'
@@ -45,6 +46,7 @@ export interface FightContext {
   fightSpec: FightSpec
   trainer: TrainerData
   playerStatus1?: number
+  playerEntersOnHazards?: boolean
 }
 
 export interface TableModifier {
@@ -132,6 +134,7 @@ export function setupSpecFight(
     startFieldEffects: fight.fightSpec.startFieldEffects,
     skipBattleStartPass,
   })
+  if (fight.playerEntersOnHazards) applyEntryHazardHp(session, party)
   return { fight, party, session }
 }
 

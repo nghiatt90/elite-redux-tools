@@ -7,6 +7,7 @@ import type { SimPartyMon } from '../state'
 import { TOTAL_SPEED_FULL, getBattlerTotalSpeedStat } from '../turnOrder'
 import { STAT_KEYS, type StatKey } from '../../types'
 import type { PlayerMonSpec } from './buildParty'
+import { monWithItemAtEntryHp } from './entryHazardHp'
 import { pickGreedyDamagingMoves } from './greedyDamagingMoves'
 import type { SimDataBundle } from './loadSimData'
 import type { PolicyComparisonFight } from './policyComparison'
@@ -40,10 +41,16 @@ export interface BuildUnitSetsOptions {
   onlyVariant?: { ability: string; nature: string; evs?: Partial<Record<StatKey, number>> }
   /** Starting status1 per species slot (absent or STATUS1_NONE = healthy). */
   slotStatus1?: readonly number[]
+  /** True per species slot when that slot enters on the fight's entry hazards. */
+  slotEntersOnHazards?: readonly boolean[]
 }
 export interface BuildUnitSetsResult { sets: PlayerMonSpec[][]; itemsPerFight: string[][][]; unitScores: number[][] }
 export { pickGreedyDamagingMoves } from './greedyDamagingMoves'
 interface Variant { ability: string; nature: string; evs: Partial<Record<StatKey, number>> }
+
+function variantSpec(speciesId: string, variant: Variant): PlayerMonSpec {
+  return { species: speciesId, ability: variant.ability, nature: variant.nature, evs: variant.evs, item: ITEM_POOL[0]!, moves: [null, null, null, null] }
+}
 
 function evsKey(evs: Partial<Record<StatKey, number>>): string {
   return Object.entries(evs).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}:${v}`).join(',')
@@ -75,14 +82,7 @@ export function anyWeatherSpeedGain(
 ): boolean {
   for (let f = 0; f < fights.length; f++) {
     const fight = fights[f]!
-    const spec: PlayerMonSpec = {
-      species: speciesId,
-      ability: variant.ability,
-      nature: variant.nature,
-      evs: variant.evs,
-      item: ITEM_POOL[0]!,
-      moves: [null, null, null, null],
-    }
+    const spec = variantSpec(speciesId, variant)
     const { party, session } = setupSpecFight(data, fight, spec, true)
     const foeParty = session.state.sides[1].party
     const mod: TableModifier = { weatherBit, statBoosts: new Map() }
@@ -119,21 +119,14 @@ function buildVariantTable(
   let sampleSession: BattleSession | null = null
 
   for (const fight of fights) {
-    const spec: PlayerMonSpec = {
-      species: speciesId,
-      ability: variant.ability,
-      nature: variant.nature,
-      evs: variant.evs,
-      item: ITEM_POOL[0]!,
-      moves: [null, null, null, null],
-    }
+    const spec = variantSpec(speciesId, variant)
     const { party, session } = setupSpecFight(data, fight, spec, true)
     if (!sampleSession) sampleSession = session
 
     const foeParty = session.state.sides[1].party
     const fightByItem: FoeMatchupEntry[][] = []
     for (const item of ITEM_POOL) {
-      const party0: SimPartyMon = { ...party[0]!, itemId: item }
+      const party0: SimPartyMon = monWithItemAtEntryHp(data, party[0]!, item)
       const entries: FoeMatchupEntry[] = []
       for (let j = 0; j < foeParty.length; j++) {
         const foe = foeParty[j]!
@@ -621,7 +614,8 @@ export function buildUnitSets(
 
   for (const [slot, speciesId] of speciesIds.entries()) {
     const status1 = options?.slotStatus1?.[slot] ?? STATUS1_NONE
-    const slotFights = status1 === STATUS1_NONE ? fights : fights.map((fight) => ({ ...fight, playerStatus1: status1 }))
+    const enters = options?.slotEntersOnHazards?.[slot] === true
+    const slotFights = status1 === STATUS1_NONE && !enters ? fights : fights.map((fight) => ({ ...fight, ...(status1 !== STATUS1_NONE ? { playerStatus1: status1 } : {}), ...(enters ? { playerEntersOnHazards: true } : {}) }))
     const species = data.speciesById.get(speciesId)
     if (!species) {
       throw new Error(`buildUnitSets: unknown species ${speciesId}`)

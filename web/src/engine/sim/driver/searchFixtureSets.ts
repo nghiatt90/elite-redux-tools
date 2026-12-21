@@ -4,6 +4,7 @@
 
 import { benchStatusBySlot } from './benchStatus'
 import type { PlayerMonSpec } from './buildParty'
+import { slotEntersOnHazardsFor } from './entryHazardHp'
 import { evalFixture } from './evalFixture'
 import { fightSpecFor } from './fightSpec'
 import { isBetterFixtureScore } from './fixtureScoreCompare'
@@ -172,6 +173,7 @@ export function searchFixtureSets(
       const defeated = [...(fight.defeated ?? []), ...(fight.buffsOff ?? [])]
       const fightSpec = fightSpecFor(data, fight.trainer, { defeated: new Set(defeated) })
       const slotStatus1 = benchStatusBySlot(fightSpec, fight.team.length, fight.lead)
+      const slotEntersOnHazards = slotEntersOnHazardsFor(fightSpec, fight.team.length, fight.lead)
       built = (options.setBuilder ?? buildUnitSets)(
         data,
         [fight.trainer],
@@ -180,6 +182,7 @@ export function searchFixtureSets(
         {
           ...(fight.levelCap !== undefined ? { levelCaps: { [fight.trainer]: fight.levelCap } } : {}),
           slotStatus1,
+          ...(slotEntersOnHazards ? { slotEntersOnHazards } : {}),
         },
       )
     } catch (err) {
