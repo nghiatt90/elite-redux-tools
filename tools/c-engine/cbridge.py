@@ -32,6 +32,11 @@ CHOOSE = A("HarnessChooseMon")
 OUTDIR = os.environ.get("CBRIDGE_OUT", S + "/cbridge-runs")
 
 
+def _turn_count(snap):
+    """The battle's own turn counter from a snapshot (glob.turnCount, snap.py gBattleResults.battleTurnCounter)."""
+    return snap["glob"]["turnCount"]
+
+
 def seed_of(g, fi):
     """gRngValue seed per game: splitmix32 of the game number (cplay3.mjs seedOf), consecutive LCG seeds are correlated."""
     m = 0xffffffff
@@ -108,6 +113,7 @@ class Game:
         self.bridge_ms = 0.0
         self.stages = 1
         self.start_reply = None
+        self._pending = None
 
     def ask(self, o):
         t = time.perf_counter()
@@ -180,6 +186,9 @@ class Game:
                     if hp > 0 and choice and choice.get("switchTo") is not None and not ev["sends"]:
                         want, why = choice["switchTo"], "policy"
                     else:
+                        pending = getattr(self, "_pending", None)
+                        if pending is not None:
+                            self._pending_turn_choice(pending)   # bridge expects the turn ask before replace
                         want, why = self.ask(dict(type="replace", snap=snapshot(e)))["slot"], "replacement"
                     e.set_pick(want)
                     p = poll(e, 1)
@@ -205,6 +214,60 @@ class Game:
             e.cmd("keys 0")
         ev["frames"] = f
         return code, ev
+
+    def _pending_turn_choice(self, pending):
+        """Ask the turn decision for a pending stop once; later callers reuse the stored choice."""
+        if pending["choice"] is not None:
+            return pending["choice"]
+        if not pending["tenure_done"]:
+            pi = pending["pi"]
+            if pending["last_pi"] is not None and pi != pending["last_pi"] and not pending["sends"]:
+                self.tenure += 1
+            pending["last_pi"] = pi
+            pending["tenure_done"] = True
+        snap = pending["snap"]
+        if pending["turn"] in self.dump_turns:
+            d = self.ask(dict(type="dump", snap=snap))
+            pending["dumps"].append(dict(turn=pending["turn"], snap=snap, **d))
+        ch = self.ask(dict(type="turn", turn=pending["turn"], tenure=self.tenure, snap=snap))
+        ch.pop("unmapped", None)
+        pending["choice"] = ch
+        return ch
+
+    def collect_turn_stops(self, turn, ev, last_pi, dumps, snap=None):
+        """Handle one real turn's code == 5 stop(s).
+
+        Take a snapshot at the current stop but do not ask yet; run frames until a stop is not part
+        of the same turn (code != 5, or a code == 5 with a different battle turn counter), replacing
+        the pending snapshot on each same-turn stop. Then ask the turn decision once on the last
+        pending snapshot (unless run_frames needed it first for a replacement request). Returns
+        (code, ev, ch, eventStops, last_pi, next_snap); next_snap is a snapshot already taken for a
+        following code == 5 stop with a new turn counter, else None.
+        """
+        e = self.e
+        if snap is None:
+            snap = snapshot(e)
+        pending = dict(turn=turn, snap=snap, eventStops=0, choice=None, dumps=dumps,
+                       last_pi=last_pi, pi=e.r16(BPI), sends=bool(ev["sends"]), tenure_done=False)
+        self._pending = pending
+        next_snap = None
+        try:
+            while True:
+                code, ev = self.run_frames(None)
+                if code != 5:
+                    break
+                s = snapshot(e)
+                if _turn_count(s) != _turn_count(pending["snap"]):
+                    next_snap = s
+                    break
+                pending["snap"] = s
+                pending["pi"] = e.r16(BPI)
+                pending["eventStops"] += 1
+                pending["sends"] = pending["sends"] or bool(ev["sends"])
+            ch = self._pending_turn_choice(pending)
+            return code, ev, ch, pending["eventStops"], pending["last_pi"], next_snap
+        finally:
+            self._pending = None
 
     def do_choice(self, ch):
         e = self.e
@@ -271,6 +334,7 @@ class Game:
         turn = 0
         last_pi = None
         dumps = []
+        next_snap = None
         while True:
             if code == 1:
                 o = e.r8(OUTCOME)
@@ -286,18 +350,9 @@ class Game:
             if turn > 200:
                 res = "turncap"
                 break
-            pi = e.r16(BPI)
-            if last_pi is not None and pi != last_pi and not ev["sends"]:
-                self.tenure += 1       # switched in without a choose-mon call (Roar, Dragon Tail, Red Card ...)
-            last_pi = pi
-            snap = snapshot(e)
-            if turn in self.dump_turns:
-                d = self.ask(dict(type="dump", snap=snap))
-                dumps.append(dict(turn=turn, snap=snap, **d))
-            ch = self.ask(dict(type="turn", turn=turn, tenure=self.tenure, snap=snap))
-            ch.pop("unmapped", None)
-            rec = dict(turn=turn, choice=ch)
-            code, ev = self.run_frames(None)
+            code, ev, ch, event_stops, last_pi, next_snap = self.collect_turn_stops(
+                turn, ev, last_pi, dumps, snap=next_snap)
+            rec = dict(turn=turn, choice=ch, eventStops=event_stops)
             if code != 0:       # the game never asked (recharge, locked move, or the mon is gone)
                 self.c["noPrompt"] += 1
                 rec.update(noPrompt=True, events=ev, code=code)
