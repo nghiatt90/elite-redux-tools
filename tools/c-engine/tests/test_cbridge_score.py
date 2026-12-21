@@ -90,6 +90,49 @@ def test_fixture_adds_missing_fight():
         assert out["fights"][1]["trainer"] == "TRAINER_PHOEBE"
 
 
+def test_missing_fights_listed_with_partial_stages(tmp_path, capsys):
+    for g in range(1, 11):
+        _write(tmp_path, 0, "role", g, result="win", clean=True)
+    for g in (1, 2):
+        with open(os.path.join(tmp_path, "f1_role_g%03d_s0.json" % g), "w") as f:
+            json.dump({"fight": 1, "config": "role", "game": g, "stage": 0}, f)
+    fixture = _fixture(tmp_path, 3)
+
+    out = cbridge_score.score(str(tmp_path), "role", fixture=fixture, need=10, pass_rate=0.7)
+    assert out["total"] == 3
+    assert out["missing"] == [1, 2]
+    assert out["played"] == 1
+    f0, f1, f2 = out["fights"]
+    assert f0["pass"] is True and "missing" not in f0
+    assert f1["missing"] is True
+    assert f1["partial_stages"] == 2
+    assert f1["games"] == 0 and f1["clean"] == 0 and f1["wins"] == 0
+    assert f1["pass"] is False
+    assert f2["missing"] is True
+    assert f2["partial_stages"] == 0
+    assert f2["games"] == 0 and f2["clean"] == 0 and f2["wins"] == 0
+    assert f2["pass"] is False
+
+    out_path = tmp_path / "score.json"
+    cbridge_score.main([str(tmp_path), "role", str(out_path), "--fixture", fixture,
+                        "--need", "10", "--pass", "0.7"])
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert lines[-1] == "passed 1/3 (played 1, missing: f1 f2)"
+    assert lines[1].endswith("MISSING stages=2")
+    assert lines[2].endswith("MISSING")
+
+
+def test_summary_without_missing_omits_missing_list(tmp_path, capsys):
+    for g in range(1, 11):
+        _write(tmp_path, 0, "role", g, result="win", clean=True)
+
+    out_path = tmp_path / "score.json"
+    cbridge_score.main([str(tmp_path), "role", str(out_path), "--need", "10", "--pass", "0.7"])
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert lines[-1] == "passed 1/1 (played 1)"
+    assert lines[0].endswith("PASS")
+
+
 def test_wilson_verbatim():
     assert cbridge_score.wilson(0, 0) == (0.0, 0.0)
     assert tuple(round(x, 6) for x in cbridge_score.wilson(7, 10)) == (0.396773, 0.892211)
@@ -102,8 +145,9 @@ def test_no_absolute_home_path():
 
 
 if __name__ == "__main__":
+    import inspect
     for name, fn in sorted(globals().items()):
-        if name.startswith("test_") and callable(fn):
+        if name.startswith("test_") and callable(fn) and not inspect.signature(fn).parameters:
             fn()
             print("PASS", name)
     print("OK")

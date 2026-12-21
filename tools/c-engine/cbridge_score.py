@@ -39,6 +39,17 @@ def _record_files(records_dir, config):
     return [os.path.join(records_dir, name) for _, name in sorted(out)]
 
 
+def _stage_counts(records_dir, config):
+    pat = re.compile(r"^f(\d+)_" + re.escape(config) + r"_g(\d+)_s(\d+)\.json$")
+    counts = {}
+    for name in sorted(os.listdir(records_dir)):
+        m = pat.match(name)
+        if m:
+            idx = int(m.group(1))
+            counts[idx] = counts.get(idx, 0) + 1
+    return counts
+
+
 def score(records_dir, config, fixture=None, need=10, pass_rate=0.7):
     by_fight = {}
     for path in _record_files(records_dir, config):
@@ -54,6 +65,7 @@ def score(records_dir, config, fixture=None, need=10, pass_rate=0.7):
     indices = set(by_fight)
     if fixture_fights is not None:
         indices.update(range(len(fixture_fights)))
+    stage_counts = _stage_counts(records_dir, config)
 
     fights = []
     for idx in sorted(indices):
@@ -88,8 +100,10 @@ def score(records_dir, config, fixture=None, need=10, pass_rate=0.7):
         )
         if not recs and fixture_fights is not None:
             entry["missing"] = True
+            entry["partial_stages"] = stage_counts.get(idx, 0)
         fights.append(entry)
 
+    missing = [f["fight"] for f in fights if f.get("missing") is True]
     out = dict(
         config=config,
         need=need,
@@ -98,6 +112,8 @@ def score(records_dir, config, fixture=None, need=10, pass_rate=0.7):
         passed=sum(1 for f in fights if f["pass"]),
         total=len(fights),
         wall_seconds=sum(f["wall"] for f in fights),
+        missing=missing,
+        played=len(fights) - len(missing),
     )
     return out
 
@@ -117,10 +133,23 @@ def main(argv=None):
     with open(args.out, "w") as f:
         json.dump(out, f, indent=2)
     for f_ in out["fights"]:
+        if f_.get("missing"):
+            status = "MISSING"
+            if f_.get("partial_stages", 0) > 0:
+                status += " stages=%d" % f_["partial_stages"]
+        elif f_["pass"]:
+            status = "PASS"
+        else:
+            status = "fail"
         print("f%d %s-%s %d/%d (%d) lo=%.2f %s" % (
             f_["fight"], f_["trainer"], f_["kind"], f_["wins"], f_["clean"], f_["games"],
-            f_["wilson"][0], "PASS" if f_["pass"] else "fail"))
-    print("passed %d/%d" % (out["passed"], out["total"]))
+            f_["wilson"][0], status))
+    if out["missing"]:
+        print("passed %d/%d (played %d, missing: %s)" % (
+            out["passed"], out["total"], out["played"],
+            " ".join("f%d" % i for i in out["missing"])))
+    else:
+        print("passed %d/%d (played %d)" % (out["passed"], out["total"], out["played"]))
     return out
 
 
