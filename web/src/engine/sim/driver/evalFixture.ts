@@ -22,6 +22,7 @@ export interface EvalFixtureFight {
   games: number
   clean: number // games whose outcome is not an error and not capped (record.capped === false)
   wins: number // records with won === true among clean games
+  margin?: number // mean over clean games of 1 - opponentPartyHp / opponentPartyMaxHp, 1 for a won game, 0 when clean === 0
   win_rate: number // wins / clean, 0 when clean === 0
   wilson: [number, number] // wilson95(wins, clean)
   pass: boolean // clean >= need && win_rate >= passRate
@@ -69,6 +70,20 @@ export function playRoleFixtureGame(
   return playComparisonGame(setup, 'role', seed, options)
 }
 
+/** How much of the foe team was beaten in one game: 1 for a won game, else
+ * 1 - sum(opponentPartyHp) / sum(opponentPartyMaxHp), 0 when the max-HP sum is 0. */
+function gameMargin(record: ComparisonGameRecord): number {
+  if (record.won) return 1
+  let sumHp = 0
+  let sumMaxHp = 0
+  for (let i = 0; i < record.opponentPartyMaxHp.length; i++) {
+    sumMaxHp += record.opponentPartyMaxHp[i] ?? 0
+    sumHp += record.opponentPartyHp[i] ?? 0
+  }
+  if (sumMaxHp <= 0) return 0
+  return 1 - sumHp / sumMaxHp
+}
+
 export function evalFixture(
   data: SimDataBundle,
   fixture: PolicyComparisonFixture,
@@ -99,6 +114,7 @@ export function evalFixture(
       const setup = buildFightSetup(data, fight!)
       let clean = 0
       let wins = 0
+      let marginSum = 0
       const logUpTo = Math.min(logGames, games)
       for (let game = 1; game <= games; game++) {
         try {
@@ -121,12 +137,14 @@ export function evalFixture(
           if (!record.capped) {
             clean++
             if (record.won) wins++
+            marginSum += gameMargin(record)
           }
         } catch {
           // A thrown game is not clean; keep playing the rest.
         }
       }
       const winRate = clean === 0 ? 0 : wins / clean
+      const margin = clean === 0 ? 0 : marginSum / clean
       // summarizePolicy's convention for zero games (policyComparison.ts): no
       // sample means no interval rather than wilsonInterval's n > 0 throw.
       const wilson = clean > 0 ? wilson95(wins, clean) : ([0, 0] as [number, number])
@@ -138,6 +156,7 @@ export function evalFixture(
         games,
         clean,
         wins,
+        margin,
         win_rate: winRate,
         wilson,
         pass: clean >= need && winRate >= passRate,
@@ -152,6 +171,7 @@ export function evalFixture(
         games: 0,
         clean: 0,
         wins: 0,
+        margin: 0,
         win_rate: 0,
         wilson: [0, 0],
         pass: false,

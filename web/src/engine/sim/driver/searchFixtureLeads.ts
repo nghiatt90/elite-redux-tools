@@ -3,6 +3,7 @@
 // wins most often. Pure and headless: no React, no node:fs.
 
 import { evalFixture } from './evalFixture'
+import { MIN_MARGIN_GAIN } from './fixtureScoreCompare'
 import type { SimDataBundle } from './loadSimData'
 import type { PolicyComparisonFixture } from './policyComparison'
 
@@ -10,6 +11,7 @@ export interface LeadScore {
   lead: number
   wins: number
   clean: number
+  margin?: number
 }
 
 export interface SearchFixtureLeadEntry {
@@ -26,8 +28,9 @@ export interface SearchFixtureLeadsResult {
   report: SearchFixtureLeadEntry[]
 }
 
-// Most wins, then higher clean, then the fixture's original lead, then the
-// lowest lead index.
+// Most wins, then higher clean, then higher margin (skipped when wins ===
+// clean), where a lead within MIN_MARGIN_GAIN of the best margin counts as
+// tied; then the fixture's original lead, then the lowest lead index.
 export function pickLead(original: number, results: LeadScore[]): number {
   if (results.length === 0) return original
   let bestWins = -Infinity
@@ -38,7 +41,16 @@ export function pickLead(original: number, results: LeadScore[]): number {
       bestClean = result.clean
     }
   }
-  const tied = results.filter((result) => result.wins === bestWins && result.clean === bestClean)
+  const scoreTied = results.filter(
+    (result) => result.wins === bestWins && result.clean === bestClean,
+  )
+  let tied = scoreTied
+  if (bestWins !== bestClean) {
+    const bestMargin = Math.max(...scoreTied.map((result) => result.margin ?? 0))
+    tied = scoreTied.filter(
+      (result) => bestMargin - (result.margin ?? 0) <= MIN_MARGIN_GAIN + 1e-9,
+    )
+  }
   if (tied.some((result) => result.lead === original)) return original
   return Math.min(...tied.map((result) => result.lead))
 }
@@ -72,7 +84,7 @@ export function searchFixtureLeads(
       )
       const row = score.fights[0]!
       if (row.error === undefined) allErrored = false
-      perLead.push({ lead, wins: row.wins, clean: row.clean })
+      perLead.push({ lead, wins: row.wins, clean: row.clean, margin: row.margin ?? 0 })
     }
     // Every lead erroring (e.g. an unknown trainer) keeps the original lead.
     const chosen = allErrored ? fight.lead : pickLead(fight.lead, perLead)

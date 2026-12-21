@@ -3,6 +3,7 @@
 // headless: no React, no node:fs.
 
 import { evalFixture } from './evalFixture'
+import { isBetterFixtureScore } from './fixtureScoreCompare'
 import type { SimDataBundle } from './loadSimData'
 import {
   roleNameFor,
@@ -50,15 +51,6 @@ export interface SearchFixtureRolesResult {
   report: SearchFixtureRolesEntry[]
 }
 
-// More wins, then higher clean. Strictly better only, so ties keep the current
-// role.
-function isBetter(candidate: FixtureScore, current: FixtureScore): boolean {
-  return (
-    candidate.wins > current.wins ||
-    (candidate.wins === current.wins && candidate.clean > current.clean)
-  )
-}
-
 interface EvalOutcome {
   score: FixtureScore
   errored: boolean
@@ -85,7 +77,7 @@ export function searchFixtureRoles(
     )
     const row = scored.fights[0]!
     return {
-      score: { wins: row.wins, clean: row.clean },
+      score: { wins: row.wins, clean: row.clean, margin: row.margin ?? 0 },
       errored: row.error !== undefined,
     }
   }
@@ -133,7 +125,7 @@ export function searchFixtureRoles(
         const outcome = evalFight(candidateFight)
         evals++
         if (outcome.errored) continue
-        if (isBetter(outcome.score, currentScore)) {
+        if (isBetterFixtureScore(outcome.score, currentScore)) {
           team[slot] = structuredClone(candidateTeam[slot]!)
           currentScore = outcome.score
           changes.push({ slot, from, to: role })

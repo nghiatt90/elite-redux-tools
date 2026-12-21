@@ -4,6 +4,7 @@
 
 import type { PlayerMonSpec } from './buildParty'
 import { evalFixture } from './evalFixture'
+import { isBetterFixtureScore } from './fixtureScoreCompare'
 import type { SimDataBundle } from './loadSimData'
 import type {
   PolicyComparisonFight,
@@ -24,6 +25,7 @@ export interface SearchFixtureSetsOptions {
 export interface FixtureScore {
   wins: number
   clean: number
+  margin?: number
 }
 
 export interface FixtureMemberSummary {
@@ -108,15 +110,6 @@ function summarize(member: PolicyComparisonMember): FixtureMemberSummary {
   }
 }
 
-// More wins, then higher clean. Strictly better only, so ties keep the current
-// member.
-function isBetter(candidate: FixtureScore, current: FixtureScore): boolean {
-  return (
-    candidate.wins > current.wins ||
-    (candidate.wins === current.wins && candidate.clean > current.clean)
-  )
-}
-
 function itemCandidatesFor(
   built: BuildUnitSetsResult,
   slot: number,
@@ -161,7 +154,7 @@ export function searchFixtureSets(
     )
     const row = scored.fights[0]!
     return {
-      score: { wins: row.wins, clean: row.clean },
+      score: { wins: row.wins, clean: row.clean, margin: row.margin ?? 0 },
       errored: row.error !== undefined,
     }
   }
@@ -188,8 +181,8 @@ export function searchFixtureSets(
         fight: index,
         trainer: fight.trainer,
         kind: fight.kind,
-        baseline: { wins: 0, clean: 0 },
-        final: { wins: 0, clean: 0 },
+        baseline: { wins: 0, clean: 0, margin: 0 },
+        final: { wins: 0, clean: 0, margin: 0 },
         evals: 0,
         changes: [],
         error: err instanceof Error ? err.message : String(err),
@@ -244,18 +237,19 @@ export function searchFixtureSets(
         })
       }
 
-      // Best candidate set by wins then clean; ties between candidates keep the
-      // earlier set, ties against the current member keep the current member.
+      // Best candidate set by wins, clean then margin; ties between candidates
+      // keep the earlier set, ties against the current member keep the current
+      // member.
       let bestSet: SetCandidate | null = null
       for (const candidate of candidates) {
         if (candidate.errored) continue
-        if (bestSet === null || isBetter(candidate.score, bestSet.score)) {
+        if (bestSet === null || isBetterFixtureScore(candidate.score, bestSet.score)) {
           bestSet = candidate
         }
       }
 
       let keptSet: SetCandidate | null = bestSet
-      if (bestSet !== null && isBetter(bestSet.score, currentScore)) {
+      if (bestSet !== null && isBetterFixtureScore(bestSet.score, currentScore)) {
         team[slot] = structuredClone(bestSet.member)
         currentScore = bestSet.score
       } else {
@@ -278,7 +272,7 @@ export function searchFixtureSets(
           evals++
           if (!outcome.errored) succeededEvals++
           if (outcome.errored) continue
-          if (isBetter(outcome.score, currentScore)) {
+          if (isBetterFixtureScore(outcome.score, currentScore)) {
             team[slot] = structuredClone(member)
             currentScore = outcome.score
           }

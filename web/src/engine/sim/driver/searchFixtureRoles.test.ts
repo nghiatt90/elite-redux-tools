@@ -52,6 +52,7 @@ describe('searchFixtureRoles', () => {
       expect(entry.final).toEqual({
         wins: fresh.fights[0]!.wins,
         clean: fresh.fights[0]!.clean,
+        margin: fresh.fights[0]!.margin,
       })
 
       for (const change of entry.changes) {

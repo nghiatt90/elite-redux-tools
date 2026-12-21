@@ -55,6 +55,7 @@ describe('searchFixtureSets', () => {
       expect(entry.final).toEqual({
         wins: fresh.fights[0]!.wins,
         clean: fresh.fights[0]!.clean,
+        margin: fresh.fights[0]!.margin,
       })
 
       for (let i = 1; i < fixture.fights.length; i++) {
