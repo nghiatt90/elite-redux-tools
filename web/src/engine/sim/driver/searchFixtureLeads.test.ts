@@ -2,6 +2,8 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { benchOrders } from './benchStatus'
+import { fightSpecFor } from './fightSpec'
 import { loadSimData } from './loadSimData'
 import type { PolicyComparisonFixture } from './policyComparison'
 import { pickLead, searchFixtureLeads } from './searchFixtureLeads'
@@ -81,6 +83,47 @@ describe('searchFixtureLeads', () => {
       expect(result.fixture).toEqual(expected)
       expect(result.fixture.fights[0]!.lead).toBe(entry.chosen)
       expect(result.report[0]!.chosen).toBe(entry.chosen)
+      // No status event in this fight, so no bench-order search or report field.
+      expect(entry.benchOrder).toBeUndefined()
+      expect('benchOrder' in entry).toBe(false)
+    },
+  )
+
+  it(
+    'searches bench orders for a gym fight and keeps the same lead mon',
+    { timeout: 300_000 },
+    () => {
+      const gymFight = {
+        ...structuredClone(fixture.fights[0]!),
+        trainer: 'TRAINER_WINONA_1',
+        lead: 3,
+      }
+      const gymFixture: PolicyComparisonFixture = {
+        source: fixture.source,
+        fights: [gymFight],
+      }
+      const before = JSON.stringify(gymFixture)
+      const result = searchFixtureLeads(data, gymFixture, { games: 1, fights: [0] })
+      expect(JSON.stringify(gymFixture)).toBe(before)
+
+      const entry = result.report[0]!
+      const spec = fightSpecFor(data, 'TRAINER_WINONA_1')
+      const expectedOrders = benchOrders(spec, gymFight.team.length, entry.chosen)
+      expect(expectedOrders.length).toBeGreaterThan(1)
+      expect(entry.benchOrder).toBeDefined()
+      expect(entry.benchOrder!.tried).toBe(expectedOrders.length)
+
+      const final = result.fixture.fights[0]!
+      expect(entry.benchOrder!.species).toEqual(
+        final.team.map((member) => member.species),
+      )
+      // The mon that led before the reorder still leads, whatever slot it is in.
+      expect(final.team[final.lead]!.species).toBe(gymFight.team[entry.chosen]!.species)
+      // The team is a permutation of the input team, member fields included.
+      const sortMembers = (team: typeof final.team) =>
+        team.map((member) => JSON.stringify(member)).sort()
+      expect(sortMembers(final.team)).toEqual(sortMembers(gymFight.team))
+      expect(final.team).toHaveLength(gymFight.team.length)
     },
   )
 })

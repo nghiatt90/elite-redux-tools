@@ -2,16 +2,29 @@
 // every team index, scores the fight on the same seeds and keeps the lead that
 // wins most often. Pure and headless: no React, no node:fs.
 
+import { benchOrders } from './benchStatus'
 import { evalFixture } from './evalFixture'
-import { MIN_MARGIN_GAIN } from './fixtureScoreCompare'
+import { fightSpecFor } from './fightSpec'
+import { MIN_MARGIN_GAIN, isBetterFixtureScore } from './fixtureScoreCompare'
 import type { SimDataBundle } from './loadSimData'
-import type { PolicyComparisonFixture } from './policyComparison'
+import type {
+  PolicyComparisonFight,
+  PolicyComparisonFixture,
+} from './policyComparison'
 
 export interface LeadScore {
   lead: number
   wins: number
   clean: number
   margin?: number
+}
+
+export interface BenchOrderScore {
+  tried: number
+  species: string[]
+  wins: number
+  clean: number
+  margin: number
 }
 
 export interface SearchFixtureLeadEntry {
@@ -21,6 +34,7 @@ export interface SearchFixtureLeadEntry {
   original: number
   chosen: number
   perLead: LeadScore[]
+  benchOrder?: BenchOrderScore
 }
 
 export interface SearchFixtureLeadsResult {
@@ -53,6 +67,19 @@ export function pickLead(original: number, results: LeadScore[]): number {
   }
   if (tied.some((result) => result.lead === original)) return original
   return Math.min(...tied.map((result) => result.lead))
+}
+
+/** Applies a benchOrder-style permutation: order[i] is the original fixture
+ * slot whose member now occupies slot i. Every member keeps its own set, item
+ * and role, and fight.lead is moved to where the old lead mon lands. */
+function applyBenchOrder(
+  fight: PolicyComparisonFight,
+  order: readonly number[],
+): PolicyComparisonFight {
+  const copy = structuredClone(fight)
+  const team = order.map((slot) => copy.team[slot]!)
+  const lead = order.indexOf(fight.lead)
+  return { ...copy, team, lead: lead >= 0 ? lead : copy.lead }
 }
 
 export function searchFixtureLeads(
@@ -88,11 +115,56 @@ export function searchFixtureLeads(
     }
     // Every lead erroring (e.g. an unknown trainer) keeps the original lead.
     const chosen = allErrored ? fight.lead : pickLead(fight.lead, perLead)
+    let chosenFight: PolicyComparisonFight = fight
     if (chosen !== fight.lead) {
       const copy = structuredClone(fight)
       copy.lead = chosen
-      fights[index] = copy
+      chosenFight = copy
     }
+
+    let benchOrder: BenchOrderScore | undefined
+    if (!allErrored) {
+      const defeated = [...(fight.defeated ?? []), ...(fight.buffsOff ?? [])]
+      const fightSpec = fightSpecFor(data, fight.trainer, { defeated: new Set(defeated) })
+      const orders = benchOrders(fightSpec, fight.team.length, chosen)
+      if (orders.length > 1) {
+        const chosenRow = perLead.find((row) => row.lead === chosen)
+        let bestScore = {
+          wins: chosenRow?.wins ?? 0,
+          clean: chosenRow?.clean ?? 0,
+          margin: chosenRow?.margin ?? 0,
+        }
+        let bestFight = chosenFight
+        for (let i = 1; i < orders.length; i++) {
+          const candidateFight = applyBenchOrder(chosenFight, orders[i]!)
+          const score = evalFixture(
+            data,
+            { source: fixture.source, fights: [candidateFight] },
+            { games, seedOffset },
+          )
+          const row = score.fights[0]!
+          if (row.error !== undefined) continue
+          const candidateScore = {
+            wins: row.wins,
+            clean: row.clean,
+            margin: row.margin ?? 0,
+          }
+          if (isBetterFixtureScore(candidateScore, bestScore)) {
+            bestScore = candidateScore
+            bestFight = candidateFight
+          }
+        }
+        chosenFight = bestFight
+        benchOrder = {
+          tried: orders.length,
+          species: chosenFight.team.map((member) => member.species),
+          wins: bestScore.wins,
+          clean: bestScore.clean,
+          margin: bestScore.margin,
+        }
+      }
+    }
+    fights[index] = chosenFight
     report.push({
       fight: index,
       trainer: fight.trainer,
@@ -100,6 +172,7 @@ export function searchFixtureLeads(
       original: fight.lead,
       chosen,
       perLead,
+      ...(benchOrder ? { benchOrder } : {}),
     })
   }
 
