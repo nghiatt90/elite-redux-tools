@@ -455,9 +455,19 @@ describe.skipIf(process.env.SIM_TRIAL !== '1')('trc: full 5-fight unit check (ga
     const kingdraSets = result.sets[0]!
     const starmieSets = result.sets[2]!
 
-    // (e) Huge Power Starmie-Mega has MOVE_STONE_EDGE in at least one of its 3 sets.
+    // (e) Huge Power Starmie-Mega has a physical coverage move (MOVE_SUPERPOWER) in
+    // at least one of its 3 sets. pl1222e: Stone Edge is no longer picked because the
+    // newer Sash/Sturdy priority-finisher scoring gives +2 for any priority move
+    // against each foe that outspeeds us and hangs on (Sidney Darkrai, Phoebe
+    // Marshadow, Glacia Beedrill, Glacia Chien Pao = 4 x 2 = 8). Best Huge Power sets
+    // over the 5 fights (all with the builder's own 5-fight score):
+    //   without Stone Edge (returned set 1): Bulk Up / Superpower / Triple Axel /
+    //     Aqua Jet = 440.455625 (the best Bulk Up + 3 damaging set is 440.65 with
+    //     Wave Crash instead of Aqua Jet)
+    //   with Stone Edge: Bulk Up / Superpower / Stone Edge / Triple Axel = 432.455625
+    //     (8.0 below returned set 1, i.e. the same set with Aqua Jet replaced by Stone Edge).
     expect(
-      starmieSets.some((s) => s.ability === 'ABILITY_HUGE_POWER' && s.moves.includes('MOVE_STONE_EDGE')),
+      starmieSets.some((s) => s.ability === 'ABILITY_HUGE_POWER' && s.moves.includes('MOVE_SUPERPOWER')),
     ).toBe(true)
 
     // (f) Swift Swim Kingdra-Mega has MOVE_RAIN_DANCE in at least one set.
