@@ -2,8 +2,10 @@
 // and held items with the TS role evaluator, scoring every candidate on the
 // same seeds. Pure and headless: no React, no node:fs.
 
+import { benchStatusBySlot } from './benchStatus'
 import type { PlayerMonSpec } from './buildParty'
 import { evalFixture } from './evalFixture'
+import { fightSpecFor } from './fightSpec'
 import { isBetterFixtureScore } from './fixtureScoreCompare'
 import type { SimDataBundle } from './loadSimData'
 import type {
@@ -167,14 +169,18 @@ export function searchFixtureSets(
 
     let built: BuildUnitSetsResult
     try {
+      const defeated = [...(fight.defeated ?? []), ...(fight.buffsOff ?? [])]
+      const fightSpec = fightSpecFor(data, fight.trainer, { defeated: new Set(defeated) })
+      const slotStatus1 = benchStatusBySlot(fightSpec, fight.team.length, fight.lead)
       built = (options.setBuilder ?? buildUnitSets)(
         data,
         [fight.trainer],
         fight.team.map((member) => member.species),
         k,
-        fight.levelCap !== undefined
-          ? { levelCaps: { [fight.trainer]: fight.levelCap } }
-          : undefined,
+        {
+          ...(fight.levelCap !== undefined ? { levelCaps: { [fight.trainer]: fight.levelCap } } : {}),
+          slotStatus1,
+        },
       )
     } catch (err) {
       report.push({

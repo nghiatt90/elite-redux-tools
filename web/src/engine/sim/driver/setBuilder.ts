@@ -2,12 +2,7 @@
 // Pure and headless: builds K candidate sets per species (shared across all fights) plus
 // the best held item per fight from damage and speed tables.
 
-import {
-  WEATHER_HAIL_TEMPORARY,
-  WEATHER_RAIN_TEMPORARY,
-  WEATHER_SANDSTORM_TEMPORARY,
-  WEATHER_SUN_TEMPORARY,
-} from '../constants'
+import { STATUS1_NONE, WEATHER_HAIL_TEMPORARY, WEATHER_RAIN_TEMPORARY, WEATHER_SANDSTORM_TEMPORARY, WEATHER_SUN_TEMPORARY } from '../constants'
 import type { SimPartyMon } from '../state'
 import { TOTAL_SPEED_FULL, getBattlerTotalSpeedStat } from '../turnOrder'
 import { STAT_KEYS, type StatKey } from '../../types'
@@ -43,6 +38,8 @@ export interface BuildUnitSetsOptions {
   levelCaps?: Readonly<Record<string, number>>
   /** Keep only the variant matching this ability and nature (and evs, when given); throws if none matches. */
   onlyVariant?: { ability: string; nature: string; evs?: Partial<Record<StatKey, number>> }
+  /** Starting status1 per species slot (absent or STATUS1_NONE = healthy). */
+  slotStatus1?: readonly number[]
 }
 export interface BuildUnitSetsResult { sets: PlayerMonSpec[][]; itemsPerFight: string[][][]; unitScores: number[][] }
 export { pickGreedyDamagingMoves } from './greedyDamagingMoves'
@@ -622,7 +619,9 @@ export function buildUnitSets(
   const allItems: string[][][] = []
   const allScores: number[][] = []
 
-  for (const speciesId of speciesIds) {
+  for (const [slot, speciesId] of speciesIds.entries()) {
+    const status1 = options?.slotStatus1?.[slot] ?? STATUS1_NONE
+    const slotFights = status1 === STATUS1_NONE ? fights : fights.map((fight) => ({ ...fight, playerStatus1: status1 }))
     const species = data.speciesById.get(speciesId)
     if (!species) {
       throw new Error(`buildUnitSets: unknown species ${speciesId}`)
@@ -657,7 +656,7 @@ export function buildUnitSets(
     // Step 5.3: Set 1 (no bans).
     const set1 = buildBestVariantForSpecies(
       data,
-      fights,
+      slotFights,
       speciesId,
       variants,
       damagingPool,
@@ -686,7 +685,7 @@ export function buildUnitSets(
       const banMove = rankedBans[banCursor++]!.move
       const candidate = buildBestVariantForSpecies(
         data,
-        fights,
+        slotFights,
         speciesId,
         variants,
         damagingPool,

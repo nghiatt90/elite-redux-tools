@@ -2,10 +2,9 @@
 // that file within its line budget.
 
 import { getTotalAccuracy } from '../accuracy'
-import { buildAccuracyInputs, type AccuracyBridgeDeps } from '../accuracyBridge'
+import { buildAccuracyInputs } from '../accuracyBridge'
 import { aiDamageRolls } from '../ai/aiCalcDamage'
-import { DEFAULT_STAT_STAGE, MAX_STAT_STAGE } from '../constants'
-import { createBridgeDamageResolver } from '../damageResolver'
+import { DEFAULT_STAT_STAGE, MAX_STAT_STAGE, STATUS1_NONE } from '../constants'
 import { changeBattlerForm, getMegaEvolutionSpecies } from '../formChange'
 import { skipsRechargeTurn } from '../moveEffects'
 import { createRandomSource } from '../rng'
@@ -20,7 +19,10 @@ import { foeHitsToKo } from './foeHitsToKo'
 import { levelCapForTrainer } from './fights'
 import type { SimDataBundle, TrainerData } from './loadSimData'
 import { stateWithReserve } from './rolePolicy'
-import { aiDamageDepsFor, createSession, groundingFor, turnOrderFor, type BattleSession } from './session'
+import { accuracyBridgeDepsFor } from './setFightAccuracy'
+import { aiDamageDepsFor, createSession, turnOrderFor, type BattleSession } from './session'
+
+export { accuracyBridgeDepsFor }
 
 export interface MoveFoeMatchup { minPct: number; maxPct: number; priority?: number }
 export interface FoeMatchupEntry {
@@ -41,6 +43,7 @@ export interface FightContext {
   levelCap: number
   fightSpec: FightSpec
   trainer: TrainerData
+  playerStatus1?: number
 }
 
 export interface TableModifier {
@@ -114,6 +117,7 @@ export function setupSpecFight(
   skipBattleStartPass: boolean,
 ): SpecFightSetup {
   const party = buildPlayerParty([spec], fight.levelCap, data, { levelCap: fight.levelCap })
+  if (fight.playerStatus1 !== undefined && fight.playerStatus1 !== STATUS1_NONE) party[0]!.status1 = fight.playerStatus1
   const session = createSession({
     data,
     playerParty: party,
@@ -245,35 +249,6 @@ export function applyModifierToState(
     }
   }
   return next
-}
-
-/** Accuracy-bridge dependencies for `state`, built the same way the battle
- * session builds its `turnDeps` (session.ts buildDeps: grounding + dataContext +
- * the bridge damage resolver for type effectiveness). */
-export function accuracyBridgeDepsFor(
-  data: SimDataBundle,
-  state: BattleState,
-  inverseBattle: boolean,
-): AccuracyBridgeDeps {
-  const grounding = groundingFor(data, state)
-  const turnOrder = turnOrderFor(data, state)
-  return {
-    grounding,
-    dataContext: data.dataContext,
-    damage: createBridgeDamageResolver({
-      dataContext: data.dataContext,
-      grounding,
-      turnOrder,
-      statStageRatios: data.statStageRatios,
-      inverseBattle,
-      moveData: data.moveData,
-      typeChart: data.typeChart,
-      inverseTypeChart: data.inverseTypeChart,
-      moveBehaviors: data.moveBehaviors,
-      battleConstants: data.battleConstants,
-      random: { random16: () => state.rng.random16() },
-    }),
-  }
 }
 
 export function scoreFoeWithState(
