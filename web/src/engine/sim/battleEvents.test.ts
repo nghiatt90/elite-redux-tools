@@ -277,6 +277,38 @@ describe('Battle event helper functions', () => {
     expect(state.sides[0].party[0]!.status1).toBe(STATUS1_NONE)
   })
 
+  it('affectNStatusOnTeamFromLastToFirst skips the lead at partyIndex 5, not slot 0', () => {
+    const party = Array.from({ length: 6 }, () => partyMon())
+    const state = battle([{}, {}], countingRng(), party)
+    state.battlers[0]!.partyIndex = 5
+    const affected = affectNStatusOnTeamFromLastToFirst(state, STATUS1_BURN, 2)
+    expect(affected).toBe(true)
+    expect(state.sides[0].party.map((mon) => mon.status1)).toEqual([
+      STATUS1_NONE,
+      STATUS1_NONE,
+      STATUS1_NONE,
+      STATUS1_BURN,
+      STATUS1_BURN,
+      STATUS1_NONE,
+    ])
+  })
+
+  it('affectNStatusOnTeamFromLastToFirst with lead in slot 3 covers slot 0 and skips only slot 3', () => {
+    const party = Array.from({ length: 6 }, () => partyMon())
+    const state = battle([{}, {}], countingRng(), party)
+    state.battlers[0]!.partyIndex = 3
+    const affected = affectNStatusOnTeamFromLastToFirst(state, STATUS1_BURN, 5)
+    expect(affected).toBe(true)
+    expect(state.sides[0].party.map((mon) => mon.status1)).toEqual([
+      STATUS1_BURN,
+      STATUS1_BURN,
+      STATUS1_BURN,
+      STATUS1_NONE,
+      STATUS1_BURN,
+      STATUS1_BURN,
+    ])
+  })
+
   it('hasNumberOfTurnsStayedReached resets data1 on isFirstTurn and increments on non-first turn', () => {
     const state = battle([{}, {}], countingRng())
     const event = { id: 'TEST', data0: 2, data1: 1 }

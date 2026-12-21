@@ -123,8 +123,8 @@ export function isBattleEventForbiddenOnSwitchIn(battleEventId: string): boolean
 
 /**
  * AffectNStatusOnTeamFromLastToFirst (src/battle_events.c:134-145).
- * Iterates player party from last slot down to slot 1 (excluding active lead at 0).
- * Sets status on slots with STATUS1_NONE until n slots are affected.
+ * C skips slot 0 because the lead is always party slot 0; this sim keeps fixture
+ * order and names the lead with partyIndex, so walk to slot 0 skipping only that slot.
  */
 export function affectNStatusOnTeamFromLastToFirst(
   state: BattleState,
@@ -132,9 +132,9 @@ export function affectNStatusOnTeamFromLastToFirst(
   n: number,
 ): boolean {
   if (n === 0) n = 1
-  for (let i = state.sides[0].party.length - 1; i > 0; i--) {
+  for (let i = state.sides[0].party.length - 1; i >= 0; i--) {
     const mon = state.sides[0].party[i]
-    if (mon && mon.status1 === STATUS1_NONE) {
+    if (i !== (state.battlers[0]?.partyIndex ?? 0) && mon && mon.status1 === STATUS1_NONE) {
       mon.status1 = status
       if (--n === 0) return true
     }
