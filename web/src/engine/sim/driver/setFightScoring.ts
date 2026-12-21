@@ -14,6 +14,7 @@ import { TWO_TURN_EFFECTS, skipsChargeTurn } from '../turn'
 import { TOTAL_SPEED_FULL, getBattlerTotalSpeedStat } from '../turnOrder'
 import { buildPlayerParty, type PlayerMonSpec } from './buildParty'
 import { fightSpecFor, type FightSpec } from './fightSpec'
+import { withFoeLeadBoosts } from './foeEventState'
 import { entryWeatherTempFlag } from './foeEntryWeather'
 import { foeHitsToKo } from './foeHitsToKo'
 import { levelCapForTrainer } from './fights'
@@ -357,6 +358,7 @@ export function buildFoeWithOptionalMega(
     s = { ...s, sides: sidesCopy }
     changeBattlerForm(s, 1, megaSpecies, data.dataContext)
   }
+  s = withFoeLeadBoosts(s, baseState, foeIndex)
   if (modifier.weatherBit === null) {
     const entryWeather = entryWeatherTempFlag(s, 1)
     if (entryWeather !== null) {
