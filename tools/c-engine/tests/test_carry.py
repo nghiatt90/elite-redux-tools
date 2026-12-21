@@ -11,6 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CENGINE = os.path.dirname(HERE)
 sys.path.insert(0, CENGINE)
 
+import cbridge  # noqa: E402
 import eng  # noqa: E402
 import policy  # noqa: E402
 
@@ -74,6 +75,74 @@ def test_write_carry_single_wblob():
         assert parts[0] == "wblob", parts
         assert parts[1] == "%x" % addr, parts
         assert bytes.fromhex(parts[2]) == eng.pack_carry(hp, status)
+    finally:
+        eng.HCARRY = old
+
+
+def _bare_game(stages):
+    game = object.__new__(cbridge.Game)
+    game.fi, game.stage, game.g, game.config = 14, 0, 1, "role"
+    game.dump_turns, game.b = (), None
+
+    def begin():
+        game.stages = stages
+        return {"stages": stages}
+
+    game.begin = begin
+    return game
+
+
+def test_play_chain_fails_fast_without_carry_symbol():
+    old = eng.HCARRY
+    old_chain = cbridge.play_chain
+    calls = []
+    try:
+        eng.HCARRY = None
+        cbridge.play_chain = lambda *a, **k: calls.append((a, k))
+        game = _bare_game(2)
+        try:
+            game.play()
+            assert False, "expected RuntimeError"
+        except RuntimeError as ex:
+            assert "gHarnessCarry" in str(ex), str(ex)
+            assert str(ex) == ("chain fight 14 has 2 stages but the ROM lacks gHarnessCarry: "
+                               "rebuild the ROM (tools/c-engine/README.md)"), str(ex)
+        assert calls == [], calls
+    finally:
+        eng.HCARRY = old
+        cbridge.play_chain = old_chain
+
+
+def test_play_chain_runs_when_carry_symbol_present():
+    old = eng.HCARRY
+    old_chain = cbridge.play_chain
+    calls = []
+    sentinel = {"result": "win"}
+    try:
+        eng.HCARRY = 0x1234
+        cbridge.play_chain = lambda *a, **k: calls.append((a, k)) or sentinel
+        game = _bare_game(2)
+        assert game.play() is sentinel
+        assert len(calls) == 1, calls
+        args, kwargs = calls[0]
+        assert args == (14, "role", 1, ()), args
+        assert kwargs.get("bridge") is None and kwargs.get("first_game") is game, kwargs
+        assert kwargs.get("first_start") == {"stages": 2}, kwargs
+    finally:
+        eng.HCARRY = old
+        cbridge.play_chain = old_chain
+
+
+def test_single_stage_play_ignores_missing_carry_symbol():
+    old = eng.HCARRY
+    sentinel = {"result": "win"}
+    try:
+        eng.HCARRY = None
+        game = _bare_game(1)
+        seen = []
+        game.play_stage = lambda start: seen.append(start) or sentinel
+        assert game.play() is sentinel
+        assert seen == [{"stages": 1}], seen
     finally:
         eng.HCARRY = old
 

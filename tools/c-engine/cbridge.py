@@ -25,6 +25,7 @@ _FIXTURE = os.environ.get("CBRIDGE_FIXTURE")
 FIGHTS = (json.load(open(_FIXTURE if os.path.isabs(_FIXTURE) else os.path.join(REPO, _FIXTURE)))["fights"]
           if _FIXTURE else SNAP_FIGHTS)
 from policy import pick_slot, decode_party
+import eng
 from eng import BPI, MOVECUR, ENEMY, OUTCOME, write_carry, write_events
 
 ACTCUR = A("gActionSelectionCursor")
@@ -307,6 +308,8 @@ class Game:
     def play(self):
         """Play this stage; a chain fight started at stage 0 plays the whole chain."""
         start = self.begin()
+        if self.stages > 1 and eng.HCARRY is None:
+            raise RuntimeError("chain fight %d has %d stages but the ROM lacks gHarnessCarry: rebuild the ROM (tools/c-engine/README.md)" % (self.fi, self.stages))
         if self.stage == 0 and self.stages > 1 and not getattr(self, "_chain", False):
             return play_chain(self.fi, self.config, self.g, self.dump_turns, bridge=self.b, first_game=self, first_start=start)
         return self.play_stage(start)
