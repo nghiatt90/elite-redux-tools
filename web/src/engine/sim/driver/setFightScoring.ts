@@ -15,7 +15,7 @@ import { TOTAL_SPEED_FULL, getBattlerTotalSpeedStat } from '../turnOrder'
 import { buildPlayerParty, type PlayerMonSpec } from './buildParty'
 import { applyEntryHazardHp } from './entryHazardHp'
 import { fightSpecFor, type FightSpec } from './fightSpec'
-import { withFoeLeadBoosts } from './foeEventState'
+import { withFoeLeadBoosts, withSteadyStages } from './foeEventState'
 import { entryWeatherTempFlag } from './foeEntryWeather'
 import { foeHitsToKo } from './foeHitsToKo'
 import { levelCapForTrainer } from './fights'
@@ -362,6 +362,7 @@ export function buildFoeWithOptionalMega(
     changeBattlerForm(s, 1, megaSpecies, data.dataContext)
   }
   s = withFoeLeadBoosts(s, baseState, foeIndex)
+  s = withSteadyStages(s, baseState.battleEvents)
   if (modifier.weatherBit === null) {
     const entryWeather = entryWeatherTempFlag(s, 1)
     if (entryWeather !== null) {
