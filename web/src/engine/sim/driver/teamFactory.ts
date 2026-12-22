@@ -19,12 +19,11 @@ import {
   scoreBench,
   type BenchScore,
   type TeamGenes,
-  type TeamPurpose,
 } from './teamBench'
 import { counterCommitHolds, type CounterCommit } from './counterCommit'
 import { ruleEntryAbility } from './teamEntry'
 import { ruleSacrifice, sacrificeTraceChoice } from './teamFodder'
-import { DEFAULT_TEAM_GENES, TEAM_PURPOSES } from './teamGenes'
+import { DEFAULT_TEAM_GENES } from './teamGenes'
 import {
   PP_LOOP_STALL_LIMIT,
   ppLoopSnapshot,
@@ -33,30 +32,7 @@ import {
 } from './teamPpCore'
 import { ruleCounter, ruleDoubleSwitch, ruleSupport } from './teamRules'
 import { rulePreserve, stayTest } from './teamStay'
-
-// ---------------------------------------------------------------------------
-// The layer
-// ---------------------------------------------------------------------------
-
-/** Sorted comparison of two purpose lists, so the permutation check is one
- * expression and reads as the developer error it is. */
-function isPermutation(order: readonly TeamPurpose[]): boolean {
-  if (order.length !== TEAM_PURPOSES.length) return false
-  const sorted = [...order].sort()
-  const expected = [...TEAM_PURPOSES].sort()
-  return sorted.every((purpose, i) => purpose === expected[i])
-}
-
-/** The trace line the layer writes for a firing purpose. `moveIdOf` and
- * `switchTo` are read the same way `chooseRoleAction` reads them, so the two
- * layers' traces are comparable in a battle log. */
-function describePurpose(purpose: TeamPurpose, choice: PlayerChoice): string {
-  const moveId = moveIdOf(choice)
-  const parts = [`team:${purpose}`]
-  if (moveId) parts.push(moveId)
-  if (choice.switchTo !== undefined) parts.push(`-> ${choice.switchTo}`)
-  return parts.join(' ')
-}
+import { describePurpose, isPermutation } from './teamPurposeText'
 
 /** The sacrifice purpose's remembered designated counter: who was meant to
  * faint (`sacrificeSlot`), who was active when the purpose fired (`fromSlot`),
@@ -68,7 +44,6 @@ interface PendingSacrifice {
   theirSlot: number
   turn: number
 }
-
 /** Builds the team layer. `roles` is indexed by party index (the same array a
  * solver passes to `chooseRoleAction`); the returned `policy` decides the turn
  * and `replacement` answers a faint, so both can be handed straight to
@@ -108,7 +83,6 @@ export function createTeamLayer(config: {
       `createTeamLayer: purposeOrder must be a permutation of TEAM_PURPOSES (got ${genes.purposeOrder.join(', ')})`,
     )
   }
-
   const roles = config.roles
   const roleParams = config.roleParams
   // Role memory belongs to one battler OBJECT, not a party index: every
