@@ -11,7 +11,7 @@ import type { BattleState } from '../state'
 import { legalChoices, switchableBenchSlots, type PlayerChoice } from './expectimax'
 import type { PolicyBattleOptions, PolicyTraceEntry } from './policyBattle'
 import { foeFasterNow, ourCanKoNow } from './playbookKo'
-import { guardedReplacement } from './playbookReplace'
+import { foeCanKoSlot, guardedReplacement } from './playbookReplace'
 import { ourDamageRange, possibleKo } from './policyInputs'
 import { highestRoll, moveIdOf } from './rolePolicy'
 import type { BattleSession } from './session'
@@ -155,7 +155,7 @@ function moveIsUselessNow(session: BattleSession, moveId: string): boolean {
 export function createPlaybookPolicy(
   playbook: Playbook,
   trainer: string,
-  options: { replaceGuard?: boolean } = {},
+  options: { replaceGuard?: boolean; switchGuard?: boolean } = {},
 ): {
   policy: PolicyBattleOptions['policy']
   replacement: NonNullable<PolicyBattleOptions['playerReplacement']>
@@ -169,6 +169,7 @@ export function createPlaybookPolicy(
   let lastTurn = -Infinity
   let lastSession: BattleSession | null = null
   const replaceGuard = options.replaceGuard ?? true
+  const switchGuard = options.switchGuard ?? true
   const policy = (session: BattleSession, turn: number, trace: PolicyTraceEntry[]): PlayerChoice | null => {
     lastSession = session
     const our = session.state.battlers[0]
@@ -189,6 +190,7 @@ export function createPlaybookPolicy(
       if (rule.if && !matchesCondition(session, turn, rule.if, onEntry)) continue
       const choice = findLegalChoice(session, choices, rule.do)
       if (!choice) continue
+      if (switchGuard && 'switch' in rule.do && foeCanKoSlot(session, choice.switchTo!)) continue
       if ('move' in rule.do && moveIsUselessNow(session, rule.do.move)) continue
       trace.push({
         turn,

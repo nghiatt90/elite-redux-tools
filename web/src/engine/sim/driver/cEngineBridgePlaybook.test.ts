@@ -18,7 +18,7 @@ const baseSpecies = baseSpeciesLookup(data)
 const fight = fixture.fights[0]!
 const t1 = snapAt(1)
 type Snap = {
-  battlers: Array<{ partyIndex: number; mon: { species: string; hp: number } }>
+  battlers: Array<{ partyIndex: number; mon: { species: string; hp: number; stats: Record<string, number> } }>
   sides: Array<{ party: Array<{ species: string; hp: number } | null> }>
 }
 
@@ -44,7 +44,12 @@ describe('cEngineBridge playbook config', () => {
     const playbook = playbookWith(fight.trainer, { SPECIES_SCYTHER_MEGA: [{ do: { switch: 'SPECIES_STARMIE_MEGA' } }] }, [])
     const game = createCBridgeGame({ data, fight, config: 'playbook', playbook, seed: 7, baseSpecies })
     expect(game.cOrder).toEqual([4, 0, 1, 2, 3, 5])
-    const answer = game.turn(t1, 1, 0)
+    // The switch guard skips a target the foe can KO on entry; weaken the foe so
+    // the mapped switch target is safe and this test stays about slot mapping.
+    const safe = structuredClone(t1) as unknown as Snap
+    safe.battlers[1]!.mon.stats.atk = 0
+    safe.battlers[1]!.mon.stats.spatk = 0
+    const answer = game.turn(safe as unknown as CSnapshot, 1, 0)
     expect(answer.kind).toBe('switch')
     expect(answer.switchTo).toBe(3)
     expect(answer.trace).toBe('playbook:0 SWITCH SPECIES_STARMIE_MEGA')

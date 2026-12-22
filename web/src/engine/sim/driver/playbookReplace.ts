@@ -7,7 +7,7 @@ import { benchOutspeedsTheirActive } from './teamBench'
 
 /** True when the foe active (battler 1) is alive and some move in its moveset
  * can KO our reserve at `slot` with its best roll this turn. */
-function foeCanKoSlot(session: BattleSession, slot: number): boolean {
+export function foeCanKoSlot(session: BattleSession, slot: number): boolean {
   const foe = session.state.battlers[1]
   if (!foe || foe.mon.hp <= 0) return false
   const reserve = session.state.sides[0].party[slot]
