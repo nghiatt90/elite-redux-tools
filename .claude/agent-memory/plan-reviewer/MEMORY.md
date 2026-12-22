@@ -3,3 +3,11 @@
 - [ER descriptive report viability](er-descriptive-report-viability.md) — the AI's damage estimate is the max roll, so max-roll thresholding is exact; Wonder/Inverse Room gaps are wider than the plan says.
 - [ER stat and damage formulas](er-stat-and-damage-formulas.md) — CALC_STAT and the damage equation at the pinned SHA, plus why 252 EVs are worth less damage at low level.
 - [Battle-sim plan corrections](battle-sim-plan-corrections.md) — which plan claims were checked and held, and the seven that did not; do not re-derive.
+- [Trial plan rev 8-11 review](trial-finalist-rule-review.md) — finalist math, wave-sync budgets, 7-of-10 C check, clean-win counting, divergence-harness limits, spec test defects.
+- [chip2 task review](chip-plan-task-review.md) — 2026-12-15: fixture slot reorder, probe deps, role switches break `sent` checks, duplicate-import trap.
+- [sbv2-U task review](sbv2-u-task-review.md) — 2026-12-15: utility gene; RoleParams-only channel, GA trajectory pins, dead-gene keys, must-fail claims.
+- [sbv2-A task review](sbv2-a-task-review.md) — 2026-12-15: movePlyValues; moves/pp aliasing, beginTurn precondition, lockedMoves gap, bad fixture cites.
+- [sbv2-B task review](sbv2-b-task-review.md) — 2026-12-15: phantom pass; hook purity verified, leaf reads our moves (negative loss), vacuous tests.
+- [sbv2-C task review](sbv2-c-task-review.md) — 2026-12-15: refineTeamSets; runHalvingRound tie/seed facts, candidate-builder ownership gap, weak tests.
+- [sbv2-D1 task review](sbv2-d1-task-review.md) — 2026-12-15: buildMonCandidates; measured pools/cost, ITEM_POOL nullable indexOf, moveScores untested.
+- [Solver v2 plan review](solver-v2-plan-review.md) — D4 satisficing plan 2026-11-18: sampler stopping numbers, per-round cost vs caps, citation drift, queue cycle.

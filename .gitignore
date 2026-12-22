@@ -46,3 +46,6 @@ dist-solver/
 
 # Memories
 .memsearch/
+
+# Local agent orchestration state (driver scripts, logs, run output; contains LAN details)
+.omc/

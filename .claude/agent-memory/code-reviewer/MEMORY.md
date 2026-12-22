@@ -15,4 +15,15 @@
 - [Gap versus value: the battle-start test](project_gap-versus-value-battle-start-test.md) — "can a real battle-start source set this?" is the project standard; statStages and moveSlotPp are gaps.
 - [Engine note leaks and scratch traces](project_engine-note-leaks-and-scratch-traces.md) — calculate.ts notes leak via typeEffectiveness/AI callers; trace audits from scratchpad with vitest --dir.
 - [Status1 tempo facts](project_status1-tempo-facts.md) — sleep counter N = N-1 lost actions; freeze thaw is absorbing; frostbite halves SpA (:7145).
+- [C-bridge env overrides and preserveSlot](project_cbridge-env-overrides.md) — validated since F5, but cbridge.py drops the echo; slot without weight still half-preserves; check mirror COMMIT.
+- [stateWithReserve keeps opening field](project_statewithreserve-keeps-opening-field.md) — E4 lead fog/hail/terrain leak; set builder fixed in f1ccf8f, trialSolve still leaks.
+- [Time-gated rounds: window vs max](project_time-gated-rounds-check-window-vs-max.md) — trial runner's max-s/game gate empties short windows; partial passes bias ranking.
+- [Tests must fail on old code](feedback_tests-must-fail-on-old-code.md) — driver fix tests often pass at the parent too; check each hits the changed line.
+- [Neutralizing Gas end facts](project_neutralizing-gas-end-facts.md) — faint-script-only end, tryfaintmon order; F8 fixed Memento/FG/SB; Leech Seed, Destiny Bond still open.
+- [Strong winds HAS_EFFECT census](project_strong-winds-has-effect-census.md) — only Rayquaza-Mega sets winds; calc rule ungated; trial fights unaffected.
+- [Synthetic position vs C-replay numbers](project_synthetic-position-vs-c-replay-numbers.md) — plan values from C replays don't hold on buildPosition; rpb Starmie facts.
+- [Sweep-race inflation](project_sweep-race-inflation.md) — chip1 any-move-first + active mon's choice lock dropped; flips Steven/Drake win condition.
 - [Derived authority is not authority](feedback_derived-authority-is-not-authority.md) — self-referential tests and copied citations: ask whether a check hit the source or something that had.
+- [BattleMon/party array aliasing](project_battlemon-party-array-aliasing.md) — one-copy writes are equivalent mutants on fresh sessions; one-mon parties hide switch rules.
+- [Chip rollout facts](project_chip-rollout-facts.md) — trace turn = turnCount+1 on mid-game snapshots; `sent` hides entry-turn faints; baseline t1 is team:sacrifice at all four.
+- [setBuilderV2 mutation survivors](project_setbuilderv2-mutation-survivors.md) — 8d1a5db: lead's 9 mutants caught; untested cap/preset/seedCounts points listed.
